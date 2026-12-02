@@ -37,6 +37,36 @@
 
 ## Journal
 
+### 2026-12-03 · CI : deux vérifications en échec au premier passage, corrigées
+**Type** : Correction · Sécurité
+**Commit** : voir l'entrée suivante du relevé (branche `etape-0-fondations`)
+
+**Quoi** : `.github/workflows/ci.yml`
+- Chaque action GitHub est **figée sur l'identifiant complet (SHA) d'un commit**, la version restant en commentaire.
+- Les actions passent aux dernières versions majeures, qui tournent sous Node 24 :
+  - `actions/checkout` v7.0.1 ;
+  - `actions/setup-node` v7.2.0 ;
+  - `actions/cache` v6.1.0 ;
+  - `pnpm/action-setup` v6.1.1.
+- Tâche « Dépendances vulnérables » : `cache: pnpm` retiré et `package-manager-cache: false` ajouté.
+
+**Pourquoi** : premier passage de la CI sur la pull request `etape-0-fondations` : 2 vérifications réussies (lint/types/tests/build, gitleaks), 2 en échec.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Semgrep, 9 résultats bloquants : `yaml.github-actions.security.github-actions-mutable-action-tag` (« GitHub Actions step uses a mutable tag or branch reference ») | Les références `@v4` sont des étiquettes que leur propriétaire peut déplacer en douce (attaque par la chaîne d'approvisionnement, comme pour trivy-action) | Références figées sur des SHA, relevés avec `git ls-remote` |
+| « Dépendances vulnérables » : `Path Validation Error: Path(s) specified in the action for caching do(es) not exist` (nettoyage de fin de tâche) | `setup-node` avec `cache: pnpm`, alors que cette tâche n'installe rien : le dossier de cache n'existe pas. L'audit lui-même passait | Pas de cache dans cette tâche |
+| Avertissement : `Node.js 20 is deprecated … actions/checkout@v4, actions/setup-node@v4, pnpm/action-setup@v4` | Les actions v4 visent Node 20, retiré des machines GitHub | Passage aux versions qui tournent sous Node 24 (champ `using: node24` vérifié dans chaque `action.yml`) |
+| Journaux de la CI illisibles depuis l'API (`404 Not Found`) | Dépôt privé | Dépôt passé en **public** par l'utilisateur le 2026-12-03 ; annotations lues via l'API publique |
+
+**Points d'attention**
+- Changement de version majeure des actions : vérifié par la CI elle-même au prochain passage.
+- `setup-node` v5 et plus active le cache par défaut : le garder en tête pour toute nouvelle tâche qui n'installe rien.
+- Le dépôt étant public, **aucun secret ni aucune donnée réelle** ne doit y entrer (gitleaks et Semgrep le vérifient à chaque pull request).
+
+---
+
 ### 2026-12-02 · Étape 0 – Fondations : CI, conventions, seed, base en ligne
 **Type** : Configuration · Sécurité · Données · Dépendances
 **Commit** : `4f92762` – chore: étape 0 – CI, conventions, seed du catalogue, base en ligne (branche `etape-0-fondations`, envoyée le 2026-12-03)
