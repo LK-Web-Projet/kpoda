@@ -39,7 +39,10 @@
 
 ### 2026-12-02 · Premier commit et publication sur GitHub
 **Type** : Configuration
-**Commit** : premier commit du dépôt (hash inscrit dans l'entrée suivante)
+**Commits**
+- `55d4ea6` – first commit (19:53, fait à la main : README.md seul)
+- `5cbf3e9` – chore: initialisation du projet Kpoda (structure, docs, schéma Prisma) — 88 fichiers
+- Envoyés sur `origin/main` (https://github.com/LK-Web-Projet/kpoda) le 2026-12-02 ; ce relevé des hash fait l'objet d'un commit séparé
 
 **Quoi**
 - Remote `origin` remplacé : `https://github.com/Bryan-lk4/Kpoda.git` → **`https://github.com/LK-Web-Projet/kpoda.git`** (dépôt de l'organisation). Le dépôt `Bryan-lk4/Kpoda` sur GitHub n'est pas modifié ; seul le lien local est retiré.
