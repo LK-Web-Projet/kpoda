@@ -97,7 +97,8 @@
 ## 4. Authentification
 
 ### 4.1 Utilisateurs
-- Pas de mot de passe : la vérification passe par un message envoyé au bot (ou un code OTP), puis par une session.
+- Pas de mot de passe. Trois façons de prouver son identité : **Google** (OAuth 2.0 avec PKCE, état vérifié, adresse email vérifiée par Google exigée), **code à 6 chiffres par email** (10 minutes, 5 essais, haché avec `OTP_PEPPER`, usage unique) ou **WhatsApp** (message prérempli envoyé au bot ; repli : code OTP). Puis une session.
+- Une adresse email n'est rattachée automatiquement à un compte existant que si elle est **vérifiée** (par Google ou par code) : pas de prise de contrôle par une adresse non prouvée.
 - **Session** : cookie `HttpOnly`, `Secure`, `SameSite=Lax`, identifiant aléatoire stocké **haché** en base ; durée de 30 jours glissants ; identifiant renouvelé à la connexion.
 - **Page « Mes appareils »** : liste des sessions actives, déconnexion à distance.
 - **Confirmation renforcée** pour les actions sensibles (changer de numéro, ajouter un destinataire, supprimer le compte, exporter ses données) : confirmation demandée sur WhatsApp (« Confirmez-vous… ? [Oui] [Non] »).

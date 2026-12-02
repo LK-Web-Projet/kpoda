@@ -1,7 +1,7 @@
 # Kpoda – Charte graphique et principes d'interface
 
 > Kpoda · développé par **lk.corp solution**
-> Version 1.0 – 02/12/2026 · Propositions à valider (le logo viendra ensuite)
+> Version 1.1 – 02/12/2026 · **Palette décidée** : mode clair « Indigo & Sable », mode sombre « Nuit & Or » (le logo viendra ensuite)
 >
 > Planche visuelle (les 3 palettes sur l'écran d'accueil, plus les états et catégories) : https://claude.ai/artifact/Uttts7CrsDFtEFJMs1GLMt
 > Source de la planche : `design/palettes/project/`
@@ -42,7 +42,9 @@ C'est pour ces raisons que les trois propositions s'appuient sur l'**indigo**, l
 
 ## 3. Trois propositions de palette
 
-### Proposition A – « Indigo & Sable » ⭐ recommandée
+> ✅ **Décision du 02/12/2026** : la proposition **A** est retenue pour le **mode clair**. Le bleu nuit et l'or de la proposition **B** deviennent le **mode sombre** (section 3 bis). La proposition **C** est écartée. Les sections B et C sont conservées pour mémoire.
+
+### Proposition A – « Indigo & Sable » ✅ mode clair
 *Confiance et sérieux (indigo), avec la chaleur d'un fond sable plutôt qu'un blanc clinique.*
 
 | Rôle | Couleur | Hex | Contraste |
@@ -54,9 +56,11 @@ C'est pour ces raisons que les trois propositions s'appuient sur l'**indigo**, l
 | Cartes | Blanc | `#FFFFFF` | — |
 | Texte | Encre | `#1C1917` | 16,5:1 sur sable |
 | Texte secondaire | Pierre | `#57534E` | 7,2:1 sur sable |
-| Bordures | Lin | `#E7E5E4` | — |
+| Bordures décoratives | Lin | `#E7E5E4` | — |
+| Bordures de champs | Taupe | `#8F8883` | 3,5:1 sur blanc (seuil : 3:1) |
+| Surfaces secondaires | Sable foncé | `#F3EEE6` | texte secondaire 6,6:1 |
 
-### Proposition B – « Nuit & Or »
+### Proposition B – « Nuit & Or » → devenue le mode sombre (section 3 bis)
 *Haut de gamme, proche de l'univers bancaire. L'or donne une touche premium.*
 
 | Rôle | Couleur | Hex | Contraste |
@@ -69,7 +73,7 @@ C'est pour ces raisons que les trois propositions s'appuient sur l'**indigo**, l
 
 ⚠️ L'or **ne doit jamais servir de texte sur fond clair**. Il est réservé aux fonds sombres et à la décoration, et il est assez proche de l'orange d'alerte.
 
-### Proposition C – « Violet royal »
+### Proposition C – « Violet royal » (écartée)
 *Moderne, jeune et très reconnaissable : aucun acteur local n'utilise cette couleur.*
 
 | Rôle | Couleur | Hex | Contraste |
@@ -94,7 +98,47 @@ C'est pour ces raisons que les trois propositions s'appuient sur l'**indigo**, l
 
 ---
 
-## 4. Couleurs d'état (communes aux trois palettes, non négociables)
+## 3 bis. Mode sombre – « Nuit & Or »
+
+*Le bleu nuit sert de fond, l'or devient la couleur d'action. Sur fond sombre, l'or est parfaitement lisible (le risque relevé en proposition B ne concernait que les fonds clairs).*
+
+| Rôle | Couleur | Hex | Contraste |
+|---|---|---|---|
+| Fond de page | Nuit | `#0A1428` | — |
+| Cartes, menus | Nuit claire | `#0F1E3D` | — |
+| Surfaces secondaires | Nuit brume | `#16284D` | — |
+| Principale (boutons, liens, total) | Or | `#E2B04A` | 9,2:1 sur fond · 8,3:1 sur carte |
+| Texte des boutons dorés | Nuit claire | `#0F1E3D` | 8,3:1 sur or |
+| Principale claire (survol, sélection) | Or profond | `#2A2410` (fond) / `#F0C96A` (texte) | 7,8:1 · 11,6:1 |
+| Texte | Ivoire | `#F5F1E8` | 16,3:1 sur fond · 14,6:1 sur carte |
+| Texte secondaire | Brume | `#A8B3C7` | 8,7:1 sur fond · 7,8:1 sur carte |
+| Bordures décoratives | Ardoise nuit | `#22345A` | — |
+| Bordures de champs | Bleu acier | `#5A6F99` | 3,3:1 sur carte (seuil : 3:1) |
+
+**États en mode sombre**
+
+| État | Texte | Fond | Contraste |
+|---|---|---|---|
+| Réglée | `#4ADE80` | `#0D2E1F` | 8,4:1 |
+| Bientôt | `#FB923C` | `#3A1D0B` | 6,8:1 |
+| En retard / expiré | `#F87171` | `#3B1414` | 5,9:1 |
+
+**Catégories en mode sombre**
+
+| Catégorie | Texte | Fond | Contraste |
+|---|---|---|---|
+| Électricité 💡 | `#FACC15` | `#3A2E05` | 8,7:1 |
+| Eau 💧 | `#38BDF8` | `#082F49` | 6,5:1 |
+| TV 📺 | `#C084FC` | `#2E1065` | 5,8:1 |
+| Internet 🌐 | `#2DD4BF` | `#042F2E` | 7,8:1 |
+| Logement / autre 🏠 📌 | `#CBD5E1` | `#1E293B` | 9,9:1 |
+| École 🎒 | `#F472B6` | `#500724` | 5,7:1 |
+
+**Comportement** : le mode suit par défaut le réglage du téléphone ; la personne peut le forcer dans Paramètres (Clair / Sombre / Automatique). La barre du navigateur mobile prend la couleur du fond (sable ou nuit).
+
+---
+
+## 4. Couleurs d'état (mode clair, non négociables)
 
 | État | Texte | Fond | Contraste | Icône | Mot |
 |---|---|---|---|---|---|
@@ -163,7 +207,9 @@ Utilisées uniquement pour la **pastille d'icône** des cartes. Elles ne coloren
 
 ---
 
-## 8. Variables de thème (proposition A, Tailwind v4 / shadcn)
+## 8. Variables de thème (Tailwind v4 / shadcn)
+
+Source de vérité : **`src/app/globals.css`**. Le bloc ci-dessous résume le mode clair ; le bloc `.dark` du même fichier redéfinit les mêmes jetons avec les valeurs de la section 3 bis. Les utilitaires Tailwind (`bg-ok-bg`, `text-cat-water`, `bg-primary`…) basculent donc automatiquement d'un mode à l'autre.
 
 ```css
 @theme {
@@ -193,7 +239,7 @@ Utilisées uniquement pour la **pastille d'icône** des cartes. Elles ne coloren
 }
 ```
 
-Les variables shadcn (`--primary`, `--background`, `--card`…) pointent vers ces valeurs. Changer de palette revient à modifier ce seul bloc. Le mode sombre pourra être ajouté plus tard au même endroit.
+Les variables shadcn (`--primary`, `--background`, `--card`…) pointent vers ces valeurs (`:root` pour le clair, `.dark` pour le sombre).
 
 ---
 
@@ -211,6 +257,6 @@ Les variables shadcn (`--primary`, `--background`, `--card`…) pointent vers ce
 
 ## 10. À décider
 
-- [ ] Choix de la palette : A, B ou C
-- [ ] Logo (après le choix de la palette) : symbole simple, lisible en 32 px, utilisable comme photo de profil WhatsApp Business
+- [x] Choix de la palette : A en mode clair, Nuit & Or en mode sombre (02/12/2026)
+- [ ] Logo : symbole simple, lisible en 32 px, utilisable comme photo de profil WhatsApp Business, **en version claire et en version sombre** (or sur nuit)
 - [ ] Photos d'aide : une facture SBEE et une facture SONEB anonymisées, avec la référence entourée
