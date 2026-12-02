@@ -1,0 +1,193 @@
+# Kpoda – Sécurité
+
+> Kpoda · développé par **lk.corp solution**
+> Version 1.0 – 02/12/2026 · Complète la section 18 de [idéé.md](idéé.md)
+
+---
+
+## 1. Ce qu'on protège, et contre quoi
+
+### Ce qui a de la valeur
+| Actif | Pourquoi c'est sensible |
+|---|---|
+| Numéros de téléphone | Identifient une personne, servent à se connecter |
+| Références de compteur + nom du titulaire | Révèlent qui habite où |
+| Historique des factures | Révèle le niveau de consommation, les habitudes, l'occupation d'un logement |
+| Conversations WhatsApp et tickets de support | Contenu libre, parfois très personnel |
+| Données d'analyse et jeux de données | Valeur commerciale, et risque élevé s'ils fuient |
+| Jeton WhatsApp Cloud API | Permet d'envoyer des messages au nom de Kpoda (coût, réputation) |
+| Comptes d'administration | Accès à tout |
+
+### Les menaces réalistes
+| Menace | Exemple |
+|---|---|
+| Vol de compte | Abus de code OTP, échange de carte SIM, vol de session |
+| Énumération | Tester des milliers de références pour récolter des noms de titulaires |
+| Fraude aux envois (*toll fraud*) | Déclencher des milliers d'envois de codes pour faire exploser la facture Meta |
+| Accès à la donnée d'un autre (IDOR) | Changer un identifiant dans une URL ou une Server Action |
+| Abus interne | Un agent de support qui consulte des comptes sans raison |
+| Compromission du serveur | Faille de dépendance, port de base de données exposé, mot de passe SSH |
+| Fuite par effet de bord | Numéros complets dans les logs, sauvegardes non chiffrées, export oublié |
+| Webhook falsifié | Faux messages « entrants » envoyés à notre route |
+| Panne ou blocage | Déni de service, bannissement du numéro WhatsApp pour spam |
+
+---
+
+## 2. Infrastructure
+
+- **Cloudflare devant le serveur** : il masque l'IP réelle, absorbe les attaques par déni de service, fournit un pare-feu applicatif (WAF) et des règles de limitation de débit. Seul Cloudflare peut joindre le serveur sur les ports 80 et 443.
+- **VPS durci** :
+  - connexion SSH par clé uniquement, root désactivé, port SSH filtré (ou accès via Tailscale) ;
+  - `ufw` : tout fermé sauf 80/443 (venant de Cloudflare) et SSH ;
+  - `fail2ban` et mises à jour de sécurité automatiques (`unattended-upgrades`) ;
+  - disque chiffré si l'hébergeur le permet.
+- **Docker** :
+  - conteneurs lancés avec un utilisateur non root et système de fichiers en lecture seule quand c'est possible ;
+  - **PostgreSQL jamais exposé** hors du réseau Docker interne ;
+  - images de base mises à jour chaque mois et scannées (Trivy).
+- **Secrets** : uniquement dans des variables d'environnement (fichier `.env` en `chmod 600`, ou Docker secrets ; Infisical ou SOPS plus tard). Ils ne vont jamais dans Git, les logs, Sentry ou le client. Chaque secret a son propre usage (clé de chiffrement ≠ clé HMAC ≠ secret de session).
+- **Sauvegardes** :
+  - `pg_dump` quotidien **chiffré** (restic ou age) et copié hors du serveur (stockage objet d'un autre fournisseur) ;
+  - conservation de 30 jours ;
+  - **restauration testée chaque mois**.
+
+---
+
+## 3. Application
+
+### 3.1 Règles de code non négociables
+1. **L'autorisation se vérifie dans chaque cas d'usage**, jamais seulement dans le middleware Next.js. Exemple : `assertCanAccessAccount(actor, accountId)` au début de chaque fonction qui touche un compte. Le middleware est une commodité, pas une barrière : des failles de contournement ont déjà touché Next.js.
+2. **Toute entrée est validée par Zod** : formulaires, Server Actions, webhook, messages du bot, paramètres d'URL.
+3. **Pas de SQL brut non paramétré** : Prisma uniquement ; `$queryRawUnsafe` interdit par une règle ESLint.
+4. **Identifiants non devinables** (cuid) partout, et jetons aléatoires (≥ 128 bits) pour les liens publics (`/p/<token>`, liens magiques).
+5. **Pas de `dangerouslySetInnerHTML`**, sauf contenu d'aide écrit par l'équipe et assaini.
+6. **Next.js, React et les dépendances à jour** : les correctifs de sécurité sont appliqués sous 48 h (des failles critiques ont visé les React Server Components).
+7. Les Server Actions renvoient des **objets minimaux** : jamais un enregistrement Prisma complet au client.
+
+### 3.2 En-têtes HTTP (configurés dans Next.js et Caddy)
+- `Content-Security-Policy` stricte avec nonce ; `frame-ancestors 'none'`.
+- `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`.
+- `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`.
+- `Permissions-Policy` : caméra, micro et géolocalisation désactivés.
+
+### 3.3 Limitation de débit et anti-abus
+| Action | Limite (départ, ajustable) |
+|---|---|
+| Demande de vérification ou de code par numéro | 3 / heure, 10 / jour |
+| Demande de code par IP | 10 / heure |
+| Saisie de code | 5 essais, puis code invalidé |
+| Vérification de référence (aperçu du titulaire) | 10 / jour / utilisateur |
+| Actualisation manuelle d'un compte | 1 / 10 min |
+| Messages entrants au bot | 30 / min / numéro, puis réponse « doucement 🙂 » |
+| Appels aux Server Actions | 60 / min / session |
+
+- Implémentation : table `RateLimitBucket` dans PostgreSQL, plus les règles Cloudflare en première ligne.
+- **Cloudflare Turnstile** (captcha invisible) sur le formulaire de numéro.
+- **Pays autorisés** pour l'envoi de codes : `+229` au départ, élargi au cas par cas. C'est la parade principale contre la fraude aux envois.
+- Table `BlockedIdentity` : numéros et IP bloqués (avec motif et date de fin).
+
+### 3.4 Chaîne d'intégration (CI)
+- `npm audit` / Dependabot / Socket sur les dépendances.
+- **gitleaks** pour détecter un secret commité par erreur.
+- **Semgrep** ou CodeQL (analyse statique).
+- Les tests d'autorisation font partie de la suite : « l'utilisateur A ne peut ni lire ni modifier le compte de B », pour chaque cas d'usage.
+
+---
+
+## 4. Authentification
+
+### 4.1 Utilisateurs
+- Pas de mot de passe : la vérification passe par un message envoyé au bot (ou un code OTP), puis par une session.
+- **Session** : cookie `HttpOnly`, `Secure`, `SameSite=Lax`, identifiant aléatoire stocké **haché** en base ; durée de 30 jours glissants ; identifiant renouvelé à la connexion.
+- **Page « Mes appareils »** : liste des sessions actives, déconnexion à distance.
+- **Confirmation renforcée** pour les actions sensibles (changer de numéro, ajouter un destinataire, supprimer le compte, exporter ses données) : confirmation demandée sur WhatsApp (« Confirmez-vous… ? [Oui] [Non] »).
+- **Codes** : 6 chiffres, stockés hachés (HMAC + poivre), valables 10 min, à usage unique.
+- **Échange de carte SIM** : à chaque connexion depuis un nouvel appareil, un message WhatsApp prévient le titulaire et les autres destinataires du compte. Les notifications de sécurité de Meta (changement d'identité d'un numéro), si elles sont activées, déclenchent une nouvelle vérification avant toute action sensible.
+
+### 4.2 Équipe (administration, support)
+- **Comptes séparés** des comptes clients (`StaffUser`), avec un email professionnel.
+- **Double authentification obligatoire** : clé d'accès (*passkey*) ou application TOTP. Jamais de SMS.
+- L'administration est servie sur **`admin.<domaine>`**, protégée en plus par Cloudflare Access (liste d'emails autorisés) ou une liste d'IP.
+- Sessions de l'équipe : 8 h, sans « se souvenir de moi ».
+- **Rôles et moindre privilège** : voir [back-office.md](back-office.md).
+- Départ d'un membre de l'équipe : désactivation immédiate et rotation des secrets auxquels il avait accès.
+
+---
+
+## 5. Protection des données
+
+### 5.1 Chiffrement applicatif des champs sensibles
+En plus du chiffrement du disque et de TLS, les champs les plus sensibles sont **chiffrés par l'application** (AES-256-GCM) avant d'entrer en base. Une fuite de la base seule ne révèle donc rien.
+
+| Champ | Stockage | Recherche |
+|---|---|---|
+| `User.phone` | chiffré | `phoneHash` = HMAC-SHA256(numéro, clé dédiée), unique |
+| `Contact.address` | chiffré | `addressHash` |
+| `ServiceAccount.identifiers` | chiffré | `referenceKey` = HMAC de la référence normalisée, unique avec `providerCode` |
+| `ServiceAccount.holderName` | chiffré | — |
+| `Message.body` (conversations) | chiffré | — |
+
+- Le chiffrement et le déchiffrement sont faits dans une **extension du client Prisma** (`src/lib/crypto/prisma-encryption.ts`) : le reste du code manipule des valeurs en clair, sans y penser.
+- Les clés (`ENCRYPTION_KEY`, `BLIND_INDEX_KEY`) sont versionnées (`v1:`, `v2:` en préfixe du texte chiffré) pour permettre une **rotation** sans tout casser.
+- Conséquence voulue : les outils d'analyse (Metabase) ne voient jamais ces champs en clair (voir [donnees-et-ia.md](donnees-et-ia.md)).
+
+### 5.2 Journaux
+- Logs JSON structurés **sans données personnelles** : numéros masqués (`+229 01 ** ** ** 81`), aucune référence complète, aucun contenu de message.
+- Sentry : `sendDefaultPii: false` et filtre `beforeSend` qui retire numéros, références et corps de requêtes.
+- Conservation des logs applicatifs : 30 jours.
+
+### 5.3 Journal d'audit
+Table `AuditLog` **en ajout seul** : l'utilisateur PostgreSQL de l'application n'a pas le droit `UPDATE` ni `DELETE` sur cette table. Y sont enregistrés :
+- toute action de l'équipe (consultation d'un profil, affichage d'un numéro complet, « voir comme l'utilisateur », modification, export, suppression) ;
+- les actions sensibles des utilisateurs (connexion, changement de numéro, ajout de destinataire, suppression, consentements) ;
+- les événements de sécurité (blocages, dépassements de limites, échecs de signature du webhook).
+
+---
+
+## 6. WhatsApp
+
+- **Signature du webhook** `X-Hub-Signature-256` vérifiée avec `WA_APP_SECRET`, en comparaison à temps constant, **avant toute lecture du contenu**. Si la signature est invalide : 401 et entrée dans le journal d'audit.
+- **Idempotence** sur l'identifiant du message (Meta peut renvoyer un message plusieurs fois).
+- **Jeton d'accès** : jeton d'« utilisateur système » Meta avec les permissions minimales, stocké comme secret, et rotation planifiée.
+- Le bot **ne révèle jamais** les données d'un autre compte et ne confirme jamais l'existence d'une référence à un inconnu.
+- **STOP** respecté immédiatement : le contact passe en `STOPPED`.
+- Surveillance de la **note de qualité** du numéro et des limites d'envoi, pour éviter le bannissement.
+
+---
+
+## 7. Surveillance et réponse aux incidents
+
+### Alertes automatiques (WhatsApp à l'administrateur et email)
+- Pic de demandes de code (fraude aux envois).
+- Pic d'échecs de connexion ou de signatures de webhook invalides.
+- Taux d'erreurs 5xx élevé, file pg-boss bloquée.
+- Connexion d'un compte de l'équipe depuis un nouveau pays.
+- Export de données lancé.
+
+### Procédure d'incident (résumé)
+1. **Contenir** : couper l'accès concerné (rotation du secret, blocage, mode maintenance).
+2. **Évaluer** : quelles données, combien de personnes, depuis quand (le journal d'audit sert ici).
+3. **Notifier** : l'**APDP** et les personnes concernées si des données personnelles sont touchées, dans les délais prévus par la loi (délais exacts à confirmer avec un juriste).
+4. **Corriger** et écrire un retour d'expérience.
+
+### Avant l'ouverture au public
+- [ ] Test d'intrusion (externe, ou au minimum OWASP ZAP + revue manuelle).
+- [ ] Fichier `/.well-known/security.txt` avec une adresse de signalement.
+- [ ] Restauration complète d'une sauvegarde testée.
+- [ ] Rotation de tous les secrets utilisés en développement.
+- [ ] Revue des rôles de l'équipe.
+
+---
+
+## 8. Récapitulatif par couche
+
+| Couche | Mesures clés |
+|---|---|
+| Réseau | Cloudflare (WAF, DDoS, IP masquée), pare-feu, base non exposée |
+| Serveur | SSH par clé, mises à jour automatiques, conteneurs non root, disque chiffré |
+| Application | Autorisation dans chaque cas d'usage, Zod, CSP, limites de débit, Turnstile |
+| Authentification | Sans mot de passe, sessions hachées, confirmation renforcée, double authentification pour l'équipe |
+| Données | Chiffrement applicatif des champs sensibles, index aveugles, sauvegardes chiffrées |
+| Humain | Rôles minimaux, accès justifiés et audités, journal en ajout seul |
+| WhatsApp | Signature vérifiée, idempotence, pays autorisés, STOP respecté |
+| Exploitation | Alertes, procédure d'incident, test d'intrusion avant lancement |

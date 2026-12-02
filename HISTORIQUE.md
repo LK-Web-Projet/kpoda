@@ -1,0 +1,180 @@
+# Kpoda – Historique des modifications
+
+> **Référence unique** pour suivre toutes les modifications de l'application : code, configuration, documentation, design, commits.
+> Chaque entrée dit **quoi**, **pourquoi**, **les erreurs rencontrées**, **la solution retenue** et **la date**.
+>
+> Kpoda · développé par **lk.corp solution**
+
+---
+
+## Comment tenir ce fichier
+
+- **Une entrée par modification significative**, ajoutée **en haut** de la section « Journal » (la plus récente d'abord).
+- **Date au format AAAA-MM-JJ**, heure du Bénin (UTC+1) quand elle est utile.
+- **Commits** : chaque commit est inscrit dans l'entrée qu'il concerne (hash court + message). Un commit sans entrée dans ce fichier est un oubli à corriger.
+- **Erreurs** : toujours noter le message exact (ou son code), la cause trouvée et la solution. C'est ce qui fait gagner du temps la fois suivante.
+- Les décisions de produit et d'architecture restent détaillées dans [documentation/idéé.md](documentation/idéé.md) ; ici on note **qu'elles ont changé, quand et pourquoi**.
+
+### Modèle d'entrée
+
+```markdown
+### AAAA-MM-JJ · Titre court
+**Type** : Fonctionnalité | Correction | Configuration | Documentation | Design | Sécurité | Données | Dépendances
+**Commit** : `abc1234` – message du commit (ou « non commité »)
+
+**Quoi** : ce qui a changé (fichiers principaux).
+**Pourquoi** : la raison, le besoin ou la décision.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| … | … | … |
+
+**Reste à faire / points d'attention** : …
+```
+
+---
+
+## Journal
+
+### 2026-12-02 · Premier commit et publication sur GitHub
+**Type** : Configuration
+**Commit** : premier commit du dépôt (hash inscrit dans l'entrée suivante)
+
+**Quoi**
+- Remote `origin` remplacé : `https://github.com/Bryan-lk4/Kpoda.git` → **`https://github.com/LK-Web-Projet/kpoda.git`** (dépôt de l'organisation). Le dépôt `Bryan-lk4/Kpoda` sur GitHub n'est pas modifié ; seul le lien local est retiré.
+- `.gitignore` : ajout de `.eslintcache`, des skills IA installées par `prisma init` (`.agents/`, `.windsurf/`, `.claude/skills/`, `skills-lock.json`) et de `.claude/settings.local.json`.
+- Premier commit de tout le projet (structure, documentation, design, schéma et migration Prisma), puis envoi sur la branche `main`.
+
+**Pourquoi** : mettre le projet sur GitHub, dans le dépôt de l'organisation.
+
+**Décisions**
+- Skills IA : **gardées en local, non versionnées** (elles orientent vers Prisma 8 alors que le projet reste en 7.10.1).
+- Le script proposé par GitHub n'a pas été exécuté tel quel : `echo "# kpoda" >> README.md` aurait ajouté une ligne à la fin du README existant, et seul le README aurait été commité.
+
+**Vérifications avant envoi** : `.env`, `node_modules/`, `.next/` et `src/generated/prisma/` bien ignorés ; recherche de secrets (clés API, jetons, clés privées) dans les fichiers envoyés : aucun résultat ; dépôt distant accessible et vide.
+
+---
+
+### 2026-12-02 · Création de l'historique des modifications
+**Type** : Documentation
+**Commit** : non commité
+
+**Quoi** : création de `HISTORIQUE.md` (ce fichier) à la racine, lien ajouté dans le `README.md`, reprise rétroactive de tout ce qui a été fait depuis le 2026-12-01.
+**Pourquoi** : disposer d'une référence unique et datée pour suivre chaque modification, ses raisons, les erreurs rencontrées et leurs solutions, ainsi que les commits.
+
+---
+
+### 2026-12-02 · Initialisation du projet (structure uniquement)
+**Type** : Configuration · Dépendances
+**Commit** : non commité (le dépôt git existe, sans aucun commit)
+
+**Quoi**
+- Application **Next.js 16.5.0** (App Router, TypeScript, `src/`, alias `@/*`) créée avec `create-next-app`, puis remontée à la racine du projet, à côté de `documentation/` et `design/`.
+- **Tailwind CSS 4.3** et **shadcn/ui 4.23** (style `base-nova`, composants Base UI, icônes Lucide).
+- **Prisma 7.10.1** (version stable fixée) + `@prisma/client` + `@prisma/adapter-pg`, **pg**, **pg-boss 12**, **Zod 4**, **libphonenumber-js**, **server-only** ; en développement : **Vitest 5**, **tsx**, **dotenv**, `@types/pg`.
+- `prisma/schema.prisma` complet (29 modèles, repris de idéé.md §8) et **migration initiale** `20261202165059_init` appliquée sur la base locale (29 tables + `_prisma_migrations`).
+- `prisma.config.ts` (Prisma 7 : URL de la base, chemin des migrations, commande de seed).
+- Arborescence des routes : 26 pages provisoires (public, connexion, application, `/admin`) via le composant `src/components/kpoda/page-placeholder.tsx`, plus `/api/health` et `/api/webhooks/whatsapp` (réponse 501, à implémenter).
+- Dossiers du domaine créés vides (`.gitkeep`) : `src/core/*`, `src/channels/whatsapp`, `src/bot/flows`, `src/jobs/handlers`, `src/server/*`, `src/lib/crypto`, `tests/*`, `public/aide`.
+- Fichiers de liaison : `src/lib/db.ts` (client Prisma unique avec adaptateur), `src/lib/env.ts` (variables validées par Zod), `worker.ts` et `prisma/seed.ts` (vides), `vitest.config.ts`.
+- `layout.tsx` : langue `fr`, polices **Inter** et **Plus Jakarta Sans**, métadonnées Kpoda. `globals.css` : jetons de la charte (états, catégories, formes) et palette A **provisoire**.
+- `package.json` renommé `kpoda`, scripts `typecheck`, `test`, `worker`, `db:*` ; `.env.example` ; `.gitignore` (garde `.env.example`) ; ESLint ignore le client généré et les dossiers hors code ; `README.md` réécrit.
+
+**Pourquoi** : poser la structure décidée (idéé.md §5–§6) avant de commencer la phase 1, sans encore coder de fonctionnalité.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| L'étiquette npm `latest` de Prisma pointe vers **8.0.0-rc.36** | Prisma publie sa version 8 candidate sous `latest` | Versions **fixées à 7.10.1** (dernière stable, étiquette `prev`). Ne jamais lancer `npm i prisma@latest` |
+| `create-next-app` refuse un dossier non vide | La racine contenait déjà `documentation/` et `design/` | Création dans `kpoda-app/`, puis déplacement à la racine |
+| `mv: cannot move 'kpoda-app/src' to './src': Permission denied` | Dossier verrouillé par l'éditeur ou un observateur de fichiers | `src/` copié avec `cp -r`, puis `kpoda-app/` supprimé |
+| `ERR_PNPM_UNEXPECTED_VIRTUAL_STORE` | `node_modules` déplacé : pnpm garde le chemin d'origine de son magasin virtuel | `node_modules` supprimé, puis `pnpm install` |
+| « Ignored build scripts: @prisma/engines, esbuild, prisma » | pnpm 10 bloque par défaut les scripts d'installation | Autorisation explicite dans `pnpm-workspace.yaml` (`onlyBuiltDependencies`), puis `pnpm rebuild` |
+| shadcn ajoute une dépendance inconnue `cn` | Nouveau paquet officiel de shadcn qui remplace `clsx` + `tailwind-merge` | Vérifié (dépôt `shadcn-ui/cn`, mainteneur shadcn) : **conservé** |
+| `prisma init` crée `prisma7.config.ts` | Nom généré par l'outil | Renommé en `prisma.config.ts` (nom standard) |
+| `prisma init` ajoute `.agents/`, `.claude/skills/`, `.windsurf/`, `skills-lock.json` | Installation automatique des « skills » IA officielles de Prisma | **Laissés en place, décision en attente** (ceux de `.claude/skills/` sont chargés par Claude Code) |
+| Pas de Docker sur la machine | — | Base locale avec **`prisma dev`** (PostgreSQL embarqué PGlite, sans installation) plutôt que SQLite (migrations non portables, `String[]` non géré) |
+| `prisma dev stop` / `prisma dev ls` / `prisma format` restent bloqués | Vérification de mise à jour en ligne de Prisma (`prisma dev` retélécharge aussi un composant à chaque commande) | `CHECKPOINT_DISABLE=1` (ajouté à `.env` et `.env.example`) ; le serveur `kpoda` déjà démarré est conservé (ports 51216–51218) |
+| `prisma migrate dev` bloqué, puis `P1001 Can't reach database server at localhost:51219` | La base « fantôme » de `prisma dev` ne démarre pas à la demande en TCP | Vérification directe en SQL : la migration avait **déjà été appliquée** lors du premier essai ; `shadowDatabaseUrl` rendu **facultatif** dans `prisma.config.ts` |
+| `P1013 … shadowDatabaseUrl must not be an empty string` | Variable vide passée à la configuration | Option ajoutée seulement si `SHADOW_DATABASE_URL` est définie |
+| `TS2304: Cannot find name 'LayoutProps'` | Types globaux de routes générés dans `.next/`, supprimé pendant le déplacement | Script `typecheck` = `next typegen && tsc --noEmit` |
+| ESLint ~8 min, `tsc` ~3 min, build ~8 min | Chargement des modules extrêmement lent (ESLint : 8 min 30 rien que pour charger sa configuration). Cause la plus probable : analyse antivirus (Windows Defender) de `node_modules` | Non corrigé côté projet. **Recommandation** : exclure le dossier du projet de l'analyse en temps réel |
+| Commandes arrêtées laissant un processus orphelin (ESLint, PID 9484) | `TaskStop` arrête le shell, pas toujours le processus Node enfant sous Windows | Processus arrêté individuellement (sans tuer tous les `node.exe`, la base locale en fait partie) |
+
+**Vérifications** : `tsc` ✅ · ESLint ✅ · Vitest ✅ (aucun test pour l'instant) · `next build` ✅ (31 routes).
+**Reste à faire / points d'attention**
+- Décider du sort des dossiers de skills IA ajoutés par Prisma.
+- Premier commit à faire.
+- Worker (phase 3) : prévoir un vrai PostgreSQL (`prisma dev` n'accepte qu'une connexion à la fois).
+- `/api/health` est pré-rendue en statique : à rendre dynamique quand elle vérifiera la base.
+
+---
+
+### 2026-12-02 · Sécurité, données et IA, back-office et service client
+**Type** : Documentation · Sécurité · Données
+**Commit** : non commité
+
+**Quoi** : création de `documentation/securite.md`, `documentation/donnees-et-ia.md` et `documentation/back-office.md` ; `idéé.md` passe en **v2.1** :
+- décisions D11–D13 ;
+- 14 tables ajoutées au modèle (consentements, analytics, audit, équipe, support…) ;
+- champs chiffrés (🔒) avec empreintes HMAC ;
+- tâches `retention-purge`, `security-watch`… ;
+- menu du bot complété (« Mes données », « Parler à un conseiller ») ;
+- sections 14 et 15 ajoutées et sections renumérotées.
+
+**Pourquoi** : demande d'une application très sécurisée, d'une collecte maximale de données (amélioration du service, entraînement de modèles), d'un back-office et d'un service client.
+
+**Points d'attention** : « collecter le maximum » est encadré (finalité, consentement par usage, conservation limitée) pour rester conforme au Code du numérique du Bénin (APDP). **À faire valider par un juriste** : formalités APDP, hébergement hors du Bénin, usage des données pour l'IA, conditions WhatsApp Business.
+
+---
+
+### 2026-12-02 · Message de présentation pour un collaborateur
+**Type** : Documentation
+**Commit** : —
+
+**Quoi** : rédaction (dans la conversation) d'un message court présentant Kpoda (« Kpɔn » + « Da ») et demandant de choisir une palette A, B ou C, **sans mentionner le bot WhatsApp**.
+**Points d'attention** : la planche visuelle mentionne encore WhatsApp à trois endroits ; elle est privée tant qu'elle n'est pas partagée depuis claude.ai.
+
+---
+
+### 2026-12-02 · Charte graphique et planche des palettes
+**Type** : Design · Documentation
+**Commit** : non commité
+
+**Quoi**
+- `documentation/charte-graphique.md` : trois palettes (A Indigo & Sable, recommandée ; B Nuit & Or ; C Violet royal), couleurs d'état et de catégorie, typographie, composants, ton des messages.
+- Planche visuelle publiée en privé sur claude.ai (https://claude.ai/artifact/Uttts7CrsDFtEFJMs1GLMt), source dans `design/palettes/project/`.
+- Nom confirmé : **Kpoda**, développé par **lk.corp solution** ; mode `MANUAL` (loyer, scolarité, tontine…) intégré au MVP.
+
+**Pourquoi** : choisir une identité visuelle lisible par un public peu à l'aise avec le numérique.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Publication refusée depuis le dossier temporaire (« only files this session is allowed to read ») | Le client ne joint que les fichiers du dossier de travail | Source de la planche placée dans `design/palettes/` du projet |
+| Or sur fond blanc : contraste de 3,24:1 seulement | Couleur trop claire | Or réservé aux fonds sombres et à la décoration ; tous les autres textes vérifiés ≥ 4,5:1 |
+
+---
+
+### 2026-12-02 · Spécification v2.0 : WhatsApp et web, familles de services
+**Type** : Documentation
+**Commit** : non commité
+
+**Quoi** : réécriture de `documentation/idéé.md` (v2.0). `documentation/structurenextjs.md` est marqué comme remplacé.
+**Pourquoi** : les décisions prises ensemble ont changé le projet :
+- **Next.js / TypeScript** plutôt que Python / FastAPI ;
+- **worker séparé** avec pg-boss, hébergement sur VPS (pas Vercel) ;
+- **WhatsApp et web à égalité**, vérification du numéro par message au bot ;
+- **quatre familles de services** (`BILLS`, `SUBSCRIPTION`, `PREPAID`, `MANUAL`) ;
+- compteur partagé (`ServiceAccount` + `Follow`) ;
+- ajout d'un fournisseur **sans migration de base**.
+
+---
+
+### 2026-12-01 · Spécification initiale v1.0
+**Type** : Documentation
+**Commit** : —
+
+**Quoi** : `documentation/idéé.md` v1.0 (projet « Rappel Factures » : SBEE / SONEB, Python / FastAPI / Celery) et `documentation/structurenextjs.md` (alternative Next.js).
+**Pourquoi** : point de départ du projet ; API SBEE et SONEB découvertes et testées sur Google Colab.

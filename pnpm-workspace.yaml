@@ -1,0 +1,9 @@
+# Scripts d'installation autorisés (pnpm les bloque par défaut, par sécurité)
+onlyBuiltDependencies:
+  - "@prisma/engines"
+  - prisma
+  - esbuild
+
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver

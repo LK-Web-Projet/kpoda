@@ -1,0 +1,487 @@
+// Kpoda – schéma de la base de données (Prisma 7, PostgreSQL)
+// Référence fonctionnelle : documentation/idéé.md, section 8.
+//
+// Conventions :
+//  - 🔒 = champ chiffré par l'application (AES-256-GCM, src/lib/crypto) ;
+//    la recherche passe par une empreinte HMAC (phoneHash, addressHash, referenceKey).
+//  - Les champs JSON propres aux fournisseurs sont validés par les schémas Zod du fournisseur.
+//  - AuditLog et AnalyticsEvent sont en ajout seul (droits UPDATE / DELETE retirés en production).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────── Utilisateurs et destinataires ───────────────────────────
+
+model User {
+  id                String    @id @default(cuid())
+  phone             String // 🔒 E.164, ex. +2290197000000
+  phoneHash         String    @unique // HMAC du numéro, pour la recherche
+  phoneVerifiedAt   DateTime?
+  displayName       String?
+  commune           String? // liste fermée (analytics géographiques)
+  householdType     String? // single, family, owner, manager
+  acquisitionSource String? // utm, parrainage, « comment nous avez-vous connu »
+  referralCode      String?   @unique
+  referredById      String?
+  status            String    @default("active") // active, suspended
+  locale            String    @default("fr")
+  timezone          String    @default("Africa/Porto-Novo")
+  reminderDay       Int       @default(25) // 1 à 28
+  reminderHour      Int       @default(8) // 6 à 21
+  plan              String    @default("free")
+  role              String    @default("user") // user, tester (l'équipe a ses propres comptes : StaffUser)
+  signupChannel     String    @default("web") // web, whatsapp
+  onboardedAt       DateTime?
+  createdAt         DateTime  @default(now())
+  deletedAt         DateTime?
+
+  contacts      Contact[]
+  follows       Follow[]
+  preferences   NotificationPreference[]
+  notifications Notification[]
+  sessions      Session[]
+  consents      ConsentRecord[]
+  tickets       SupportTicket[]
+  feedbacks     Feedback[]
+}
+
+model Contact {
+  id          String        @id @default(cuid())
+  userId      String
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel     String        @default("whatsapp") // whatsapp, sms, email
+  address     String // 🔒 +229…, email…
+  addressHash String // HMAC, pour la recherche et l'unicité
+  label       String? // « Moi », « Mon épouse »
+  status      ContactStatus @default(PENDING)
+  consentAt   DateTime?
+  createdAt   DateTime      @default(now())
+
+  @@unique([userId, channel, addressHash])
+}
+
+enum ContactStatus {
+  PENDING
+  ACTIVE
+  DECLINED
+  STOPPED
+}
+
+// ─────────────────────────── Catalogue des fournisseurs ───────────────────────────
+
+model Provider {
+  code      String           @id // "SBEE", "SONEB", "LOYER", "CANALPLUS"
+  kind      ProviderKind
+  category  String
+  label     String
+  status    ProviderStatus   @default(BETA)
+  sortOrder Int              @default(0)
+  config    Json? // réglages modifiables sans déploiement
+  accounts  ServiceAccount[]
+}
+
+enum ProviderKind {
+  BILLS
+  SUBSCRIPTION
+  PREPAID
+  MANUAL
+}
+
+enum ProviderStatus {
+  ACTIVE
+  BETA // visible des testeurs et de l'équipe seulement
+  DISABLED
+}
+
+// ─────────────────────────── Comptes de service ───────────────────────────
+
+model ServiceAccount {
+  id             String        @id @default(cuid())
+  providerCode   String
+  provider       Provider      @relation(fields: [providerCode], references: [code])
+  referenceKey   String // HMAC de la clé canonique calculée par le fournisseur
+  identifiers    String // 🔒 JSON chiffré : { reference } / { subscriberNumber } / { name }
+  holderName     String? // 🔒
+  state          Json? // propre au fournisseur (formule, expiration, solde…)
+  status         AccountStatus @default(ACTIVE)
+  lastSyncedAt   DateTime?
+  lastSyncStatus String? // ok, unavailable, format_error, invalid
+  nextSyncAt     DateTime?
+  createdAt      DateTime      @default(now())
+
+  dues     Due[]
+  follows  Follow[]
+  syncRuns SyncRun[]
+  schedule ManualSchedule?
+
+  @@unique([providerCode, referenceKey])
+  @@index([status, nextSyncAt])
+}
+
+enum AccountStatus {
+  ACTIVE
+  PAUSED
+  INVALID
+}
+
+model Follow {
+  id               String         @id @default(cuid())
+  userId           String
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  serviceAccountId String
+  serviceAccount   ServiceAccount @relation(fields: [serviceAccountId], references: [id], onDelete: Cascade)
+  label            String? // « Maison Calavi », « Chez maman »
+  role             String         @default("owner") // owner, viewer
+  muted            Boolean        @default(false)
+  createdAt        DateTime       @default(now())
+
+  @@unique([userId, serviceAccountId])
+}
+
+model ManualSchedule {
+  id               String         @id @default(cuid())
+  serviceAccountId String         @unique
+  serviceAccount   ServiceAccount @relation(fields: [serviceAccountId], references: [id], onDelete: Cascade)
+  amount           Int?
+  frequency        String // once, monthly, quarterly, yearly
+  dayOfMonth       Int? // 1 à 28
+  nextDueDate      DateTime
+  endsAt           DateTime?
+}
+
+// ─────────────────────────── Échéances et historique ───────────────────────────
+
+model Due {
+  id               String         @id @default(cuid())
+  serviceAccountId String
+  serviceAccount   ServiceAccount @relation(fields: [serviceAccountId], references: [id], onDelete: Cascade)
+  externalId       String // n° facture / "renew-2027-01-15" / "manual-2026-12"
+  type             DueType
+  source           String         @default("api") // api, manual
+  title            String?
+  periodStart      DateTime?
+  periodEnd        DateTime?
+  amount           Int? // XOF, sans décimales
+  balance          Int?
+  currency         String         @default("XOF")
+  dueDate          DateTime?
+  status           DueStatus      @default(OPEN)
+  data             Json?
+  raw              Json?
+  firstSeenAt      DateTime       @default(now())
+  lastSeenAt       DateTime       @default(now())
+  settledAt        DateTime?
+  settledBy        String? // api (détecté), user (déclaré « J'ai payé »)
+
+  events DueEvent[]
+
+  @@unique([serviceAccountId, externalId])
+  @@index([serviceAccountId, status])
+  @@index([status, dueDate])
+}
+
+enum DueType {
+  BILL
+  RENEWAL
+  TOPUP
+  MANUAL
+}
+
+enum DueStatus {
+  OPEN
+  PARTIAL
+  SETTLED
+  EXPIRED
+  CANCELLED
+}
+
+model DueEvent {
+  id         String    @id @default(cuid())
+  dueId      String
+  due        Due       @relation(fields: [dueId], references: [id], onDelete: Cascade)
+  type       String // appeared, partially_paid, settled, reopened, due_soon, overdue, expiring, expired, renewed…
+  before     Json?
+  after      Json?
+  dedupeKey  String?   @unique // ex. "<dueId>:due_soon:3"
+  occurredAt DateTime  @default(now())
+  notifiedAt DateTime?
+
+  @@index([notifiedAt])
+}
+
+model SyncRun {
+  id               String          @id @default(cuid())
+  serviceAccountId String?
+  serviceAccount   ServiceAccount? @relation(fields: [serviceAccountId], references: [id], onDelete: Cascade)
+  providerCode     String
+  providerVersion  String
+  trigger          String // schedule, user_web, user_whatsapp, admin
+  startedAt        DateTime        @default(now())
+  durationMs       Int?
+  status           String // ok, unavailable, format_error, invalid
+  duesCount        Int?
+  error            String?
+
+  @@index([providerCode, startedAt])
+}
+
+// ─────────────────────────── Notifications ───────────────────────────
+
+model NotificationPreference {
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventType String // monthly_summary, new_due, settled, due_soon, expiring
+  enabled   Boolean @default(true)
+
+  @@id([userId, eventType])
+}
+
+model Notification {
+  id                String    @id @default(cuid())
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contactId         String?
+  eventType         String
+  channel           String
+  kind              String // template, freeform, interactive
+  template          String?
+  payload           Json?
+  status            String    @default("queued") // queued, sent, delivered, read, failed
+  providerMessageId String?   @unique
+  error             String?
+  createdAt         DateTime  @default(now())
+  sentAt            DateTime?
+}
+
+model PaymentLink {
+  token            String   @id // aléatoire, court
+  serviceAccountId String
+  dueId            String?
+  createdAt        DateTime @default(now())
+  expiresAt        DateTime
+}
+
+// ─────────────────────────── WhatsApp et authentification ───────────────────────────
+
+model BotSession {
+  phoneHash    String    @id
+  mode         String    @default("bot") // bot, human (conversation reprise par un conseiller)
+  state        String // idle, add_service:choose_provider, add_service:field:reference…
+  context      Json?
+  windowEndsAt DateTime? // fin de la fenêtre de 24 h
+  updatedAt    DateTime  @updatedAt
+  expiresAt    DateTime
+}
+
+model Message {
+  id          String    @id @default(cuid())
+  waMessageId String?   @unique // idempotence du webhook
+  userId      String?
+  phoneHash   String
+  direction   String // in, out
+  author      String // user, bot, staff
+  staffId     String?
+  ticketId    String?
+  kind        String // text, interactive, button_reply, template, audio…
+  body        String? // 🔒 contenu (supprimé après 12 mois)
+  intent      String? // intention reconnue (conservée pour l'analytics)
+  status      String? // sent, delivered, read, failed (messages sortants)
+  createdAt   DateTime  @default(now())
+  processedAt DateTime?
+
+  @@index([phoneHash, createdAt])
+  @@index([ticketId])
+}
+
+model AuthToken {
+  id        String    @id @default(cuid())
+  kind      String // wa_verify, otp, magic_link, contact_invite
+  phoneHash String // empreinte HMAC du numéro
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+
+  @@index([phoneHash, kind])
+}
+
+model Session {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique // le jeton du cookie n'est jamais stocké en clair
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device     String? // « Android · Chrome », pour « Mes appareils »
+  ipHash     String?
+  lastSeenAt DateTime @default(now())
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+}
+
+// ─────────────────────────── Consentements et données ───────────────────────────
+
+model ConsentRecord {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   String // terms, privacy, analytics, model_training, marketing
+  version   String // version du texte affiché
+  granted   Boolean
+  channel   String // web, whatsapp
+  createdAt DateTime @default(now())
+
+  @@index([userId, purpose, createdAt])
+}
+
+model AnalyticsEvent {
+  id         String   @id @default(cuid())
+  name       String // déclaré dans src/core/analytics/events.ts
+  occurredAt DateTime @default(now())
+  source     String // web, whatsapp, worker, admin
+  subjectId  String? // pseudonyme (HMAC) ; null si l'utilisateur s'est opposé
+  sessionId  String?
+  properties Json
+  context    Json? // version de l'app, appareil, commune
+
+  @@index([name, occurredAt])
+  @@index([subjectId, occurredAt])
+}
+
+model Feedback {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  type      String // nps, csat, suggestion
+  score     Int?
+  comment   String?
+  context   Json? // ticketId, écran, campagne…
+  createdAt DateTime @default(now())
+}
+
+model DataRequest {
+  id          String    @id @default(cuid())
+  userId      String
+  type        String // export, deletion, rectification
+  status      String    @default("pending") // pending, done, rejected
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+}
+
+// ─────────────────────────── Équipe, audit, support ───────────────────────────
+
+model StaffUser {
+  id          String    @id @default(cuid())
+  email       String    @unique
+  name        String
+  role        StaffRole
+  mfaSecret   String? // 🔒 TOTP (ou passkeys dans une table dédiée)
+  active      Boolean   @default(true)
+  lastLoginAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  sessions StaffSession[]
+  tickets  SupportTicket[]
+}
+
+enum StaffRole {
+  SUPER_ADMIN
+  ADMIN
+  SUPPORT
+  ANALYST
+  FINANCE
+}
+
+model StaffSession {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  staffId   String
+  staff     StaffUser @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  ipHash    String?
+  expiresAt DateTime // 8 h
+  createdAt DateTime  @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorType  String // staff, user, system
+  actorId    String?
+  action     String // user.view, user.reveal_phone, user.impersonate, data.export…
+  targetType String?
+  targetId   String?
+  reason     String? // obligatoire pour les actions sensibles de l'équipe
+  ipHash     String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([targetType, targetId])
+  @@index([actorType, actorId, createdAt])
+}
+
+model SupportTicket {
+  id              String     @id @default(cuid())
+  userId          String?
+  user            User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  channel         String // whatsapp, web, email
+  status          String     @default("open") // open, pending_user, resolved
+  priority        String     @default("normal")
+  category        String? // reference_not_found, bill_not_updated, false_settled, payment, bug…
+  subject         String?
+  assigneeId      String?
+  assignee        StaffUser? @relation(fields: [assigneeId], references: [id])
+  createdAt       DateTime   @default(now())
+  firstResponseAt DateTime?
+  resolvedAt      DateTime?
+  csat            Int? // satisfaction (1 à 5, ou 👍 / 👎)
+
+  notes TicketNote[]
+
+  @@index([status, createdAt])
+}
+
+model TicketNote {
+  id        String        @id @default(cuid())
+  ticketId  String
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  staffId   String
+  body      String
+  createdAt DateTime      @default(now())
+}
+
+model CannedResponse {
+  id        String   @id @default(cuid())
+  title     String
+  body      String
+  tags      String[]
+  updatedAt DateTime @updatedAt
+}
+
+// ─────────────────────────── Système ───────────────────────────
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+}
+
+model RateLimitBucket {
+  key     String   @id // ex. "otp:phone:<hash>", "preview:user:<id>"
+  count   Int
+  resetAt DateTime
+}
+
+model BlockedIdentity {
+  id        String    @id @default(cuid())
+  type      String // phone, ip
+  valueHash String
+  reason    String
+  until     DateTime?
+  createdAt DateTime  @default(now())
+
+  @@unique([type, valueHash])
+}

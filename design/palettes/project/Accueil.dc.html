@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Kpoda – écran d'accueil</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: {{ t.bg }}; color: {{ t.ink }}; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+
+  <header style="display: flex; align-items: center; justify-content: space-between; padding: 14px 20px 10px">
+    <span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 24px; font-weight: 800; letter-spacing: -0.03em; color: {{ t.brand }}">Kpoda</span>
+    <button aria-label="Mon compte" style="width: 44px; height: 44px; border-radius: 999px; border: none; background: {{ t.brandSoft }}; color: {{ t.brand }}; font-family: inherit; font-size: 16px; font-weight: 700">J</button>
+  </header>
+
+  <section aria-label="Total à payer" style="margin: 0 20px; padding: 18px 20px 20px; border-radius: 16px; background: {{ t.hero }}; color: #FFFFFF; display: flex; flex-direction: column; gap: 10px">
+    <span style="font-size: 15px; font-weight: 600; color: {{ t.heroLabel }}">Bonjour Jean, total à payer</span>
+    <span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 40px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; font-variant-numeric: tabular-nums">94 826 <span style="font-size: 18px; font-weight: 700">FCFA</span></span>
+    <span style="align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: #FEE2E2; color: #B91C1C; font-size: 14px; font-weight: 600">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>
+      En retard : 2 factures
+    </span>
+    <button style="margin-top: 4px; height: 48px; border-radius: 12px; border: none; background: #FFFFFF; color: {{ t.brand }}; font-family: inherit; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path></svg>
+      Recevoir sur WhatsApp
+    </button>
+  </section>
+
+  <div style="display: flex; align-items: center; justify-content: space-between; padding: 14px 20px 6px">
+    <h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 700">Mes services</h2>
+    <div style="display: flex; align-items: center; gap: 4px">
+      <span style="font-size: 14px; color: {{ t.inkSoft }}">Vérifié à 06:12</span>
+      <button aria-label="Actualiser" style="width: 44px; height: 44px; border-radius: 12px; border: none; background: transparent; color: {{ t.brand }}; display: flex; align-items: center; justify-content: center">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path><path d="M8 16H3v5"></path></svg>
+      </button>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px; padding: 0 20px">
+
+    <article style="background: #FFFFFF; border: 1px solid {{ t.line }}; border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; align-items: center; gap: 12px">
+        <span style="width: 44px; height: 44px; border-radius: 12px; background: #FEF9C3; color: #854D0E; display: flex; align-items: center; justify-content: center; flex-shrink: 0">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+        </span>
+        <div style="display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0">
+          <span style="font-size: 16px; font-weight: 700">SBEE · Maison Calavi</span>
+          <span style="font-size: 14px; color: {{ t.inkSoft }}">1 facture · avant le 07/12</span>
+        </div>
+        <span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap">15 230 F</span>
+      </div>
+      <div style="display: flex; align-items: center; justify-content: space-between">
+        <span style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: {{ t.brandSoft }}; color: {{ t.brand }}; font-size: 14px; font-weight: 600">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"></path><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"></path><path d="M12 17.5v-11"></path></svg>
+          À payer
+        </span>
+        <button style="height: 44px; padding: 0 20px; border-radius: 12px; border: none; background: {{ t.brand }}; color: #FFFFFF; font-family: inherit; font-size: 16px; font-weight: 600">Payer</button>
+      </div>
+    </article>
+
+    <article style="background: #FFFFFF; border: 1px solid {{ t.line }}; border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; align-items: center; gap: 12px">
+        <span style="width: 44px; height: 44px; border-radius: 12px; background: #E0F2FE; color: #075985; display: flex; align-items: center; justify-content: center; flex-shrink: 0">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"></path></svg>
+        </span>
+        <div style="display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0">
+          <span style="font-size: 16px; font-weight: 700">SONEB · Maison Calavi</span>
+          <span style="font-size: 14px; color: {{ t.inkSoft }}">3 factures · depuis mai</span>
+        </div>
+        <span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap">19 596 F</span>
+      </div>
+      <div style="display: flex; align-items: center; justify-content: space-between">
+        <span style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: #FEE2E2; color: #B91C1C; font-size: 14px; font-weight: 600">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>
+          En retard
+        </span>
+        <button style="height: 44px; padding: 0 20px; border-radius: 12px; border: none; background: {{ t.brand }}; color: #FFFFFF; font-family: inherit; font-size: 16px; font-weight: 600">Payer</button>
+      </div>
+    </article>
+
+    <article style="background: #FFFFFF; border: 1px solid {{ t.line }}; border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; align-items: center; gap: 12px">
+        <span style="width: 44px; height: 44px; border-radius: 12px; background: #F1F5F9; color: #334155; display: flex; align-items: center; justify-content: center; flex-shrink: 0">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+        </span>
+        <div style="display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0">
+          <span style="font-size: 16px; font-weight: 700">Loyer · Fidjrossè</span>
+          <span style="font-size: 14px; color: {{ t.inkSoft }}">Le 05/12 · saisi par vous</span>
+        </div>
+        <span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap">60 000 F</span>
+      </div>
+      <div style="display: flex; align-items: center; justify-content: space-between">
+        <span style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: #FFEDD5; color: #C2410C; font-size: 14px; font-weight: 600">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+          Dans 3 jours
+        </span>
+        <button style="height: 44px; padding: 0 16px; border-radius: 12px; border: 1.5px solid {{ t.brand }}; background: #FFFFFF; color: {{ t.brand }}; font-family: inherit; font-size: 16px; font-weight: 600">J'ai payé</button>
+      </div>
+    </article>
+  </div>
+
+  <nav aria-label="Navigation principale" style="margin-top: auto; height: 76px; box-sizing: border-box; background: #FFFFFF; border-top: 1px solid {{ t.line }}; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; padding: 0 8px">
+    <a href="#" aria-current="page" style="display: flex; flex-direction: column; align-items: center; gap: 4px; color: {{ t.brand }}; text-decoration: none; font-size: 14px; font-weight: 600">
+      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+      Accueil
+    </a>
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 4px; color: {{ t.inkSoft }}; text-decoration: none; font-size: 14px; font-weight: 500">
+      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" x2="21" y1="6" y2="6"></line><line x1="8" x2="21" y1="12" y2="12"></line><line x1="8" x2="21" y1="18" y2="18"></line><line x1="3" x2="3.01" y1="6" y2="6"></line><line x1="3" x2="3.01" y1="12" y2="12"></line><line x1="3" x2="3.01" y1="18" y2="18"></line></svg>
+      Services
+    </a>
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 4px; color: {{ t.brand }}; text-decoration: none; font-size: 14px; font-weight: 600">
+      <span style="width: 44px; height: 44px; border-radius: 999px; background: {{ t.brand }}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; margin-top: -6px">
+        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>
+      </span>
+      Ajouter
+    </a>
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 4px; color: {{ t.inkSoft }}; text-decoration: none; font-size: 14px; font-weight: 500">
+      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+      Compte
+    </a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"palette":{"editor":"enum","options":["A","B","C"],"default":"A"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const palettes = {
+      A: { brand: '#4338CA', brandSoft: '#EEF2FF', hero: '#312E81', heroLabel: '#C7D2FE', bg: '#FBF8F3', ink: '#1C1917', inkSoft: '#57534E', line: '#E7E5E4' },
+      B: { brand: '#0F1E3D', brandSoft: '#EEF1F7', hero: '#0F1E3D', heroLabel: '#E2B04A', bg: '#FAFAF7', ink: '#0F172A', inkSoft: '#475569', line: '#E2E8F0' },
+      C: { brand: '#6D28D9', brandSoft: '#F5F3FF', hero: '#5B21B6', heroLabel: '#DDD6FE', bg: '#FAFAF9', ink: '#1C1917', inkSoft: '#57534E', line: '#E7E5E4' }
+    };
+    const t = palettes[this.props.palette] || palettes.A;
+    return { t: t };
+  }
+}
+</script>
+</body>
+</html>

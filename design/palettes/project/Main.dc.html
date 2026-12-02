@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Kpoda – comparaison des palettes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4338CA}a:hover{color:#312E81}
+</style>
+</helmet>
+<div style="width: 1480px; height: 1360px; box-sizing: border-box; padding: 64px; background: #F5F5F4; color: #1C1917; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; gap: 40px">
+  <header style="display: flex; flex-direction: column; gap: 12px; max-width: 980px">
+    <span style="font-size: 14px; font-weight: 600; color: #57534E; letter-spacing: 0.04em; text-transform: uppercase">Kpoda · lk.corp solution · charte graphique v1</span>
+    <h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 44px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1">Trois couleurs de marque, un même écran d'accueil</h1>
+    <p style="margin: 0; font-size: 18px; line-height: 1.5; color: #57534E">Seule la couleur de marque change. Les couleurs d'état (réglée, bientôt, en retard) et les couleurs de catégorie restent identiques dans les trois propositions : un client reconnaît toujours une facture en retard, quelle que soit la palette retenue.</p>
+  </header>
+
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px; flex: 1">
+    <sc-for list="{{ options }}" as="o" hint-placeholder-count="3">
+      <section style="display: flex; flex-direction: column; gap: 20px; align-items: center">
+        <div style="align-self: stretch; display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+            <h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 24px; font-weight: 700">{{ o.name }}</h2>
+            <sc-if value="{{ o.recommended }}" hint-placeholder-val="{{ false }}">
+              <span style="padding: 4px 10px; border-radius: 999px; background: #EEF2FF; color: #4338CA; font-size: 14px; font-weight: 600">Recommandée</span>
+            </sc-if>
+          </div>
+          <p style="margin: 0; font-size: 15px; line-height: 1.5; color: #57534E; min-height: 68px">{{ o.pitch }}</p>
+          <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px">
+            <sc-for list="{{ o.swatches }}" as="s" hint-placeholder-count="5">
+              <div style="display: flex; flex-direction: column; gap: 6px">
+                <div style="height: 44px; border-radius: 10px; background: {{ s.hex }}; border: 1px solid rgba(0,0,0,0.08)"></div>
+                <span style="font-size: 13px; font-weight: 600; color: #1C1917">{{ s.role }}</span>
+                <span style="font-size: 13px; color: #57534E; font-variant-numeric: tabular-nums">{{ s.hex }}</span>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+        <div style="width: 390px; height: 844px; border-radius: 28px; overflow: hidden; border: 1px solid #D6D3D1; box-shadow: 0 2px 4px rgba(0,0,0,0.04), 0 16px 40px rgba(0,0,0,0.08); background: #FFFFFF">
+          <dc-import name="Accueil" palette="{{ o.code }}" hint-size="390px,844px"></dc-import>
+        </div>
+      </section>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1480,"height":1360}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      options: [
+        {
+          code: 'A', name: 'A · Indigo & Sable', recommended: true,
+          pitch: 'Confiance et sérieux de l’indigo, chaleur d’un fond sable plutôt qu’un blanc clinique. Se distingue du vert WhatsApp, du jaune MTN et du bleu Moov.',
+          swatches: [
+            { role: 'Marque', hex: '#4338CA' }, { role: 'Foncé', hex: '#312E81' }, { role: 'Clair', hex: '#EEF2FF' },
+            { role: 'Fond', hex: '#FBF8F3' }, { role: 'Texte', hex: '#1C1917' }
+          ]
+        },
+        {
+          code: 'B', name: 'B · Nuit & Or', recommended: false,
+          pitch: 'Haut de gamme, proche de l’univers bancaire. L’or reste un détail réservé aux fonds sombres : il est proche de l’orange d’alerte.',
+          swatches: [
+            { role: 'Marque', hex: '#0F1E3D' }, { role: 'Or', hex: '#E2B04A' }, { role: 'Clair', hex: '#EEF1F7' },
+            { role: 'Fond', hex: '#FAFAF7' }, { role: 'Texte', hex: '#0F172A' }
+          ]
+        },
+        {
+          code: 'C', name: 'C · Violet royal', recommended: false,
+          pitch: 'Moderne, jeune et très reconnaissable : aucun acteur local n’utilise cette couleur. La catégorie TV passe alors en rose framboise.',
+          swatches: [
+            { role: 'Marque', hex: '#6D28D9' }, { role: 'Foncé', hex: '#5B21B6' }, { role: 'Clair', hex: '#F5F3FF' },
+            { role: 'Fond', hex: '#FAFAF9' }, { role: 'Texte', hex: '#1C1917' }
+          ]
+        }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

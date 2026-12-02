@@ -1,0 +1,15 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-12-02T10:00:00Z" },
+  "title": "Kpoda – Propositions de palettes",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": { "x": 0, "y": 0, "w": 1480, "h": 1360, "title": "Comparaison des trois palettes" },
+    "Accueil.dc.html": { "x": 1560, "y": 0, "w": 390, "h": 844, "title": "Écran d'accueil (palette réglable)" },
+    "Etats.dc.html": { "x": 0, "y": 1480, "w": 1480, "h": 820, "title": "États, catégories, typographie, boutons" }
+  },
+  "order": ["Main.dc.html", "Accueil.dc.html", "Etats.dc.html"],
+  "notes": {},
+  "designSystems": []
+}

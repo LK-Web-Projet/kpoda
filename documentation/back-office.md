@@ -1,0 +1,164 @@
+# Kpoda – Back-office : administration et service client
+
+> Kpoda · développé par **lk.corp solution**
+> Version 1.0 – 02/12/2026 · Complète [idéé.md](idéé.md) (section 14)
+
+---
+
+## 1. Principes
+
+- **Même code, autre porte** : le back-office fait partie de l'application Next.js (`src/app/(admin)/`), mais il est servi uniquement sur **`admin.<domaine>`** et protégé par Cloudflare Access + double authentification (voir [securite.md](securite.md)).
+- **Comptes d'équipe séparés** des comptes clients (`StaffUser`).
+- **Moindre privilège** : chaque rôle ne voit que ce dont il a besoin. Les numéros sont **masqués par défaut** ; les afficher en entier est une action justifiée et tracée.
+- **Tout est audité** : chaque consultation de profil, affichage de donnée sensible, modification ou export laisse une trace dans `AuditLog`.
+- **Les mêmes cas d'usage que l'application** : l'admin n'écrit jamais directement en base ; il appelle `src/core/use-cases`, avec l'acteur `staff`.
+
+---
+
+## 2. Rôles
+
+| Rôle | Pour qui | Peut |
+|---|---|---|
+| `SUPER_ADMIN` | Fondateurs | Tout, y compris gérer l'équipe, les secrets fonctionnels, les exports de données |
+| `ADMIN` | Exploitation | Fournisseurs, files, notifications, réglages, utilisateurs (sans export massif) |
+| `SUPPORT` | Service client | Boîte de réception, fiche client (numéro masqué par défaut), actions de dépannage limitées |
+| `ANALYST` | Données | Tableaux de bord et schéma `analytics` (pseudonymisé), **jamais** de donnée nominative |
+| `FINANCE` (plus tard) | Facturation | Abonnements, paiements, factures Kpoda |
+
+Matrice détaillée des permissions : `src/core/security/permissions.ts`, testée automatiquement.
+
+---
+
+## 3. Les modules
+
+### 3.1 Vue d'ensemble (tableau de bord)
+- **Utilisateurs** : total, nouveaux (web / WhatsApp), actifs sur 1, 7 et 30 jours, rétention par cohorte.
+- **Services** : comptes suivis par fournisseur, échéances ouvertes, montant total suivi, règlements détectés ce mois-ci.
+- **Rappels** : envoyés → délivrés → lus → clics « Payer » → réglés, avec les taux de conversion.
+- **WhatsApp** : messages par catégorie, **coût estimé** du mois, note de qualité du numéro.
+- **Santé** : statut de chaque fournisseur, file pg-boss, erreurs.
+- **Support** : tickets ouverts, délai de première réponse, satisfaction.
+- **Business** (plus tard) : abonnés payants, revenu mensuel, conversion gratuit → payant.
+
+### 3.2 Utilisateurs
+- Recherche par numéro (via son empreinte HMAC), nom ou identifiant.
+- **Fiche client** :
+  - profil et consentements ;
+  - services suivis et état des synchronisations ;
+  - destinataires ;
+  - notifications envoyées et leurs statuts ;
+  - conversation WhatsApp ;
+  - tickets ;
+  - sessions actives.
+- **« Voir comme le client »** : affichage en **lecture seule** de son tableau de bord. Un motif est obligatoire, la vue est limitée à 30 min et inscrite au journal d'audit.
+- Actions :
+  - renvoyer la vérification, forcer une synchronisation, déconnecter toutes les sessions ;
+  - suspendre ou réactiver ;
+  - traiter une demande d'export ou de suppression ;
+  - débloquer un numéro.
+
+### 3.3 Fournisseurs et synchronisations
+- **Catalogue** : statut `ACTIVE` / `BETA` / `DISABLED`, ordre d'affichage, réglages (`config`).
+- **Santé par fournisseur** : taux de succès, temps de réponse, dernières erreurs, changements de format détectés.
+- **Disjoncteurs** : état, motif du déclenchement, bouton « réarmer » (avec motif).
+- **Journal des synchronisations** (`SyncRun`), filtrable.
+- **Tester une référence** (contrôlé et audité) pour diagnostiquer une plainte.
+
+### 3.4 Notifications et WhatsApp
+- Historique des envois, filtres par statut (échec, non lu…).
+- **Modèles Meta** : liste, statut de validation, textes.
+- Note de qualité du numéro, limite d'envoi actuelle, coût par catégorie.
+- **Annonces** : envoi d'un message à un segment (ex. bêta-testeurs). Réservé aux `SUPER_ADMIN`, uniquement aux personnes ayant consenti aux communications, avec un aperçu et une estimation du coût avant l'envoi.
+
+### 3.5 Tâches et files
+- Files pg-boss : en attente, en cours, en échec ; détail d'une erreur ; relancer ou annuler.
+- Tâches planifiées : prochaine exécution, durée et résultat des dernières.
+
+### 3.6 Service client → section 4
+
+### 3.7 Données et analytics
+- Tableaux de bord **Metabase** intégrés (schéma `analytics`, pseudonymisé).
+- Statistiques de consentement (part des utilisateurs ayant accepté l'entraînement, par exemple).
+- **Jeux de données** : création d'un export d'entraînement (`SUPER_ADMIN`), avec sa fiche, et liste des exports existants.
+- Demandes de droits (export, suppression) : file de traitement et délais.
+
+### 3.8 Sécurité
+- **Journal d'audit** consultable (qui, quoi, quand, sur qui, pourquoi).
+- Équipe : comptes, rôles, double authentification, dernières connexions.
+- Alertes : pics de codes, échecs de signature du webhook, blocages.
+- Identités bloquées (numéros, IP).
+
+### 3.9 Contenus et réglages
+- Réponses types du support, articles d'aide (FAQ affichée sur le web et dans le bot).
+- **Réglages système** (`SystemSetting`) : heures silencieuses, double confirmation « réglée », seuils du disjoncteur, mode maintenance, fonctions activées progressivement (*feature flags*).
+
+---
+
+## 4. Service client
+
+### 4.1 Canaux
+| Canal | Comment |
+|---|---|
+| **WhatsApp** (principal) | Le client écrit « aide », « conseiller », ou touche **[🙋 Parler à un conseiller]** dans le menu du bot |
+| **Web** | Page **Aide** : FAQ + formulaire « Nous contacter » (le ticket est rattaché au compte) |
+| **Email** | `support@<domaine>`, rattaché au ticket si l'adresse est connue |
+
+### 4.2 Passage du bot à un humain
+```
+Client : (touche « Parler à un conseiller »)
+Bot    : Je vous mets en relation avec un conseiller 🙋
+         Décrivez votre problème en un message.
+         (Réponse en général sous 2 h, de 8 h à 20 h.)
+         → création du ticket, BotSession.mode = HUMAN
+Agent  : répond depuis la boîte de réception de l'admin
+         → message envoyé par l'API WhatsApp (dans la fenêtre de 24 h)
+Agent  : [Résoudre]
+Bot    : Votre demande est résolue ? [👍 Oui] [👎 Non]   → satisfaction enregistrée
+         → BotSession.mode = BOT
+```
+- Tant que la conversation est en mode `HUMAN`, le bot **se tait** (sauf « menu » ou « stop »).
+- Si la fenêtre de 24 h est fermée quand l'agent répond, l'envoi passe par un modèle Utility (`reponse_support`) qui la rouvre.
+- En dehors des heures de support, le bot l'indique et donne l'heure de réponse probable.
+
+### 4.3 Boîte de réception (dans l'admin)
+- Liste des conversations : **ouvertes / en attente du client / résolues**, avec priorité et ancienneté.
+- **Attribution** à un agent, automatique (tour de rôle) ou manuelle.
+- **Panneau de contexte** à côté de la conversation : services du client, dernières synchronisations et erreurs, échéances, notifications récentes. Ainsi, 80 % des problèmes se comprennent sans poser de question.
+- **Réponses types** (`CannedResponse`), insérables d'un clic : « Où trouver ma référence », « Pourquoi ma facture n'est pas à jour »…
+- **Notes internes**, invisibles pour le client.
+- **Catégories** : référence introuvable, facture non mise à jour, faux « réglée », paiement, bug, suggestion, données personnelles, autre.
+- **Indicateurs** : délai de première réponse, délai de résolution, satisfaction, volume par catégorie. Ils alimentent l'amélioration du produit : une catégorie qui grimpe signale un problème à corriger.
+
+### 4.4 Libre-service (moins de tickets)
+- **Aide** dans le bot et sur le web : les 10 questions les plus fréquentes, avec photos (où trouver la référence SBEE ou SONEB).
+- Messages d'erreur qui disent **quoi faire** : « Nous n'arrivons pas à joindre la SBEE en ce moment. Nous réessayons automatiquement, rien à faire de votre côté. »
+- Page de **statut** des fournisseurs (« SBEE : vérifications normales »).
+
+### 4.5 Construire ou utiliser un outil existant ?
+| Option | Pour | Contre |
+|---|---|---|
+| **Boîte de réception intégrée** (recommandé) | Passage bot ↔ humain maîtrisé, contexte client complet, un seul webhook WhatsApp | À développer (environ 1 à 2 semaines pour une version simple) |
+| Chatwoot (open source, auto-hébergé) | Riche immédiatement | Un seul webhook par numéro WhatsApp, donc une intégration délicate avec notre bot ; contexte client limité ; un service de plus |
+
+---
+
+## 5. Modèle de données propre au back-office
+
+Voir le schéma complet dans [idéé.md](idéé.md), section 8 :
+- `StaffUser`, `StaffSession` ;
+- `AuditLog` ;
+- `SupportTicket`, `TicketNote`, `CannedResponse` ;
+- `Message` (conversations) ;
+- `Feedback` ;
+- `SystemSetting`, `BlockedIdentity`.
+
+---
+
+## 6. Ordre de réalisation
+
+| Phase | Contenu |
+|---|---|
+| Phase 3 (automatisation) | Santé des fournisseurs, files, disjoncteurs : indispensables pour exploiter |
+| Phase 4 (web) | Comptes de l'équipe + double authentification, fiche client, journal d'audit |
+| Phase 5 (avant la bêta) | Boîte de réception + passage bot ↔ humain, réponses types, FAQ, Metabase |
+| Phase 6 (croissance) | Annonces, jeux de données, rôle `FINANCE`, page de statut publique |
