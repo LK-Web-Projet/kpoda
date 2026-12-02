@@ -39,7 +39,7 @@
 
 ### 2026-12-02 · Étape 0 – Fondations : CI, conventions, seed, base en ligne
 **Type** : Configuration · Sécurité · Données · Dépendances
-**Commit** : non commité
+**Commit** : `4f92762` – chore: étape 0 – CI, conventions, seed du catalogue, base en ligne (branche `etape-0-fondations`, envoyée le 2026-12-03)
 
 **Quoi**
 - **CI GitHub Actions** (`.github/workflows/ci.yml`), à chaque pull request et à chaque envoi sur `main`. Quatre tâches en parallèle :
@@ -64,7 +64,7 @@
 | Erreur / symptôme | Cause | Solution |
 |---|---|---|
 | `Error: P1001 Can't reach database server at db.prisma.io:5432` (`prisma migrate status`) | Connexion lente à la base en ligne : environ 3 s avec le chiffrement, plus 1,1 s pour l'ouverture TCP. Le réseau n'était pas bloqué (test TCP réussi) | Vérification directe avec `pg` : 30 tables, migration `20261202165059_init` déjà appliquée. Relancer la commande en cas d'échec isolé |
-| Avertissement `pg` : `SSL modes 'prefer', 'require', and 'verify-ca' are treated as aliases for 'verify-full'` | La prochaine version majeure de `pg` affaiblira `sslmode=require` | `.env.example` recommande `sslmode=verify-full` (à changer aussi dans `.env`) |
+| Avertissement `pg` : `SSL modes 'prefer', 'require', and 'verify-ca' are treated as aliases for 'verify-full'` | La prochaine version majeure de `pg` affaiblira `sslmode=require` | `.env.example` recommande `sslmode=verify-full` ; `.env` local modifié le 2026-12-03 (connexion vérifiée, plus d'avertissement) |
 | `pnpm audit` : **1 faille high**, `effect` ≤ 3.22.0, ReDoS (GHSA-7589-6fvf-x4pw), chemin `@prisma/client > prisma > @prisma/config > effect` | `@prisma/config` 7.10.1 fige `effect@3.20.0` | `overrides: effect: ^3.22.1` (installé : 3.22.6) ; `prisma generate`, `prisma validate` et le seed fonctionnent. À retirer quand Prisma intégrera la correction |
 | `unmet peer @types/node@"^22.0.0 \|\| >=24.0.0": found 20.19.43` (Vitest) | create-next-app avait installé les types de Node 20 | `@types/node@^24` |
 | Avertissement Vite : `ESM syntax in a file loaded as CommonJS (vitest.config.ts)` | `package.json` n'a pas `"type": "module"` | Renommage en `vitest.config.mts` |
@@ -74,7 +74,7 @@
 **Vérifications** (machine locale) : `pnpm lint` ✅ (196 s) · `pnpm typecheck` ✅ · `pnpm test` ✅ · `pnpm build` ✅ (468 s) · `pnpm audit --prod --audit-level high` ✅ après correction (« No known vulnerabilities found ») · `prisma validate` ✅ · seed ✅ (« 6 fournisseurs traités, 6 en base »).
 
 **Reste à faire pour clore l'étape 0**
-- Envoyer sur GitHub et **voir la CI passer** : gitleaks et Semgrep n'ont pas pu être lancés en local.
+- Ouvrir la pull request `etape-0-fondations` → `main` et **voir la CI passer** : gitleaks et Semgrep n'ont pas pu être lancés en local.
 - **Protéger la branche `main`** dans les réglages GitHub de l'organisation.
 - Exclure le dossier du projet de Windows Defender, si souhaité.
 
@@ -82,7 +82,7 @@
 
 ### 2026-12-02 · Palette décidée (clair + sombre), conception de la connexion, pipeline de développement
 **Type** : Design · Documentation
-**Commit** : non commité
+**Commit** : `463bc87` – style(theme): palette clair Indigo & Sable, sombre Nuit & Or ; conception de la connexion (branche `etape-0-fondations`). Les nouveaux fichiers `documentation/pipeline.md`, `README.md` et `HISTORIQUE.md` sont dans `4f92762`
 
 **Quoi**
 - `src/app/globals.css` :
