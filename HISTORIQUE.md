@@ -39,7 +39,9 @@
 
 ### 2026-12-03 · CI : deux vérifications en échec au premier passage, corrigées
 **Type** : Correction · Sécurité
-**Commit** : voir l'entrée suivante du relevé (branche `etape-0-fondations`)
+**Commit** : `0b90ed5` – ci: actions figées par SHA (Node 24), pas de cache dans la tâche d'audit (branche `etape-0-fondations`)
+
+**Résultat** : second passage de la CI **entièrement au vert** (Semgrep, lint/types/tests/build, gitleaks, dépendances vulnérables), sans aucun avertissement restant.
 
 **Quoi** : `.github/workflows/ci.yml`
 - Chaque action GitHub est **figée sur l'identifiant complet (SHA) d'un commit**, la version restant en commentaire.
@@ -104,7 +106,7 @@
 **Vérifications** (machine locale) : `pnpm lint` ✅ (196 s) · `pnpm typecheck` ✅ · `pnpm test` ✅ · `pnpm build` ✅ (468 s) · `pnpm audit --prod --audit-level high` ✅ après correction (« No known vulnerabilities found ») · `prisma validate` ✅ · seed ✅ (« 6 fournisseurs traités, 6 en base »).
 
 **Reste à faire pour clore l'étape 0**
-- Ouvrir la pull request `etape-0-fondations` → `main` et **voir la CI passer** : gitleaks et Semgrep n'ont pas pu être lancés en local.
+- ~~Ouvrir la pull request et voir la CI passer~~ : fait le 2026-12-03 (voir l'entrée du jour). Reste à fusionner la pull request.
 - **Protéger la branche `main`** dans les réglages GitHub de l'organisation.
 - Exclure le dossier du projet de Windows Defender, si souhaité.
 

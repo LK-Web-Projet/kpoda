@@ -43,7 +43,7 @@
 - [x] Dépôt GitHub `LK-Web-Projet/kpoda`
 - [x] Palette décidée et appliquée aux variables de thème (clair : Indigo & Sable ; sombre : Nuit & Or)
 - [x] **Base de données multi-connexions** : base en ligne **Prisma Postgres** (migration `init` appliquée, catalogue chargé), en plus de `prisma dev` en local. Données de test uniquement
-- [x] **Intégration continue (GitHub Actions)** écrite (`.github/workflows/ci.yml`) : lint, typecheck, tests, build, `pnpm audit`, gitleaks (recherche de secrets), Semgrep (analyse de sécurité du code). Reste à la voir passer sur GitHub
+- [x] **Intégration continue (GitHub Actions)** écrite (`.github/workflows/ci.yml`) : lint, typecheck, tests, build, `pnpm audit`, gitleaks (recherche de secrets), Semgrep (analyse de sécurité du code). **Vue au vert sur GitHub le 2026-12-03** (4 vérifications sur 4)
 - [x] Règles ESLint de sécurité (`eslint-plugin-security`)
 - [ ] Protection de la branche `main` : passage obligatoire par une pull request avec CI verte (réglage GitHub, par un administrateur de l'organisation)
 - [x] Conventions : [CONTRIBUTING.md](../CONTRIBUTING.md) (branches, messages de commit), modèle de pull request
