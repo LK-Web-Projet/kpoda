@@ -54,15 +54,15 @@
 
 ### Étape 1 – Socle technique
 `src/lib/` · `src/core/security/` · `src/core/format/`
-- [ ] Variables d'environnement complètes, validées par Zod (une clé par usage)
-- [ ] `crypto` : chiffrement AES-256-GCM versionné, empreintes HMAC (index aveugles), extension Prisma qui chiffre et déchiffre automatiquement
-- [ ] `format` : montants (`94 826 FCFA`), dates familières (« avant le 07/12 », « dans 3 jours »), numéros (E.164, numéros béninois à 10 chiffres)
-- [ ] Journal applicatif avec masquage automatique (numéros, références, codes)
-- [ ] Limites de débit, identités bloquées, journal d'audit en ajout seul
-- [ ] Erreurs métier typées
-- [ ] Tests unitaires de tout ce qui précède
+- [x] Clés validées au premier usage (32 octets, une par usage, toutes différentes) ; `pnpm secrets:init` génère les manquantes
+- [x] `crypto` : chiffrement AES-256-GCM versionné, empreintes HMAC (index aveugles), extension Prisma qui chiffre et déchiffre automatiquement, **contraintes en base** qui refusent toute valeur en clair
+- [x] `format` : montants (`94 826 FCFA`), dates familières (« avant le 07/12 », « dans 3 jours »), numéros (E.164, numéros béninois à 10 chiffres, anciens numéros à 8 chiffres complétés par 01)
+- [x] Journal applicatif avec masquage automatique (numéros, emails, références, codes, secrets)
+- [x] Limites de débit (compteur atomique en base), identités bloquées, journal d'audit en ajout seul (déclencheur SQL)
+- [x] Erreurs métier typées, avec un message simple pour l'utilisateur
+- [x] Tests unitaires de tout ce qui précède (53 tests), plus `pnpm db:check-security` sur la vraie base
 
-**Fini quand** : un numéro enregistré est illisible dans la base, mais retrouvable par son empreinte ; tous les tests passent.
+**Fini quand** : un numéro enregistré est illisible dans la base, mais retrouvable par son empreinte ; tous les tests passent. ✅ **Atteint le 2026-12-03** (`pnpm db:check-security` : 7 garde-fous sur 7).
 
 ### Étape 2 – Design system
 `src/components/` · `src/app/globals.css`

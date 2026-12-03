@@ -1,0 +1,101 @@
+/**
+ * Erreurs métier typées. Chacune porte :
+ * - un `code` stable (journaux, tests, traduction en réponse HTTP ou en message du bot) ;
+ * - un `userMessage` en français simple, montrable tel quel à l'utilisateur,
+ *   qui ne révèle jamais d'information sur un autre compte.
+ * Le `message` technique, lui, reste dans les journaux.
+ */
+
+export type DomainErrorCode =
+  | "VALIDATION"
+  | "NOT_FOUND"
+  | "FORBIDDEN"
+  | "CONFLICT"
+  | "RATE_LIMITED"
+  | "BLOCKED"
+  | "PROVIDER_UNAVAILABLE";
+
+export abstract class DomainError extends Error {
+  abstract readonly code: DomainErrorCode;
+  abstract readonly userMessage: string;
+}
+
+export class ValidationError extends DomainError {
+  override readonly name = "ValidationError";
+  readonly code = "VALIDATION";
+  constructor(
+    readonly userMessage: string,
+    readonly field?: string,
+  ) {
+    super(field ? `${userMessage} (champ : ${field})` : userMessage);
+  }
+}
+
+/** Ressource absente, ou appartenant à quelqu'un d'autre : même réponse dans les deux cas. */
+export class NotFoundError extends DomainError {
+  override readonly name = "NotFoundError";
+  readonly code = "NOT_FOUND";
+  readonly userMessage = "Élément introuvable.";
+  constructor(resource: string) {
+    super(`Introuvable : ${resource}`);
+  }
+}
+
+export class ForbiddenError extends DomainError {
+  override readonly name = "ForbiddenError";
+  readonly code = "FORBIDDEN";
+  readonly userMessage = "Vous n'avez pas accès à cette action.";
+  constructor(reason: string) {
+    super(`Accès refusé : ${reason}`);
+  }
+}
+
+export class ConflictError extends DomainError {
+  override readonly name = "ConflictError";
+  readonly code = "CONFLICT";
+  constructor(
+    readonly userMessage: string,
+    detail: string,
+  ) {
+    super(`Conflit : ${detail}`);
+  }
+}
+
+export class RateLimitedError extends DomainError {
+  override readonly name = "RateLimitedError";
+  readonly code = "RATE_LIMITED";
+  readonly userMessage: string;
+  constructor(
+    readonly rule: string,
+    readonly retryAfterSeconds: number,
+  ) {
+    super(`Limite atteinte : ${rule}`);
+    const minutes = Math.max(1, Math.ceil(retryAfterSeconds / 60));
+    this.userMessage =
+      minutes >= 60
+        ? "Trop d'essais. Réessayez un peu plus tard."
+        : `Trop d'essais. Réessayez dans ${minutes} minute${minutes > 1 ? "s" : ""}.`;
+  }
+}
+
+export class BlockedError extends DomainError {
+  override readonly name = "BlockedError";
+  readonly code = "BLOCKED";
+  readonly userMessage = "Cette action n'est pas possible pour le moment. Contactez le service client si besoin.";
+  constructor(type: string) {
+    super(`Identité bloquée : ${type}`);
+  }
+}
+
+export class ProviderUnavailableError extends DomainError {
+  override readonly name = "ProviderUnavailableError";
+  readonly code = "PROVIDER_UNAVAILABLE";
+  readonly userMessage = "Vérification impossible pour le moment. Nouvel essai bientôt.";
+  constructor(providerCode: string, detail?: string) {
+    super(`Fournisseur indisponible : ${providerCode}${detail ? ` (${detail})` : ""}`);
+  }
+}
+
+export function isDomainError(error: unknown): error is DomainError {
+  return error instanceof DomainError;
+}

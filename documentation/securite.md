@@ -129,7 +129,11 @@ En plus du chiffrement du disque et de TLS, les champs les plus sensibles sont *
 | `Message.body` (conversations) | chiffré | — |
 
 - Le chiffrement et le déchiffrement sont faits dans une **extension du client Prisma** (`src/lib/crypto/prisma-encryption.ts`) : le reste du code manipule des valeurs en clair, sans y penser.
-- Les clés (`ENCRYPTION_KEY`, `BLIND_INDEX_KEY`) sont versionnées (`v1:`, `v2:` en préfixe du texte chiffré) pour permettre une **rotation** sans tout casser.
+- Les clés de chiffrement sont versionnées (`ENCRYPTION_KEY_V1`, `ENCRYPTION_KEY_V2`… ; format stocké `enc:v1:…`) pour permettre une **rotation** sans tout casser : la plus haute version chiffre, toutes déchiffrent. Le nom du champ est lié au chiffré (donnée associée de GCM) : un chiffré recopié dans un autre champ ne se déchiffre pas.
+- **Garde-fous** (étape 1, vérifiables par `pnpm db:check-security`) :
+  - un filtre `where` sur un champ chiffré est refusé par l'extension (il faut chercher par l'empreinte) ;
+  - une écriture imbriquée contenant un champ sensible en clair est refusée (le chiffrer avec `sealValue()`) ;
+  - **la base elle-même refuse toute valeur en clair** dans ces colonnes (contraintes `CHECK … ~ '^enc:v[0-9]+:'`), même si l'extension était contournée.
 - Conséquence voulue : les outils d'analyse (Metabase) ne voient jamais ces champs en clair (voir [donnees-et-ia.md](donnees-et-ia.md)).
 
 ### 5.2 Journaux
@@ -138,7 +142,7 @@ En plus du chiffrement du disque et de TLS, les champs les plus sensibles sont *
 - Conservation des logs applicatifs : 30 jours.
 
 ### 5.3 Journal d'audit
-Table `AuditLog` **en ajout seul** : l'utilisateur PostgreSQL de l'application n'a pas le droit `UPDATE` ni `DELETE` sur cette table. Y sont enregistrés :
+Table `AuditLog` **en ajout seul** : un déclencheur SQL refuse toute modification, suppression ou vidage (`UPDATE`, `DELETE`, `TRUNCATE`), quel que soit l'utilisateur ; en production, l'utilisateur PostgreSQL de l'application n'aura en plus aucun droit `UPDATE` ni `DELETE` sur cette table. Les actions autorisées et leurs règles (motif obligatoire pour les actions sensibles de l'équipe) sont déclarées dans `src/core/security/audit.ts`. Y sont enregistrés :
 - toute action de l'équipe (consultation d'un profil, affichage d'un numéro complet, « voir comme l'utilisateur », modification, export, suppression) ;
 - les actions sensibles des utilisateurs (connexion, changement de numéro, ajout de destinataire, suppression, consentements) ;
 - les événements de sécurité (blocages, dépassements de limites, échecs de signature du webhook).

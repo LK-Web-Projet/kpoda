@@ -1494,10 +1494,10 @@ Pistes : Canal+, opérateurs internet, SBEE prépayé, autres services de servic
 
 L'ordre de réalisation complet, étape par étape, avec le critère « **Fini quand** » de chacune, est dans **[pipeline.md](pipeline.md)**. Résumé :
 
-| # | Étape | État au 02/12/2026 |
+| # | Étape | État au 03/12/2026 |
 |---|---|---|
-| 0 | Fondations (projet, base, CI) | **En cours** : projet initialisé, schéma et migration faits, dépôt GitHub publié, palette appliquée |
-| 1 | Socle technique (chiffrement, formats, journaux, limites, audit) | À faire |
+| 0 | Fondations (projet, base, CI) | **Terminée** : CI au vert, catalogue chargé, pull request fusionnée |
+| 1 | Socle technique (chiffrement, formats, journaux, limites, audit) | **Terminée** (pull request `etape-1-socle`) : 53 tests, 7 garde-fous vérifiés sur la base en ligne |
 | 2 | Design system (thème clair et sombre, composants Kpoda) | À faire |
 | 3 | Authentification (Google, email, WhatsApp) | À faire |
 | 4 | Fournisseurs (SBEE, SONEB, manuels) | À faire |

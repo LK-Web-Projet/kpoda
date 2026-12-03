@@ -32,6 +32,7 @@ pnpm install
 cp .env.example .env          # puis compléter
 pnpm db:dev                   # seulement pour la base locale (prisma dev), dans un terminal séparé
 pnpm db:generate              # génère le client Prisma (src/generated/prisma)
+pnpm secrets:init             # génère les clés de chiffrement manquantes dans .env
 pnpm db:migrate               # applique les migrations
 pnpm db:seed                  # catalogue des fournisseurs (SBEE, SONEB, loyer…)
 pnpm dev                      # http://localhost:3000
@@ -59,6 +60,8 @@ Branches, messages de commit et vérifications avant une pull request : [CONTRIB
 | `pnpm worker` | Worker (tâches planifiées, files) |
 | `pnpm db:dev` | Base PostgreSQL locale |
 | `pnpm db:migrate` · `db:deploy` · `db:generate` · `db:seed` · `db:studio` | Prisma |
+| `pnpm secrets:init` | Génère les clés manquantes dans `.env` (ne remplace jamais une clé existante) |
+| `pnpm db:check-security` | Vérifie les garde-fous sur la base (chiffrement, contraintes, audit en ajout seul, limites) ; à lancer après chaque `db:deploy` sur un nouvel environnement |
 
 ## Structure
 
