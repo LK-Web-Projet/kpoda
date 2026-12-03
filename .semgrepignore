@@ -1,0 +1,8 @@
+# Fichiers exclus de l'analyse Semgrep (CI)
+node_modules/
+.next/
+src/generated/
+design/
+documentation/
+prisma/migrations/
+pnpm-lock.yaml

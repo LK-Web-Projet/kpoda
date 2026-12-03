@@ -25,7 +25,11 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#FBF8F3",
+  // Couleur de la barre du navigateur mobile : sable (clair) / nuit (sombre)
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FBF8F3" },
+    { media: "(prefers-color-scheme: dark)", color: "#0A1428" },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

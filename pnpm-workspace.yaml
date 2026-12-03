@@ -7,3 +7,9 @@ onlyBuiltDependencies:
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver
+
+# Versions imposées aux dépendances indirectes (failles corrigées)
+overrides:
+  # GHSA-7589-6fvf-x4pw (ReDoS, « high ») : @prisma/config 7.10.1 fige effect@3.20.0.
+  # À retirer quand Prisma embarquera une version >= 3.22.1.
+  effect: ^3.22.1

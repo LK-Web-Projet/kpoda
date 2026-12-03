@@ -1,0 +1,209 @@
+# Kpoda – Pipeline de développement
+
+> Kpoda · développé par **lk.corp solution**
+> Version 1.0 – 02/12/2026
+>
+> L'ordre de réalisation, du premier commit au lancement. On avance **une étape à la fois**.
+> Une étape est terminée quand son critère « **Fini quand** » est atteint, que les tests passent et que l'entrée correspondante est écrite dans [HISTORIQUE.md](../HISTORIQUE.md).
+> Seule exception : la **piste administrative** (section 3), à mener en parallèle dès maintenant, car certains délais ne dépendent pas de nous.
+
+---
+
+## 1. Vue d'ensemble
+
+| # | Étape | Résultat | Dépend de |
+|---|---|---|---|
+| 0 | **Fondations** | Projet, base de données, intégration continue | — |
+| 1 | **Socle technique** | Chiffrement, formats, journaux, limites de débit, audit | 0 |
+| 2 | **Design system** | Thème clair et sombre, composants Kpoda, mises en page | 0 |
+| 3 | **Authentification** | Google, email, WhatsApp ; sessions ; « Mes appareils » | 1, 2 |
+| 4 | **Fournisseurs** | SBEE, SONEB, services manuels | 1 |
+| 5 | **Moteurs et cas d'usage** | Échéances, résumé, ajout de service, « J'ai payé » | 4 |
+| 6 | **Application web** | Tous les parcours client sur le web | 3, 5 |
+| 7 | **Automatisation** | Worker : synchronisation quotidienne, rappels | 5 |
+| 8 | **WhatsApp** | Bot au même niveau que le web, rappels envoyés | 6, 7, vérification Meta |
+| 9 | **Back-office** | Administration, service client | 8 |
+| 10 | **Données** | Consentements, analytics, Metabase, droits des personnes | 6, 8 |
+| 11 | **Mise en production** | Serveur durci, sauvegardes, supervision, test d'intrusion | toutes |
+| 12 | **Bêta puis lancement** | Premiers utilisateurs réels | 11 |
+
+**Pourquoi cet ordre ?**
+- On commence par ce dont **tout le reste dépend** : fondations, sécurité, design. On termine par ce qui **dépend de tout** : la production et le lancement.
+- Le **cœur métier** (étapes 4 et 5) ne dépend ni de Next.js ni de WhatsApp : il se teste seul, sans interface.
+- Le **web passe avant le bot WhatsApp complet** : il se teste sans l'accord de Meta, et le bot réutilisera exactement les mêmes cas d'usage. Pendant ce temps, la vérification Meta suit son cours (piste administrative).
+- La **connexion par WhatsApp** arrive dès l'étape 3, grâce au **numéro de test** que Meta fournit sans attendre la vérification de l'entreprise.
+
+---
+
+## 2. Les étapes en détail
+
+### Étape 0 – Fondations
+- [x] Next.js 16, Tailwind CSS 4, shadcn/ui, Prisma 7.10.1, pg-boss, Zod, Vitest
+- [x] Schéma Prisma complet + première migration
+- [x] Dépôt GitHub `LK-Web-Projet/kpoda`
+- [x] Palette décidée et appliquée aux variables de thème (clair : Indigo & Sable ; sombre : Nuit & Or)
+- [x] **Base de données multi-connexions** : base en ligne **Prisma Postgres** (migration `init` appliquée, catalogue chargé), en plus de `prisma dev` en local. Données de test uniquement
+- [x] **Intégration continue (GitHub Actions)** écrite (`.github/workflows/ci.yml`) : lint, typecheck, tests, build, `pnpm audit`, gitleaks (recherche de secrets), Semgrep (analyse de sécurité du code). **Vue au vert sur GitHub le 2026-12-03** (4 vérifications sur 4)
+- [x] Règles ESLint de sécurité (`eslint-plugin-security`)
+- [ ] Protection de la branche `main` : passage obligatoire par une pull request avec CI verte (réglage GitHub, par un administrateur de l'organisation)
+- [x] Conventions : [CONTRIBUTING.md](../CONTRIBUTING.md) (branches, messages de commit), modèle de pull request
+- [x] Seed du catalogue : SBEE, SONEB, loyer, scolarité, tontine, autre (en `BETA`)
+- [ ] Exclure le dossier du projet de l'analyse en temps réel de Windows Defender (compilations nettement plus rapides)
+
+**Fini quand** : une pull request de test passe la CI au vert, et `pnpm db:seed` remplit le catalogue.
+
+### Étape 1 – Socle technique
+`src/lib/` · `src/core/security/` · `src/core/format/`
+- [ ] Variables d'environnement complètes, validées par Zod (une clé par usage)
+- [ ] `crypto` : chiffrement AES-256-GCM versionné, empreintes HMAC (index aveugles), extension Prisma qui chiffre et déchiffre automatiquement
+- [ ] `format` : montants (`94 826 FCFA`), dates familières (« avant le 07/12 », « dans 3 jours »), numéros (E.164, numéros béninois à 10 chiffres)
+- [ ] Journal applicatif avec masquage automatique (numéros, références, codes)
+- [ ] Limites de débit, identités bloquées, journal d'audit en ajout seul
+- [ ] Erreurs métier typées
+- [ ] Tests unitaires de tout ce qui précède
+
+**Fini quand** : un numéro enregistré est illisible dans la base, mais retrouvable par son empreinte ; tous les tests passent.
+
+### Étape 2 – Design system
+`src/components/` · `src/app/globals.css`
+- [ ] Bascule clair / sombre : suit le réglage du téléphone, et le choix de l'utilisateur est mémorisé
+- [ ] Composants shadcn/ui de base : bouton, champ, carte, dialogue, panneau, notification, onglets…
+- [ ] Composants Kpoda : `StatusBadge`, `Amount`, `TotalCard`, `ServiceCard`, `ProviderTile`, `FieldWithHelp`, `SyncStamp`, `BottomNav`
+- [ ] Trois mises en page : pages publiques, connexion, application (avec la barre du bas)
+- [ ] Page de démonstration des composants, visible en développement seulement
+
+**Fini quand** : chaque composant est validé dans les deux modes, sur un petit écran de téléphone (360 px de large).
+
+### Étape 3 – Authentification
+`src/app/(auth)/` · `src/core/auth/` · `src/proxy.ts` — conception détaillée : [idéé.md](idéé.md), décision D15 et section 12.1
+- [ ] Écran de connexion à trois boutons : **[Continuer avec Google]**, **[Continuer avec WhatsApp]**, **[Recevoir un code par email]**
+- [ ] Google (OAuth 2.0 avec PKCE, bibliothèque Arctic)
+- [ ] Email : code à 6 chiffres, valable 10 minutes, 5 essais au maximum
+- [ ] WhatsApp : message prérempli envoyé au bot, branché sur le numéro de test Meta (via un tunnel Cloudflare) ; en repli, code reçu par WhatsApp
+- [ ] Rattachement : une même adresse email (Google ou code) ouvre le même compte
+- [ ] Sessions maison : jeton haché en base, cookie sécurisé, 30 jours glissants, page « Mes appareils », déconnexion à distance
+- [ ] `proxy.ts` : protège l'espace client et l'administration ; l'autorisation reste vérifiée dans chaque cas d'usage
+- [ ] Turnstile, limites de débit, blocage temporaire après des échecs répétés
+- [ ] Acceptation des conditions et de la politique de confidentialité à l'inscription (`ConsentRecord`)
+- [ ] Migration du schéma : email, identités de connexion (`AuthIdentity`), numéro facultatif tant qu'il n'est pas vérifié
+
+**Fini quand** : les trois méthodes ouvrent un compte ; Google et le code email aboutissent au même compte pour la même adresse ; les tests d'attaque (code réutilisé, code expiré, force brute, session volée puis révoquée) échouent tous.
+
+### Étape 4 – Fournisseurs
+`src/core/providers/`
+- [ ] Tests restants sur les API : SBEE depuis l'extérieur, comportement avec une référence invalide (SBEE et SONEB), préremplissage des pages officielles
+- [ ] Contrat `defineProvider`, registre, base commune service-public.bj
+- [ ] SBEE, SONEB, fournisseurs manuels (loyer, scolarité, tontine, autre)
+- [ ] Réponses réelles enregistrées et anonymisées (fixtures), test de contrat commun à tous les fournisseurs
+- [ ] Commande de diagnostic : `pnpm kpoda sync SONEB <référence>`
+
+**Fini quand** : la commande affiche les factures réelles, normalisées ; ajouter un fournisseur ne demande qu'un fichier et aucune migration.
+
+### Étape 5 – Moteurs et cas d'usage
+`src/core/engines/` · `src/core/use-cases/` · `src/core/analytics/`
+- [ ] Moteurs `BILLS` et `MANUAL` (`SUBSCRIPTION` préparé)
+- [ ] Garde-fous : « un échec n'est jamais un paiement », disjoncteur par fournisseur
+- [ ] Cas d'usage, chacun avec son contrôle d'autorisation et son événement `track()` : ajouter un service, actualiser, résumé, « J'ai payé », suivre / ne plus suivre, destinataires
+- [ ] Plan de suivi analytics typé
+
+**Fini quand** : des scénarios complets (nouvelle facture → réglée → facture suivante ; service manuel récurrent) passent en tests, sans aucune interface.
+
+### Étape 6 – Application web
+`src/app/(app)/` · `src/app/(public)/` · `src/server/`
+- [ ] Parcours d'inscription en 3 étapes
+- [ ] Accueil, services, ajout d'un service, détail et historique, échéance
+- [ ] Destinataires, paramètres, « Mes données » (consentements, export, suppression), aide
+- [ ] Pages publiques : accueil, conditions, confidentialité ; page de paiement `/p/[token]`
+
+**Fini quand** : une personne peu à l'aise avec le numérique ajoute seule sa facture SBEE en moins de 3 minutes.
+
+### Étape 7 – Automatisation
+`worker.ts` · `src/jobs/`
+- [ ] pg-boss : synchronisation quotidienne, échéances manuelles, rappels (avec heures silencieuses), regroupement, résumé mensuel
+- [ ] Purge selon les durées de conservation, surveillance de sécurité
+
+**Fini quand** : sur 7 jours simulés, chaque échéance déclenche le bon rappel, une seule fois.
+
+### Étape 8 – WhatsApp
+`src/channels/whatsapp/` · `src/bot/` · `src/app/api/webhooks/whatsapp/`
+- [ ] Webhook : signature vérifiée, idempotence, mise en file
+- [ ] Client Cloud API : texte, messages interactifs, modèles
+- [ ] Bot : menu, mes factures, actualiser, ajouter un service, payer, « J'ai payé », STOP, site, mes données
+- [ ] Modèles soumis à Meta, anti-fraude aux envois (pays autorisés, limites)
+- [ ] Bascule du numéro de test vers le numéro définitif
+
+**Fini quand** : tout ce qui se fait sur le web se fait aussi dans WhatsApp (liste de parité entièrement cochée).
+
+### Étape 9 – Back-office et service client
+`src/app/admin/`
+- [ ] Comptes d'équipe séparés avec double authentification, rôles
+- [ ] Fiche client, fournisseurs et leur santé, files de tâches, notifications, réglages
+- [ ] Boîte de réception, passage bot ↔ humain, réponses types, journal d'audit consultable
+
+**Fini quand** : un conseiller reprend une conversation WhatsApp puis la rend au bot, et chaque action apparaît dans le journal d'audit.
+
+### Étape 10 – Données
+- [ ] Consentements par finalité, événements pseudonymisés, schéma `analytics`
+- [ ] Metabase : entonnoir des rappels, rétention, santé des fournisseurs
+- [ ] Demandes d'accès, d'export et de suppression traitées de bout en bout
+
+**Fini quand** : les premiers tableaux de bord sont lisibles, et une demande de suppression est exécutée et tracée.
+
+### Étape 11 – Mise en production
+- [ ] Serveur durci, Cloudflare, Docker, Caddy, HTTPS (application, administration, données)
+- [ ] Sauvegardes chiffrées hors site, **restauration testée**, Sentry, supervision
+- [ ] Test d'intrusion, `security.txt`, rotation des secrets
+- [ ] Conditions et politique de confidentialité validées par le juriste ; formalités APDP
+
+**Fini quand** : une restauration complète a réussi, et le test d'intrusion ne relève aucune faille critique.
+
+### Étape 12 – Bêta puis lancement
+- [ ] Bêta fermée : 10 à 20 personnes pendant un mois, mesure de la satisfaction (NPS)
+- [ ] Corrections, puis lancement public
+
+**Fini quand** : les testeurs reçoivent leurs rappels sans erreur pendant un mois complet, et la satisfaction est jugée suffisante pour ouvrir.
+
+---
+
+## 3. Piste administrative (en parallèle, dès maintenant)
+
+| Action | Pourquoi la lancer tôt | Nécessaire à l'étape |
+|---|---|---|
+| **Nom de domaine** | L'email, Google et Meta en ont besoin | 3 |
+| **Service d'envoi d'emails** (Brevo ou Resend) + SPF, DKIM, DMARC sur le domaine | Sans ces réglages, les codes arrivent dans les spams | 3 |
+| **Projet Google Cloud** + écran de consentement OAuth | Google demande un nom, un logo et l'adresse de la politique de confidentialité | 3 |
+| **Compte Meta Business + vérification de lk.corp solution** | Délai de plusieurs jours à plusieurs semaines | 8 (le numéro de test suffit avant) |
+| **Numéro WhatsApp dédié** | Ne doit pas être utilisé dans l'application WhatsApp ordinaire | 8 |
+| **Logo** (même provisoire) | Photo de profil WhatsApp, écran Google | 3 |
+| **Photos d'aide** : une facture SBEE et une facture SONEB anonymisées | Composant `FieldWithHelp` | 6 |
+| **Premier échange avec un juriste** (APDP, hébergement hors du Bénin, réutilisation des données pour l'IA) | Peut modifier l'hébergement ou les consentements | 11, idéalement avant 6 |
+| **Prise de contact avec l'ASSI** (éditeur des API SBEE / SONEB) | Prévenir plutôt que surprendre ; éventuel accès officiel | 11 |
+
+---
+
+## 4. Le rituel de chaque étape
+
+1. Une branche par étape (`etape-3-auth`, par exemple).
+2. Code et tests ensemble, jamais l'un sans l'autre.
+3. Vérifications : `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`.
+4. Entrée dans **HISTORIQUE.md** : quoi, pourquoi, erreurs rencontrées, solutions, date.
+5. Commit et pull request (sur demande), CI verte.
+6. Validation du résultat, puis seulement l'étape suivante.
+
+---
+
+## 5. Après le lancement
+
+- Abonnement payé par Mobile Money (FedaPay / KkiaPay)
+- Nouveaux fournisseurs (Canal+, internet…) et famille `SUBSCRIPTION` automatique, puis `PREPAID`
+- Notes vocales et langues locales
+- Statistiques de consommation
+- IA : facture inhabituelle, prévision du prochain montant, meilleur moment de rappel, compréhension du texte libre dans le bot
+- Jeux de données versionnés (consentis) et leurs fiches
+- Annonces segmentées, page de statut publique, rôle `FINANCE`
+- Offre « gestionnaire immobilier »
+- Canal SMS de secours, rappels par email
+
+---
+
+*Kpoda – développé par lk.corp solution.*

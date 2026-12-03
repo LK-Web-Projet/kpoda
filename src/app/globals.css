@@ -50,11 +50,13 @@
 
 /*
  * Jetons Kpoda (documentation/charte-graphique.md).
- * États et catégories : FIXES, quelle que soit la palette retenue.
- * Marque : palette A « Indigo & Sable » PROVISOIRE, en attente du choix final.
+ * Mode clair : palette A « Indigo & Sable » (décidée le 2026-12-02).
+ * Mode sombre : « Nuit & Or » (valeurs redéfinies dans .dark plus bas).
+ * Les utilitaires Tailwind lisent ces variables : bg-ok-bg, text-cat-water…
+ * s'adaptent donc tout seuls au mode sombre.
  */
 @theme {
-  /* Marque (provisoire) */
+  /* Marque */
   --color-brand-50: #eef2ff;
   --color-brand-600: #4338ca;
   --color-brand-800: #312e81;
@@ -90,7 +92,7 @@
   --radius-control: 12px;
 }
 
-/* Variables shadcn/ui, reliées à la palette Kpoda (provisoire : palette A) */
+/* Variables shadcn/ui — mode clair : Indigo & Sable */
 :root {
   --background: #fbf8f3;
   --foreground: #1c1917;
@@ -100,64 +102,98 @@
   --popover-foreground: #1c1917;
   --primary: #4338ca;
   --primary-foreground: #ffffff;
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
+  --secondary: #f3eee6;
+  --secondary-foreground: #1c1917;
+  --muted: #f3eee6;
   --muted-foreground: #57534e;
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
+  --accent: #eef2ff;
+  --accent-foreground: #312e81;
+  --destructive: #b91c1c;
   --border: #e7e5e4;
-  --input: #e7e5e4;
+  --input: #8f8883; /* bordure des champs : 3,3:1, visible (WCAG 1.4.11) */
   --ring: #4338ca;
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  --chart-1: #4338ca;
+  --chart-2: #075985;
+  --chart-3: #854d0e;
+  --chart-4: #115e59;
+  --chart-5: #9d174d;
   --radius: 0.75rem; /* 12 px, contrôles (charte) */
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: #ffffff;
+  --sidebar-foreground: #1c1917;
+  --sidebar-primary: #4338ca;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #eef2ff;
+  --sidebar-accent-foreground: #312e81;
+  --sidebar-border: #e7e5e4;
+  --sidebar-ring: #4338ca;
 }
 
+/*
+ * Mode sombre : Nuit & Or. Contrastes vérifiés (WCAG) le 2026-12-02 :
+ * texte 16,3:1 · secondaire 8,7:1 · or 9,2:1 · bouton nuit sur or 8,3:1 ·
+ * états et catégories ≥ 5,68:1 sur leur fond.
+ */
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --background: #0a1428;
+  --foreground: #f5f1e8;
+  --card: #0f1e3d;
+  --card-foreground: #f5f1e8;
+  --popover: #0f1e3d;
+  --popover-foreground: #f5f1e8;
+  --primary: #e2b04a;
+  --primary-foreground: #0f1e3d;
+  --secondary: #16284d;
+  --secondary-foreground: #f5f1e8;
+  --muted: #16284d;
+  --muted-foreground: #a8b3c7;
+  --accent: #2a2410;
+  --accent-foreground: #e2b04a;
+  --destructive: #f87171;
+  --border: #22345a;
+  --input: #5a6f99; /* bordure des champs : 3,3:1 */
+  --ring: #e2b04a;
+  --chart-1: #e2b04a;
+  --chart-2: #38bdf8;
+  --chart-3: #facc15;
+  --chart-4: #2dd4bf;
+  --chart-5: #f472b6;
+  --sidebar: #0f1e3d;
+  --sidebar-foreground: #f5f1e8;
+  --sidebar-primary: #e2b04a;
+  --sidebar-primary-foreground: #0f1e3d;
+  --sidebar-accent: #16284d;
+  --sidebar-accent-foreground: #f5f1e8;
+  --sidebar-border: #22345a;
+  --sidebar-ring: #e2b04a;
+
+  /* Jetons Kpoda en sombre */
+  --color-brand-50: #2a2410;
+  --color-brand-600: #e2b04a;
+  --color-brand-800: #f0c96a;
+  --color-sand: #0a1428;
+  --color-ink: #f5f1e8;
+  --color-ink-soft: #a8b3c7;
+  --color-line: #22345a;
+
+  --color-ok: #4ade80;
+  --color-ok-bg: #0d2e1f;
+  --color-soon: #fb923c;
+  --color-soon-bg: #3a1d0b;
+  --color-late: #f87171;
+  --color-late-bg: #3b1414;
+
+  --color-cat-electricity: #facc15;
+  --color-cat-electricity-bg: #3a2e05;
+  --color-cat-water: #38bdf8;
+  --color-cat-water-bg: #082f49;
+  --color-cat-tv: #c084fc;
+  --color-cat-tv-bg: #2e1065;
+  --color-cat-internet: #2dd4bf;
+  --color-cat-internet-bg: #042f2e;
+  --color-cat-housing: #cbd5e1;
+  --color-cat-housing-bg: #1e293b;
+  --color-cat-school: #f472b6;
+  --color-cat-school-bg: #500724;
 }
 
 @layer base {

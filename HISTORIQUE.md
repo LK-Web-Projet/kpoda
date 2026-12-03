@@ -37,6 +37,131 @@
 
 ## Journal
 
+### 2026-12-03 · CI : deux vérifications en échec au premier passage, corrigées
+**Type** : Correction · Sécurité
+**Commit** : `0b90ed5` – ci: actions figées par SHA (Node 24), pas de cache dans la tâche d'audit (branche `etape-0-fondations`)
+
+**Résultat** : second passage de la CI **entièrement au vert** (Semgrep, lint/types/tests/build, gitleaks, dépendances vulnérables), sans aucun avertissement restant.
+
+**Quoi** : `.github/workflows/ci.yml`
+- Chaque action GitHub est **figée sur l'identifiant complet (SHA) d'un commit**, la version restant en commentaire.
+- Les actions passent aux dernières versions majeures, qui tournent sous Node 24 :
+  - `actions/checkout` v7.0.1 ;
+  - `actions/setup-node` v7.2.0 ;
+  - `actions/cache` v6.1.0 ;
+  - `pnpm/action-setup` v6.1.1.
+- Tâche « Dépendances vulnérables » : `cache: pnpm` retiré et `package-manager-cache: false` ajouté.
+
+**Pourquoi** : premier passage de la CI sur la pull request `etape-0-fondations` : 2 vérifications réussies (lint/types/tests/build, gitleaks), 2 en échec.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Semgrep, 9 résultats bloquants : `yaml.github-actions.security.github-actions-mutable-action-tag` (« GitHub Actions step uses a mutable tag or branch reference ») | Les références `@v4` sont des étiquettes que leur propriétaire peut déplacer en douce (attaque par la chaîne d'approvisionnement, comme pour trivy-action) | Références figées sur des SHA, relevés avec `git ls-remote` |
+| « Dépendances vulnérables » : `Path Validation Error: Path(s) specified in the action for caching do(es) not exist` (nettoyage de fin de tâche) | `setup-node` avec `cache: pnpm`, alors que cette tâche n'installe rien : le dossier de cache n'existe pas. L'audit lui-même passait | Pas de cache dans cette tâche |
+| Avertissement : `Node.js 20 is deprecated … actions/checkout@v4, actions/setup-node@v4, pnpm/action-setup@v4` | Les actions v4 visent Node 20, retiré des machines GitHub | Passage aux versions qui tournent sous Node 24 (champ `using: node24` vérifié dans chaque `action.yml`) |
+| Journaux de la CI illisibles depuis l'API (`404 Not Found`) | Dépôt privé | Dépôt passé en **public** par l'utilisateur le 2026-12-03 ; annotations lues via l'API publique |
+
+**Points d'attention**
+- Changement de version majeure des actions : vérifié par la CI elle-même au prochain passage.
+- `setup-node` v5 et plus active le cache par défaut : le garder en tête pour toute nouvelle tâche qui n'installe rien.
+- Le dépôt étant public, **aucun secret ni aucune donnée réelle** ne doit y entrer (gitleaks et Semgrep le vérifient à chaque pull request).
+
+---
+
+### 2026-12-02 · Étape 0 – Fondations : CI, conventions, seed, base en ligne
+**Type** : Configuration · Sécurité · Données · Dépendances
+**Commit** : `4f92762` – chore: étape 0 – CI, conventions, seed du catalogue, base en ligne (branche `etape-0-fondations`, envoyée le 2026-12-03)
+
+**Quoi**
+- **CI GitHub Actions** (`.github/workflows/ci.yml`), à chaque pull request et à chaque envoi sur `main`. Quatre tâches en parallèle :
+  1. qualité : lint, typecheck, tests, build ;
+  2. `pnpm audit --prod --audit-level high` ;
+  3. **gitleaks** sur tout l'historique : binaire officiel v8.18.4, parce que l'action GitHub exige une licence pour les organisations ;
+  4. **Semgrep** avec les règles typescript, react, javascript, secrets et owasp-top-ten, exclusions dans `.semgrepignore`.
+- **Conventions** : `CONTRIBUTING.md` (branches, messages de commit, vérifications, règles de code), modèle de pull request `.github/pull_request_template.md`.
+- **ESLint de sécurité** : `eslint-plugin-security` 4.2.1, avec la règle `detect-object-injection` désactivée car elle donne trop de faux positifs.
+- **Seed** (`prisma/seed.ts`) :
+  - 6 fournisseurs créés en `BETA` : SBEE, SONEB, LOYER, SCOLARITE, TONTINE, AUTRE ;
+  - le seed peut être relancé sans risque : il ne modifie ni le statut ni l'ordre réglés depuis l'administration.
+- **Base en ligne Prisma Postgres** documentée dans `.env.example` et le README : plusieurs connexions possibles, donc utilisable par le worker. Données de test uniquement.
+- `@types/node` passe de ^20 à **^24** (alignement sur Node 24, exigé par Vitest 5).
+- `vitest.config.ts` renommé en **`vitest.config.mts`**.
+- `pnpm-workspace.yaml` : règle `overrides` `effect: ^3.22.1`.
+- `documentation/pipeline.md` : cases de l'étape 0 cochées.
+
+**Pourquoi** : étape 0 de la pipeline. On vérifie automatiquement chaque modification avant de commencer le code métier.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `Error: P1001 Can't reach database server at db.prisma.io:5432` (`prisma migrate status`) | Connexion lente à la base en ligne : environ 3 s avec le chiffrement, plus 1,1 s pour l'ouverture TCP. Le réseau n'était pas bloqué (test TCP réussi) | Vérification directe avec `pg` : 30 tables, migration `20261202165059_init` déjà appliquée. Relancer la commande en cas d'échec isolé |
+| Avertissement `pg` : `SSL modes 'prefer', 'require', and 'verify-ca' are treated as aliases for 'verify-full'` | La prochaine version majeure de `pg` affaiblira `sslmode=require` | `.env.example` recommande `sslmode=verify-full` ; `.env` local modifié le 2026-12-03 (connexion vérifiée, plus d'avertissement) |
+| `pnpm audit` : **1 faille high**, `effect` ≤ 3.22.0, ReDoS (GHSA-7589-6fvf-x4pw), chemin `@prisma/client > prisma > @prisma/config > effect` | `@prisma/config` 7.10.1 fige `effect@3.20.0` | `overrides: effect: ^3.22.1` (installé : 3.22.6) ; `prisma generate`, `prisma validate` et le seed fonctionnent. À retirer quand Prisma intégrera la correction |
+| `unmet peer @types/node@"^22.0.0 \|\| >=24.0.0": found 20.19.43` (Vitest) | create-next-app avait installé les types de Node 20 | `@types/node@^24` |
+| Avertissement Vite : `ESM syntax in a file loaded as CommonJS (vitest.config.ts)` | `package.json` n'a pas `"type": "module"` | Renommage en `vitest.config.mts` |
+| `unmet peer eslint@"…^9": found 10.16.0` (eslint-plugin-import, jsx-a11y, react) | Plugins de `eslint-config-next` pas encore déclarés compatibles avec ESLint 10 | Aucun effet constaté (le lint passe) ; on surveille |
+| `python: Invalid request code` | Python n'est pas installé | Scripts en Node.js |
+
+**Vérifications** (machine locale) : `pnpm lint` ✅ (196 s) · `pnpm typecheck` ✅ · `pnpm test` ✅ · `pnpm build` ✅ (468 s) · `pnpm audit --prod --audit-level high` ✅ après correction (« No known vulnerabilities found ») · `prisma validate` ✅ · seed ✅ (« 6 fournisseurs traités, 6 en base »).
+
+**Reste à faire pour clore l'étape 0**
+- ~~Ouvrir la pull request et voir la CI passer~~ : fait le 2026-12-03 (voir l'entrée du jour). Reste à fusionner la pull request.
+- **Protéger la branche `main`** dans les réglages GitHub de l'organisation.
+- Exclure le dossier du projet de Windows Defender, si souhaité.
+
+---
+
+### 2026-12-02 · Palette décidée (clair + sombre), conception de la connexion, pipeline de développement
+**Type** : Design · Documentation
+**Commit** : `463bc87` – style(theme): palette clair Indigo & Sable, sombre Nuit & Or ; conception de la connexion (branche `etape-0-fondations`). Les nouveaux fichiers `documentation/pipeline.md`, `README.md` et `HISTORIQUE.md` sont dans `4f92762`
+
+**Quoi**
+- `src/app/globals.css` :
+  - mode clair « Indigo & Sable » confirmé : la mention « provisoire » est retirée ; les surfaces secondaires passent au sable foncé `#F3EEE6`, l'accent à l'indigo brume, les graphiques et la barre latérale à la palette Kpoda (au lieu des gris par défaut de shadcn) ;
+  - **mode sombre « Nuit & Or »** dans le bloc `.dark` : variables shadcn **et** jetons Kpoda (marque, états, catégories) redéfinis, donc `bg-ok-bg`, `text-cat-water`… basculent automatiquement ;
+  - bordure des champs renforcée : `#8F8883` (clair) et `#5A6F99` (sombre).
+- `src/app/layout.tsx` : `themeColor` en deux valeurs (sable `#FBF8F3` en clair, nuit `#0A1428` en sombre) pour la barre du navigateur mobile.
+- Nouveau **`documentation/pipeline.md`** : ordre de développement en 13 étapes (0 Fondations → 12 Bêta et lancement), avec un critère « Fini quand » par étape, une piste administrative en parallèle et le rituel de fin d'étape.
+- `documentation/idéé.md` (v2.2) :
+  - décisions **D14** (palette) et **D15** (connexion) ;
+  - section 12.1 réécrite : écran de connexion à trois méthodes et tableau des coûts ;
+  - section 11.2 : connexion au web par WhatsApp ;
+  - section 8 : évolution prévue du schéma (email, `AuthIdentity`, `AuthToken.targetHash`) ;
+  - stack, `.env` et sécurité mis à jour ;
+  - section 20 remplacée par un résumé de la pipeline ;
+  - décisions ouvertes : palette et mode sombre retirés ; ajout du service d'emails et de « numéro WhatsApp obligatoire ? ».
+- `documentation/charte-graphique.md` (v1.1) : décision notée, nouvelle section **3 bis « Mode sombre »** avec toutes les valeurs et leurs contrastes, bordures de champs, logo à prévoir en deux versions.
+- `documentation/securite.md` : les trois méthodes de connexion et la règle de rattachement par email vérifié. `README.md` : lien vers la pipeline, état du projet.
+
+**Pourquoi**
+- Palette choisie : « Indigo & Sable » en clair ; le noir et l'or (proposition B) en sombre.
+- Demande d'une connexion plus simple que le seul numéro de téléphone : **email** et **« Continuer avec Google »** ajoutés.
+- Demande d'une pipeline complète, pour avancer pas à pas.
+
+**Décisions**
+- **Connexion** : Google, code à 6 chiffres par email, ou WhatsApp (message prérempli au bot, gratuit et sans code à recopier ; repli : code WhatsApp payant).
+  - Une preuve est indispensable pour le téléphone comme pour l'email : sinon, n'importe qui pourrait saisir le numéro d'un autre.
+  - Une fois connecté, l'appareil le reste 30 jours glissants.
+- **Sessions maison + Arctic** (OAuth Google) plutôt que Better Auth : un client inscrit par WhatsApp peut n'avoir aucun email ; la règle des jetons hachés en base est conservée ; la vérification par le bot est de toute façon spécifique. La recommandation déjà inscrite dans les décisions ouvertes est confirmée.
+- Le **numéro WhatsApp vérifié reste nécessaire pour les rappels** ; un bouton « Plus tard » est proposé (à confirmer).
+- **Mode sombre dès le MVP** (il était prévu « plus tard »).
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Bordure des champs à 1,5:1 en sombre (et environ 1,2:1 en clair, valeur shadcn par défaut) | Couleur de bordure décorative réutilisée pour les champs ; le seuil WCAG 1.4.11 est de 3:1 | `--input` séparé de `--border` : `#8F8883` (3,5:1) et `#5A6F99` (3,3:1) |
+| `python: Invalid request code` | Python n'est pas installé : seul l'alias du Microsoft Store répond | Scripts de modification écrits en Node.js |
+
+**Vérifications** : contrastes calculés pour toutes les paires de couleurs (texte ≥ 5,68:1 en sombre, ≥ 6,1:1 pour les nouvelles paires en clair) ; `pnpm typecheck` passe (264 s).
+
+**Reste à faire / points d'attention**
+- La bascule clair / sombre elle-même (bouton, mémorisation du choix) est prévue à l'étape 2.
+- Les modifications du schéma pour la connexion sont prévues à l'étape 3 (migration).
+- À lancer dès maintenant, en parallèle : domaine, service d'emails, projet Google Cloud, Meta Business (voir la pipeline, section 3).
+
+---
+
 ### 2026-12-02 · Premier commit et publication sur GitHub
 **Type** : Configuration
 **Commits**

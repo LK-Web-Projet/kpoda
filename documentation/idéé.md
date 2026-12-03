@@ -4,9 +4,9 @@
 > Démarrage avec SBEE (électricité) et SONEB (eau), puis tout autre service : abonnement TV, internet, loyer, scolarité…
 >
 > **Kpoda** · développé par **lk.corp solution**
-> Version 2.1 – 02/12/2026 (ajout : sécurité, données et IA, back-office et service client)
+> Version 2.2 – 02/12/2026 (palette décidée, connexion Google / email / WhatsApp, pipeline de développement)
 >
-> Documents associés : [charte-graphique.md](charte-graphique.md) · [securite.md](securite.md) · [donnees-et-ia.md](donnees-et-ia.md) · [back-office.md](back-office.md)
+> Documents associés : [pipeline.md](pipeline.md) · [charte-graphique.md](charte-graphique.md) · [securite.md](securite.md) · [donnees-et-ia.md](donnees-et-ia.md) · [back-office.md](back-office.md)
 
 ---
 
@@ -61,7 +61,7 @@ Tout le monde, **y compris les personnes peu à l'aise avec le numérique**. Cha
 Un client inscrit par le web reçoit un message d'accueil WhatsApp qui lui présente le bot. Un client inscrit par WhatsApp peut ouvrir le web à tout moment grâce à un lien de connexion envoyé par le bot.
 
 ### Fonctionnalités MVP
-- Inscription et connexion **sans mot de passe** : vérification du numéro par un message envoyé au bot (repli : code OTP WhatsApp).
+- Inscription et connexion **sans mot de passe**, au choix : **Google**, **code reçu par email** ou **WhatsApp** (message prérempli envoyé au bot ; repli : code OTP WhatsApp). Le numéro WhatsApp est ensuite vérifié de la même manière, pour recevoir les rappels.
 - **Services automatiques** : SBEE et SONEB, avec détection des nouvelles factures et des paiements.
 - **Services manuels** : loyer, scolarité, tontine, abonnement sans API… Le client saisit un montant et une échéance (éventuellement récurrente), puis Kpoda rappelle et le client confirme « J'ai payé ».
 - Plusieurs **destinataires** par compte (le mari, la femme, le gestionnaire), chacun avec son consentement.
@@ -103,6 +103,8 @@ Un client inscrit par le web reçoit un message d'accueil WhatsApp qui lui prés
 | D11 | **Sécurité dès la conception** : chiffrement applicatif des champs sensibles, comptes d'équipe séparés avec double authentification, journal d'audit en ajout seul, Cloudflare | Données personnelles sensibles (qui habite où, consommation) ; confiance des clients |
 | D12 | **Collecte large mais encadrée** : plan de suivi typé, consentements par finalité, pseudonymisation, durées de conservation | Faire des données un actif utilisable (amélioration, IA, études) et légal |
 | D13 | **Back-office et service client intégrés** : boîte de réception, passage bot ↔ humain, rôles | Le contexte client complet à côté de la conversation ; un seul webhook WhatsApp |
+| D14 | **Palette : « Indigo & Sable » en mode clair, « Nuit & Or » en mode sombre**, mode sombre dès le MVP | Confiance et chaleur le jour, rendu haut de gamme le soir. Contrastes vérifiés : ≥ 4,5:1 pour tout texte, ≥ 3:1 pour les bordures de champs |
+| D15 | **Connexion par Google, par code email (6 chiffres) ou par WhatsApp**, avec des **sessions maison** et la bibliothèque **Arctic** pour Google | Chacun choisit ce qu'il connaît, sans mot de passe. Sessions maison plutôt qu'une solution toute faite : un client inscrit par WhatsApp peut n'avoir aucun email, les jetons sont hachés en base, et la vérification par message au bot est de toute façon spécifique. Le numéro WhatsApp vérifié reste nécessaire pour les rappels |
 
 ---
 
@@ -198,7 +200,8 @@ Les deux fournisseurs sont servis par **le même serveur** (développé par l'AS
 | Base de données | **PostgreSQL 16** | Fiable, JSONB pour les champs propres aux fournisseurs |
 | Files / planification | **pg-boss** | Tâches, cron, priorités, tâches uniques (`singletonKey`), nouvelles tentatives, sans Redis |
 | Validation | **Zod** | Formulaires, variables d'environnement, champs JSON des fournisseurs |
-| Authentification | **Better Auth** (plugin numéro de téléphone) ou sessions maison | Connexion par téléphone, sans mot de passe |
+| Authentification | **Sessions maison** + **Arctic** (OAuth Google) | Google, code par email ou WhatsApp, sans mot de passe (décision D15) |
+| Emails | **Brevo** (ou Resend), derrière une interface `EmailChannel` | Codes de connexion ; interface en français, SMS possible plus tard |
 | Téléphones | **libphonenumber-js** | Format E.164 ; numéros béninois à 10 chiffres (préfixe 01) |
 | HTTP | `fetch` natif + `AbortSignal.timeout` | Suffisant |
 | WhatsApp | **WhatsApp Business Cloud API (Meta)** | Officielle, messages interactifs, webhooks |
@@ -916,7 +919,10 @@ model BlockedIdentity {
 }
 ```
 
-> Si Better Auth est retenu, ses propres tables (`session`, `account`, `verification`) remplacent `Session` et une partie d'`AuthToken`.
+> **Évolution prévue à l'étape 3 de la [pipeline](pipeline.md)** (connexion Google / email / WhatsApp, décision D15) :
+> - `User` : `phone` et `phoneHash` deviennent facultatifs tant que le numéro n'est pas vérifié ; ajout de `email` 🔒, `emailHash` (unique) et `emailVerifiedAt`.
+> - Nouveau modèle `AuthIdentity` : une ligne par méthode de connexion rattachée au compte (`google`, `email`, `whatsapp`), avec l'empreinte HMAC de l'identifiant (identifiant Google, email ou numéro) ; unique par couple (méthode, empreinte).
+> - `AuthToken` : `phoneHash` devient `targetHash` + `channel` (`whatsapp`, `email`), pour servir aux codes email comme aux codes WhatsApp.
 
 ### Historique partagé
 Comme un `ServiceAccount` est partagé, un nouvel abonné à un compteur déjà suivi voit l'historique existant. Proposition : afficher au maximum les **6 derniers mois** antérieurs à son inscription (décision ouverte, section 21). Les comptes `MANUAL` ne sont jamais partagés automatiquement.
@@ -1060,6 +1066,7 @@ Bot  : code reconnu → numéro vérifié → le web se met à jour
 - Repli : code OTP envoyé par le modèle `code_verification` (Authentication).
 - **Inscription directe par WhatsApp** : un premier message au bot crée le compte (le numéro est prouvé de fait), puis le bot guide l'ajout du premier service.
 - **Connexion au web depuis WhatsApp** : le client écrit « site » ou touche [🌐 Ouvrir le site] et reçoit un lien de connexion à usage unique (15 min).
+- **Connexion au web par WhatsApp** (bouton [Continuer avec WhatsApp]) : même principe que la vérification. Le site affiche un code `KP-xxxx` et ouvre WhatsApp avec le message prérempli ; dès que le bot le reçoit, la page se connecte toute seule. Gratuit (c'est le client qui écrit) et aucun code à recopier. Repli : code OTP par le modèle `code_verification`.
 
 ### 11.3 Destinataires supplémentaires
 Le modèle `invitation_destinataire` (« Jean vous a ajouté pour recevoir les rappels de ses factures ») propose [Accepter] [Refuser]. Le clic enregistre le consentement (`Contact.status = ACTIVE`). « STOP » à tout moment → `STOPPED`.
@@ -1163,8 +1170,36 @@ Plusieurs événements pour un même utilisateur lors d'un passage de `dispatch-
 
 ## 12. Application web
 
-### 12.1 Parcours d'inscription (3 étapes, une seule fois)
-1. **Votre numéro WhatsApp** → [Vérifier sur WhatsApp] (repli : code OTP).
+### 12.1 Connexion et parcours d'inscription
+
+**Écran de connexion** (le même pour s'inscrire et pour se reconnecter) :
+
+```
+┌────────────────────────────────┐
+│             Kpoda              │
+│   Suivez toutes vos factures   │
+│                                │
+│  [ G   Continuer avec Google  ]│
+│  [ 💬 Continuer avec WhatsApp ]│
+│  ──────────── ou ───────────── │
+│  Votre email : [____________]  │
+│  [   Recevoir un code   ]      │
+└────────────────────────────────┘
+```
+
+| Méthode | Ce que fait la personne | Coût pour Kpoda |
+|---|---|---|
+| Google | Touche le bouton, choisit son compte | Gratuit |
+| WhatsApp | Touche le bouton, puis « Envoyer » dans WhatsApp | Gratuit (c'est le client qui écrit) |
+| Email | Saisit son email, recopie le code à 6 chiffres reçu | Très faible |
+| Code WhatsApp (repli) | Recopie le code reçu dans WhatsApp | Payant (modèle Authentication de Meta) |
+
+- Une même adresse email, qu'elle vienne de Google ou du code, ouvre **le même compte**.
+- Un compte créé par WhatsApp peut ajouter un email (et inversement) dans Paramètres.
+- Pourquoi un code ou un message à chaque nouvelle connexion par téléphone ou par email : c'est la seule preuve que la personne possède bien ce numéro ou cette adresse. Sans elle, n'importe qui pourrait saisir le numéro d'un autre et voir ses factures. Une fois connecté, l'appareil reste connecté 30 jours (glissants).
+
+**Parcours d'inscription (3 étapes, une seule fois)** :
+1. **Votre numéro WhatsApp** (déjà fait si la connexion s'est faite par WhatsApp) → [Vérifier sur WhatsApp] (repli : code OTP). C'est là que partiront les rappels. Un bouton « Plus tard » existe : un bandeau rappelle alors que les rappels WhatsApp sont désactivés.
 2. **Votre premier service** : grandes tuiles (💡 SBEE, 💧 SONEB, 🏠 Loyer, 🎒 Scolarité, 📌 Autre…) → champs générés depuis le fournisseur, avec une photo d'aide → vérification immédiate → « Ce compteur est-il au nom de H. KOUASSI ? » → libellé.
 3. **Vos rappels** : jour du mois (par défaut le 25), heure (par défaut 8 h) et types de notifications, avec des valeurs par défaut cochées. On peut ajouter un destinataire tout de suite, ou plus tard.
    En dessous, des questions **facultatives** : commune, type de foyer, « Comment nous avez-vous connu ? », et la case **non cochée** de consentement à l'amélioration des services par l'IA ([donnees-et-ia.md](donnees-et-ia.md), section 3).
@@ -1247,7 +1282,7 @@ Ce sont des appels directs aux cas d'usage de `src/core/use-cases`. Une API REST
 Détails complets : **[charte-graphique.md](charte-graphique.md)**. Planche visuelle des trois palettes : https://claude.ai/artifact/Uttts7CrsDFtEFJMs1GLMt
 
 Résumé :
-- **Couleur principale recommandée : « Indigo & Sable »** (indigo `#4338CA`, fond sable `#FBF8F3`). Deux autres propositions : « Nuit & Or » et « Violet royal ».
+- **Palette décidée (D14)** : mode clair **« Indigo & Sable »** (indigo `#4338CA`, fond sable `#FBF8F3`) ; mode sombre **« Nuit & Or »** (fond nuit `#0A1428`, cartes `#0F1E3D`, or `#E2B04A`). La proposition « Violet royal » est écartée.
 - **Couleurs d'état fixes**, indépendantes de la marque : 🟢 réglée, 🟠 bientôt, 🔴 en retard. Elles sont **toujours accompagnées d'une icône et d'un mot**, jamais de la couleur seule.
 - **Couleur par catégorie** : électricité ambre, eau bleu ciel, TV violet, internet sarcelle, logement ardoise, école rose.
 - **Mobile d'abord**, texte de 16 px minimum, montants très grands, boutons d'au moins 48 px de haut, une action principale par écran.
@@ -1377,6 +1412,10 @@ WA_WEBHOOK_VERIFY_TOKEN=
 WA_APP_SECRET=
 SENTRY_DSN=
 ADMIN_ALERT_PHONE=+229...
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+EMAIL_API_KEY=              # Brevo ou Resend
+EMAIL_FROM="Kpoda <connexion@kpoda.bj>"
 PAID_DOUBLE_CHECK=false
 PROVIDER_MIN_INTERVAL_MS=2000
 QUIET_HOURS=20-8
@@ -1412,7 +1451,7 @@ Détails complets : **[securite.md](securite.md)** (sécurité) et **[donnees-et
 | Réseau | Cloudflare (WAF, DDoS, IP masquée), pare-feu, base jamais exposée |
 | Serveur | SSH par clé, mises à jour automatiques, conteneurs non root, sauvegardes chiffrées hors site |
 | Application | **Autorisation vérifiée dans chaque cas d'usage** (pas seulement le middleware), Zod partout, CSP stricte, limites de débit, Turnstile, dépendances à jour sous 48 h |
-| Authentification | Sans mot de passe ; sessions hachées ; « Mes appareils » ; confirmation WhatsApp pour les actions sensibles ; équipe avec double authentification |
+| Authentification | Sans mot de passe : Google, code par email ou WhatsApp ; sessions hachées ; « Mes appareils » ; confirmation WhatsApp pour les actions sensibles ; équipe avec double authentification |
 | Données | **Chiffrement applicatif** des numéros, références, noms de titulaires et conversations ; recherche par empreinte HMAC |
 | Humain | Rôles minimaux, numéros masqués, accès justifiés, **journal d'audit en ajout seul** |
 | WhatsApp | Signature vérifiée, idempotence, pays autorisés (anti-fraude aux envois), STOP respecté |
@@ -1453,74 +1492,27 @@ Pistes : Canal+, opérateurs internet, SBEE prépayé, autres services de servic
 
 ## 20. Feuille de route
 
-### Phase 0 – À lancer immédiatement
-- [x] API SONEB découverte et validée (Colab)
-- [x] API SBEE découverte
-- [ ] Test Colab SBEE depuis l'extérieur
-- [ ] Comportement avec une référence invalide (SBEE + SONEB)
-- [ ] Test du pré-remplissage des pages officielles
-- [ ] **Compte Meta Business + vérification de l'entreprise** (délai de plusieurs jours à plusieurs semaines)
-- [ ] Numéro WhatsApp Business dédié à Kpoda
-- [ ] Nom de domaine
-- [ ] Choix de la palette (charte-graphique.md)
-- [ ] Premier échange avec un juriste (APDP, transferts, réutilisation des données pour l'IA)
+L'ordre de réalisation complet, étape par étape, avec le critère « **Fini quand** » de chacune, est dans **[pipeline.md](pipeline.md)**. Résumé :
 
-### Phase 1 – Cœur
-- [ ] Initialiser le projet (Next.js, Tailwind, shadcn/ui, Prisma, pg-boss, Vitest, ESLint + règles de sécurité)
-- [ ] CI : lint, typecheck, tests, `npm audit`, gitleaks, Semgrep
-- [ ] Schéma Prisma complet (y compris consentements, analytics, audit, support) + première migration + seed du catalogue
-- [ ] `src/lib/crypto` : chiffrement AES-GCM, empreintes HMAC, extension Prisma
-- [ ] `src/core/security` : permissions, `assertCanAccess…`, limites de débit
-- [ ] `src/core/analytics` : plan de suivi typé + `track()`
-- [ ] Contrat fournisseur + SBEE / SONEB + fournisseurs manuels + test de contrat
-- [ ] Moteurs `bills` et `manual` + tests
-- [ ] Cas d'usage : `refreshAccount`, `getSummary`, `addService`, `markPaid` (avec autorisation et `track()`)
-- [ ] Commande CLI : `pnpm kpoda sync SONEB 140400904881AA`
+| # | Étape | État au 02/12/2026 |
+|---|---|---|
+| 0 | Fondations (projet, base, CI) | **En cours** : projet initialisé, schéma et migration faits, dépôt GitHub publié, palette appliquée |
+| 1 | Socle technique (chiffrement, formats, journaux, limites, audit) | À faire |
+| 2 | Design system (thème clair et sombre, composants Kpoda) | À faire |
+| 3 | Authentification (Google, email, WhatsApp) | À faire |
+| 4 | Fournisseurs (SBEE, SONEB, manuels) | À faire |
+| 5 | Moteurs et cas d'usage | À faire |
+| 6 | Application web | À faire |
+| 7 | Automatisation (worker) | À faire |
+| 8 | WhatsApp (bot complet) | À faire |
+| 9 | Back-office et service client | À faire |
+| 10 | Données (consentements, analytics, Metabase) | À faire |
+| 11 | Mise en production | À faire |
+| 12 | Bêta puis lancement | À faire |
 
-### Phase 2 – WhatsApp
-- [ ] Webhook (signature, idempotence, file)
-- [ ] Client Cloud API (texte, interactif, modèles)
-- [ ] Bot : menu, mes factures, actualiser, ajouter un service, payer, J'ai payé, STOP, site, mes données
-- [ ] Vérification par message + accueil
-- [ ] Anti-fraude aux envois : pays autorisés, limites par numéro et par IP
-- [ ] Soumission des modèles à Meta (section 11.5)
+**En parallèle, dès maintenant** : nom de domaine, service d'envoi d'emails, projet Google Cloud, compte Meta Business et vérification de l'entreprise, numéro WhatsApp dédié, logo, juriste. Voir [pipeline.md](pipeline.md), section 3.
 
-### Phase 3 – Automatisation
-- [ ] Worker pg-boss : sync quotidienne, échéances manuelles, rappels, dispatch, résumé mensuel
-- [ ] Disjoncteur, alertes administrateur, heures silencieuses
-- [ ] `retention-purge`, `security-watch`
-- [ ] Back-office (1) : santé des fournisseurs, files, disjoncteurs
-
-### Phase 4 – Application web
-- [ ] Charte graphique appliquée (thème Tailwind / shadcn)
-- [ ] Connexion (Turnstile) + parcours d'inscription en 3 étapes (questions facultatives + consentements)
-- [ ] Accueil, services, détail et historique, échéance
-- [ ] Destinataires (invitations), paramètres, **Mes appareils**, **Mes données** (consentements, export, suppression)
-- [ ] Page de paiement `/p/[token]`
-- [ ] Back-office (2) : comptes d'équipe + double authentification, rôles, fiche client, journal d'audit
-
-### Phase 5 – Mise en production
-- [ ] VPS durci + Cloudflare + Docker + Caddy + HTTPS (application, admin, données)
-- [ ] Sauvegardes chiffrées hors site, restauration testée, supervision
-- [ ] Back-office (3) : **service client** (boîte de réception, passage bot ↔ humain, réponses types, FAQ)
-- [ ] Schéma `analytics` + Metabase + premiers tableaux de bord (entonnoir des rappels, rétention)
-- [ ] Politique de confidentialité, CGU, formalités APDP (toutes les finalités)
-- [ ] Test d'intrusion + `security.txt` + rotation des secrets
-- [ ] Prise de contact avec l'ASSI
-- [ ] Bêta fermée : 10 à 20 utilisateurs pendant 1 mois, avec NPS et satisfaction mesurés
-
-### Phase 6 – Croissance
-- [ ] Abonnement Mobile Money (FedaPay / KkiaPay)
-- [ ] Nouveaux fournisseurs (Canal+, internet…) + famille `SUBSCRIPTION` automatique
-- [ ] Famille `PREPAID`
-- [ ] Notes vocales et langues locales
-- [ ] Statistiques de consommation
-- [ ] IA (1) : facture inhabituelle, puis prévision du prochain montant
-- [ ] IA (2) : meilleur moment de rappel, compréhension du texte libre dans le bot
-- [ ] Jeux de données versionnés (consentis) + fiches
-- [ ] Annonces segmentées, page de statut publique, rôle `FINANCE`
-- [ ] Offre « gestionnaire immobilier »
-- [ ] Canal SMS de secours
+**Après le lancement** : Mobile Money, nouveaux fournisseurs, notes vocales et langues locales, IA. Voir [pipeline.md](pipeline.md), section 5.
 
 ---
 
@@ -1528,14 +1520,13 @@ Pistes : Canal+, opérateurs internet, SBEE prépayé, autres services de servic
 
 | Sujet | Options | Recommandation actuelle |
 |---|---|---|
-| Palette | Indigo & Sable / Nuit & Or / Violet royal | **Indigo & Sable** |
-| Logo | — | À définir après le choix de la palette |
-| Authentification | Better Auth / sessions maison | Sessions maison (jetons hachés, deux populations clients / équipe, vérification par WhatsApp) : peu de code, contrôle total. Better Auth seulement s'il couvre tout cela proprement |
+| Logo | — | À définir maintenant que la palette est choisie (D14) ; une version provisoire suffit pour l'écran de consentement Google |
+| Service d'envoi d'emails | Brevo / Resend | Brevo (interface en français, SMS possible plus tard) ; à confirmer à l'étape 3 |
+| Numéro WhatsApp obligatoire à l'inscription ? | Obligatoire / « Plus tard » possible | « Plus tard » possible, avec un bandeau : sans numéro vérifié, pas de rappels |
 | Historique partagé pour un nouvel abonné | Tout / 6 mois / rien | 6 mois |
 | Double confirmation « réglée » | 1 ou 2 synchronisations | 1 + disjoncteur, ajustable |
 | Fréquence de synchronisation | Quotidienne / 2 jours | Quotidienne au départ |
 | Modèle économique | Gratuit limité + premium / tout payant | 2 services gratuits, payant au-delà |
-| Mode sombre | MVP / plus tard | Plus tard (prévu dans les variables de thème) |
 | Hébergement | Europe / Afrique de l'Ouest / Bénin | Europe techniquement (aucun blocage géographique constaté), **mais c'est un transfert de données hors du Bénin** : à valider avec l'APDP ou un juriste avant la bêta |
 | Nom de domaine | kpoda.bj / kpoda.app / … | À vérifier |
 | Support client | Boîte de réception intégrée / Chatwoot | Intégrée (passage bot ↔ humain maîtrisé, contexte client, un seul webhook) |
