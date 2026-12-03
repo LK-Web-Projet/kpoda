@@ -37,6 +37,77 @@
 
 ## Journal
 
+### 2026-12-03 · Étape 1 – Socle technique : chiffrement, formats, journaux, limites, audit
+**Type** : Sécurité · Fonctionnalité · Données
+**Commit** : non commité (branche `etape-1-socle`)
+
+**Quoi**
+- **Chiffrement** (`src/lib/crypto/`) :
+  - `keys.ts` : clés lues et validées au premier usage (32 octets en base64, une par usage, toutes différentes) ; trousseau versionné `ENCRYPTION_KEY_V<n>`, où la plus haute version chiffre et toutes déchiffrent ;
+  - `aead.ts` : AES-256-GCM, iv aléatoire, format `enc:v1:…`, nom du champ lié au chiffré (donnée associée) ;
+  - `hash.ts` : index aveugles HMAC avec domaines séparés, pseudonymes d'analytics, jetons ≥ 128 bits et leur empreinte SHA-256, codes à 6 chiffres hachés avec poivre et contexte, comparaison à temps constant ;
+  - `fields.ts` + `prisma-encryption.ts` : **extension Prisma**.
+    - Écritures : chiffrement automatique ; écriture imbriquée en clair refusée.
+    - Lectures : déchiffrement à toute profondeur.
+    - Filtres : un `where` sur un champ chiffré est refusé.
+    - Les clés ne sont lues que si un champ sensible est touché, donc le seed et le build n'en ont pas besoin.
+  - `index.ts` : raccourcis `phoneIndex`, `emailIndex`, `sealValue`, `otpHash`…
+- **Migration `20261203120000_securite_chiffrement_audit`**, écrite à la main et appliquée sur la base en ligne :
+  - contraintes `CHECK` : la base refuse toute valeur en clair dans `User.phone`, `Contact.address`, `ServiceAccount.identifiers` et `holderName`, `Message.body`, `StaffUser.mfaSecret` ;
+  - déclencheurs : `AuditLog` refuse `UPDATE`, `DELETE` et `TRUNCATE`.
+- **Formats** (`src/core/format/`) :
+  - montants `94 826 FCFA` (espace fine insécable) et lecture des saisies (« 15 000 F ») ;
+  - dates familières dans le fuseau du Bénin (« avant le 07/12 », « dans 3 jours », « en retard de 2 jours », « aujourd'hui à 06:12 ») ;
+  - numéros : E.164 ; un ancien numéro béninois à 8 chiffres est complété par 01 ; affichage ; masquage `+229 01 ** ** ** 81` ; pays autorisés.
+- **Sécurité** (`src/core/security/`, noyau pur avec stockage injecté) :
+  - limites de débit à fenêtre fixe (règles du tableau 3.3) ;
+  - identités bloquées ;
+  - journal d'audit dont chaque action est déclarée, avec un motif obligatoire pour les actions sensibles de l'équipe.
+- **Branchements PostgreSQL** (`src/lib/stores/security.ts`) : compteur atomique (`INSERT … ON CONFLICT`, requête paramétrée), liste de blocage, audit. Ils acceptent `db` ou une transaction.
+- **Erreurs métier** (`src/core/errors.ts`) : un `code` stable et un `userMessage` en français simple qui ne révèle rien sur un autre compte.
+- **Journal applicatif** (`src/lib/logger.ts`) : JSON sur une ligne, masquage automatique (secrets, données personnelles, numéros et emails repérés dans le texte), contextes enfants, niveau réglable avec `LOG_LEVEL`.
+- **Scripts** :
+  - `pnpm secrets:init` : génère les clés manquantes et ne remplace jamais une clé existante ; il n'accepte qu'un fichier `.env…` du projet ;
+  - `pnpm db:check-security` : vérifie 7 garde-fous sur une vraie base, dans des transactions annulées.
+- **ESLint** : interdiction de `$queryRawUnsafe` / `$executeRawUnsafe` et de `dangerouslySetInnerHTML`.
+- **Tests** : 53 tests unitaires (`tests/lib/crypto`, `tests/lib/logger`, `tests/core/format`, `tests/core/security`).
+- **Documentation** : pipeline (étape 1 cochée), sécurité (garde-fous, audit), README (scripts), `.env.example` (clés, `LOG_LEVEL`), tableau d'avancement d'idéé.md.
+- `.env` local : les 4 clés ont été générées.
+
+**Pourquoi** : étape 1 de la pipeline. Tout le reste (connexion, fournisseurs, bot) s'appuie sur ces briques. Le chiffrement, en particulier, est très difficile à ajouter une fois qu'il y a des données.
+
+**Décisions**
+- **Une contrainte en base en plus de l'extension Prisma** : l'extension couvre l'usage normal ; la base couvre les oublis (SQL brut, écriture imbriquée, futur outil).
+- **Le contexte du chiffré est le nom du champ**, pas le modèle : les noms de champs chiffrés sont uniques dans le schéma, et c'est ce qui permet de déchiffrer les relations incluses (`include`).
+- **Branchements PostgreSQL dans `src/lib/stores/`** : le noyau (`src/core`) reste pur, sans Prisma, et se teste en mémoire.
+- **Anciens numéros à 8 chiffres complétés par 01** : beaucoup de personnes tapent encore l'ancien format.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Premier jet du masquage des journaux : une date `2026-12-03` aurait été prise pour un numéro | Repérage par expression régulière (suite de chiffres) | Détecteur `findPhoneNumbersInText` de libphonenumber, qui ne retient que des numéros valides ; test dédié |
+| Test d'altération du chiffré potentiellement instable | Modifier le dernier caractère base64 peut ne toucher que des bits de remplissage, donc ne rien altérer | Le test modifie un vrai octet du texte chiffré |
+| 3 tests en échec : `expected … to throw error matching /réservée/ but got 'Validation : actorType'` | `ValidationError` ne mettait que le nom du champ dans son message technique | Le message technique reprend l'explication (`… (champ : actorType)`) |
+| Lint : 4 avertissements `security/detect-non-literal-regexp` et `detect-non-literal-fs-filename` | `new RegExp(…)` dans le script de contrôle ; chemin de fichier venu de la ligne de commande dans `secrets-init` | Expression littérale ; chemin limité aux fichiers `.env…` du dossier du projet, et `.env.example` refusé |
+| `ÉCHEC (0 occurrences)` dans l'outil de remplacement de texte | Après le changement de branche, Git avait réécrit les fichiers en CRLF ; l'outil cherchait des fins de ligne LF | L'outil suit maintenant les fins de ligne du fichier |
+
+**Vérifications**
+- `pnpm test` : 53/53 ✅ ; `pnpm typecheck` ✅ ; `pnpm lint` ✅.
+- `pnpm db:check-security` sur la base en ligne : **7/7** ✅
+  - numéro chiffré en base et retrouvé par son empreinte ;
+  - numéro en clair refusé par la base ;
+  - filtre sur un champ chiffré refusé ;
+  - audit : ajout possible, modification et suppression refusées ;
+  - compteur : 3 autorisés, le 4e refusé.
+- `pnpm secrets:init` relancé : clés « conservées » ; écriture dans `.env.example` refusée.
+
+**Reste à faire / points d'attention**
+- **Sauvegarder les clés de `.env` hors du dépôt** : sans elles, les données chiffrées sont perdues.
+- Purge légale du journal d'audit (durée de conservation) : elle exigera de désactiver le déclencheur, par le propriétaire de la table, et de le tracer.
+- Étape 3 : `User.phone` deviendra facultatif ; la contrainte `CHECK` l'accepte déjà (une valeur NULL passe).
+
+---
+
 ### 2026-12-03 · CI : deux vérifications en échec au premier passage, corrigées
 **Type** : Correction · Sécurité
 **Commit** : `0b90ed5` – ci: actions figées par SHA (Node 24), pas de cache dans la tâche d'audit (branche `etape-0-fondations`)

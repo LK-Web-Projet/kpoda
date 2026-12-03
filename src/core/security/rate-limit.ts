@@ -1,0 +1,91 @@
+/**
+ * Limitation de débit à fenêtre fixe (documentation/securite.md, section 3.3).
+ * Le stockage est injecté : PostgreSQL en production (src/lib/stores/rate-limit.ts),
+ * mémoire dans les tests.
+ *
+ * Les clés ne contiennent jamais de donnée en clair : passer une empreinte
+ * (phoneHash, ipHash) ou un identifiant interne.
+ */
+import { RateLimitedError } from "../errors";
+
+export type RateLimitRule = { readonly limit: number; readonly windowMs: number };
+
+export interface RateLimitStore {
+  /** Incrémente atomiquement le compteur de `key` ; ouvre une nouvelle fenêtre si la précédente est finie. */
+  hit(key: string, windowMs: number, now: Date): Promise<{ count: number; resetAt: Date }>;
+}
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** Limites de départ, ajustables (documentation/securite.md, tableau 3.3). */
+export const RATE_LIMITS = {
+  codeRequestPerPhoneHour: { limit: 3, windowMs: HOUR },
+  codeRequestPerPhoneDay: { limit: 10, windowMs: DAY },
+  codeRequestPerIpHour: { limit: 10, windowMs: HOUR },
+  codeRequestPerEmailHour: { limit: 3, windowMs: HOUR },
+  codeRequestPerEmailDay: { limit: 10, windowMs: DAY },
+  referencePreviewPerUserDay: { limit: 10, windowMs: DAY },
+  manualRefreshPerAccount: { limit: 1, windowMs: 10 * MINUTE },
+  botMessagesPerPhoneMinute: { limit: 30, windowMs: MINUTE },
+  serverActionsPerSessionMinute: { limit: 60, windowMs: MINUTE },
+} as const satisfies Record<string, RateLimitRule>;
+
+export type RateLimitName = keyof typeof RATE_LIMITS;
+
+export type RateLimitResult = {
+  readonly allowed: boolean;
+  readonly remaining: number;
+  readonly resetAt: Date;
+  readonly retryAfterSeconds: number;
+};
+
+export async function consume(
+  store: RateLimitStore,
+  name: RateLimitName,
+  subject: string,
+  now: Date = new Date(),
+): Promise<RateLimitResult> {
+  const rule = RATE_LIMITS[name];
+  const { count, resetAt } = await store.hit(`${name}:${subject}`, rule.windowMs, now);
+  const allowed = count <= rule.limit;
+  return {
+    allowed,
+    remaining: Math.max(0, rule.limit - count),
+    resetAt,
+    retryAfterSeconds: allowed ? 0 : Math.max(1, Math.ceil((resetAt.getTime() - now.getTime()) / 1000)),
+  };
+}
+
+/**
+ * Consomme plusieurs limites d'un coup (ex. 3 par heure ET 10 par jour) et lève
+ * RateLimitedError sur la première dépassée.
+ */
+export async function enforce(
+  store: RateLimitStore,
+  checks: ReadonlyArray<readonly [RateLimitName, string]>,
+  now: Date = new Date(),
+): Promise<void> {
+  for (const [name, subject] of checks) {
+    const result = await consume(store, name, subject, now);
+    if (!result.allowed) throw new RateLimitedError(name, result.retryAfterSeconds);
+  }
+}
+
+/** Stockage en mémoire : tests, et développement sans base de données. */
+export function createMemoryRateLimitStore(): RateLimitStore {
+  const buckets = new Map<string, { count: number; resetAt: Date }>();
+  return {
+    async hit(key, windowMs, now) {
+      const bucket = buckets.get(key);
+      if (!bucket || bucket.resetAt.getTime() <= now.getTime()) {
+        const fresh = { count: 1, resetAt: new Date(now.getTime() + windowMs) };
+        buckets.set(key, fresh);
+        return { ...fresh };
+      }
+      bucket.count += 1;
+      return { ...bucket };
+    },
+  };
+}

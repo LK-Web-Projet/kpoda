@@ -1,0 +1,85 @@
+/**
+ * Journal d'audit (documentation/securite.md, section 5.3 ; back-office.md).
+ * Ajout seul : la base refuse toute modification ou suppression (déclencheur SQL).
+ *
+ * Chaque action est déclarée ici, avec la règle qui s'y applique :
+ * les actions sensibles de l'équipe exigent un motif écrit.
+ */
+import { z } from "zod";
+import { ValidationError } from "../errors";
+
+export const AUDIT_ACTIONS = {
+  // Équipe
+  "user.view": { actor: "staff", reasonRequired: false },
+  "user.reveal_phone": { actor: "staff", reasonRequired: true },
+  "user.impersonate": { actor: "staff", reasonRequired: true },
+  "user.update": { actor: "staff", reasonRequired: true },
+  "user.suspend": { actor: "staff", reasonRequired: true },
+  "data.export": { actor: "staff", reasonRequired: true },
+  "data.delete": { actor: "staff", reasonRequired: true },
+  "provider.update": { actor: "staff", reasonRequired: false },
+  "setting.update": { actor: "staff", reasonRequired: false },
+  "staff.login": { actor: "staff", reasonRequired: false },
+  // Utilisateurs
+  "auth.login": { actor: "user", reasonRequired: false },
+  "auth.logout": { actor: "user", reasonRequired: false },
+  "auth.session_revoked": { actor: "user", reasonRequired: false },
+  "phone.change": { actor: "user", reasonRequired: false },
+  "contact.add": { actor: "user", reasonRequired: false },
+  "account.delete": { actor: "user", reasonRequired: false },
+  "consent.update": { actor: "user", reasonRequired: false },
+  "data.export_self": { actor: "user", reasonRequired: false },
+  // Système (sécurité)
+  "security.rate_limited": { actor: "system", reasonRequired: false },
+  "security.blocked": { actor: "system", reasonRequired: false },
+  "security.webhook_signature_invalid": { actor: "system", reasonRequired: false },
+  "security.otp_failed": { actor: "system", reasonRequired: false },
+} as const satisfies Record<string, { actor: "staff" | "user" | "system"; reasonRequired: boolean }>;
+
+export type AuditAction = keyof typeof AUDIT_ACTIONS;
+
+export type AuditEntry = {
+  readonly action: AuditAction;
+  readonly actorType: "staff" | "user" | "system";
+  readonly actorId?: string | null;
+  readonly targetType?: string | null;
+  readonly targetId?: string | null;
+  readonly reason?: string | null;
+  /** Empreinte de l'IP (jamais l'IP en clair). */
+  readonly ipHash?: string | null;
+  /** Détails non personnels uniquement (pas de numéro, pas de référence complète). */
+  readonly metadata?: Record<string, unknown> | null;
+};
+
+export interface AuditStore {
+  append(entry: AuditEntry): Promise<void>;
+}
+
+const entrySchema = z.object({
+  action: z.enum(Object.keys(AUDIT_ACTIONS) as [AuditAction, ...AuditAction[]]),
+  actorType: z.enum(["staff", "user", "system"]),
+  actorId: z.string().min(1).max(64).nullish(),
+  targetType: z.string().min(1).max(64).nullish(),
+  targetId: z.string().min(1).max(64).nullish(),
+  reason: z.string().trim().max(500).nullish(),
+  ipHash: z.string().max(128).nullish(),
+  metadata: z.record(z.string(), z.unknown()).nullish(),
+});
+
+/** Valide puis enregistre une entrée. Lève ValidationError si la règle de l'action n'est pas respectée. */
+export async function recordAudit(store: AuditStore, entry: AuditEntry): Promise<void> {
+  const parsed = entrySchema.safeParse(entry);
+  if (!parsed.success) throw new ValidationError("Entrée d'audit invalide.", parsed.error.issues[0]?.path.join("."));
+
+  const rule = AUDIT_ACTIONS[entry.action];
+  if (entry.actorType !== rule.actor) {
+    throw new ValidationError(`L'action « ${entry.action} » est réservée à : ${rule.actor}.`, "actorType");
+  }
+  if (rule.actor !== "system" && !entry.actorId) {
+    throw new ValidationError("Auteur de l'action manquant.", "actorId");
+  }
+  if (rule.reasonRequired && (entry.reason?.trim().length ?? 0) < 5) {
+    throw new ValidationError(`Un motif est obligatoire pour « ${entry.action} ».`, "reason");
+  }
+  await store.append(parsed.data as AuditEntry);
+}

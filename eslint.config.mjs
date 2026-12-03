@@ -12,6 +12,19 @@ const eslintConfig = defineConfig([
     rules: {
       // Trop de faux positifs sur tout accès obj[clé] ; les entrées sont validées par Zod.
       "security/detect-object-injection": "off",
+      // SQL brut non paramétré interdit (documentation/securite.md, règle 3) :
+      // utiliser Prisma, ou $queryRaw / $executeRaw avec un gabarit (`…${valeur}…`).
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "MemberExpression[property.name=/^\\$(queryRawUnsafe|executeRawUnsafe)$/]",
+          message: "SQL brut non paramétré interdit : utiliser $queryRaw`…` ou $executeRaw`…` (gabarit paramétré).",
+        },
+        {
+          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+          message: "dangerouslySetInnerHTML interdit (documentation/securite.md, règle 5).",
+        },
+      ],
     },
   },
   // Override default ignores of eslint-config-next.

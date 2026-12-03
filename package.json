@@ -16,7 +16,9 @@
     "db:deploy": "prisma migrate deploy",
     "db:generate": "prisma generate",
     "db:seed": "prisma db seed",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "db:check-security": "tsx scripts/check-security.ts",
+    "secrets:init": "tsx scripts/secrets-init.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
