@@ -77,16 +77,17 @@
 
 ### Étape 3 – Authentification
 `src/app/(auth)/` · `src/core/auth/` · `src/proxy.ts` — conception détaillée : [idéé.md](idéé.md), décision D15 et section 12.1
-- [ ] Écran de connexion à trois boutons : **[Continuer avec Google]**, **[Continuer avec WhatsApp]**, **[Recevoir un code par email]**
-- [ ] Google (OAuth 2.0 avec PKCE, bibliothèque Arctic)
-- [ ] Email : code à 6 chiffres, valable 10 minutes, 5 essais au maximum
-- [ ] WhatsApp : message prérempli envoyé au bot, branché sur le numéro de test Meta (via un tunnel Cloudflare) ; en repli, code reçu par WhatsApp
-- [ ] Rattachement : une même adresse email (Google ou code) ouvre le même compte
-- [ ] Sessions maison : jeton haché en base, cookie sécurisé, 30 jours glissants, page « Mes appareils », déconnexion à distance
-- [ ] `proxy.ts` : protège l'espace client et l'administration ; l'autorisation reste vérifiée dans chaque cas d'usage
-- [ ] Turnstile, limites de débit, blocage temporaire après des échecs répétés
-- [ ] Acceptation des conditions et de la politique de confidentialité à l'inscription (`ConsentRecord`)
-- [ ] Migration du schéma : email, identités de connexion (`AuthIdentity`), numéro facultatif tant qu'il n'est pas vérifié
+- [x] Écran de connexion à trois boutons : **[Continuer avec Google]**, **[Continuer avec WhatsApp]**, **[Recevoir un code par email]**
+- [x] Google (OAuth 2.0 avec PKCE, bibliothèque Arctic) — à activer : clés `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`
+- [x] Email : code à 6 chiffres, valable 10 minutes, 5 essais au maximum — envoi par **Brevo** (choisi le 2026-12-03) ; à activer : `BREVO_API_KEY`
+- [x] WhatsApp : message prérempli envoyé au bot, avec confirmation « Oui, c'est moi » ; en repli, code reçu par WhatsApp — testé avec le simulateur `/simulateur-whatsapp`
+- [ ] WhatsApp : branchement sur le numéro de test Meta (via un tunnel Cloudflare) — en attente des clés `WA_*`
+- [x] Rattachement : une même adresse email (Google ou code) ouvre le même compte
+- [x] Sessions maison : jeton haché en base, cookie sécurisé, 30 jours glissants, page « Mes appareils », déconnexion à distance
+- [x] `proxy.ts` : protège l'espace client et l'administration ; l'autorisation reste vérifiée dans chaque cas d'usage
+- [x] Turnstile, limites de débit, blocage temporaire après des échecs répétés — à activer : clés `TURNSTILE_*`
+- [x] Acceptation des conditions et de la politique de confidentialité à l'inscription (`ConsentRecord`)
+- [x] Migration du schéma : email, identités de connexion (`AuthIdentity`), numéro facultatif tant qu'il n'est pas vérifié
 
 **Fini quand** : les trois méthodes ouvrent un compte ; Google et le code email aboutissent au même compte pour la même adresse ; les tests d'attaque (code réutilisé, code expiré, force brute, session volée puis révoquée) échouent tous.
 

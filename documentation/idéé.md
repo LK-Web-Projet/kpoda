@@ -919,10 +919,12 @@ model BlockedIdentity {
 }
 ```
 
-> **Évolution prévue à l'étape 3 de la [pipeline](pipeline.md)** (connexion Google / email / WhatsApp, décision D15) :
-> - `User` : `phone` et `phoneHash` deviennent facultatifs tant que le numéro n'est pas vérifié ; ajout de `email` 🔒, `emailHash` (unique) et `emailVerifiedAt`.
+> **Évolution faite à l'étape 3 de la [pipeline](pipeline.md)** (connexion Google / email / WhatsApp, décision D15) — `prisma/schema.prisma` fait foi :
+> - `User` : `phone` et `phoneHash` deviennent facultatifs tant que le numéro n'est pas vérifié ; ajout de `email` 🔒, `emailHash` (unique) et `emailVerifiedAt`. Une adresse ou un numéro n'est enregistré qu'une fois **prouvé**.
 > - Nouveau modèle `AuthIdentity` : une ligne par méthode de connexion rattachée au compte (`google`, `email`, `whatsapp`), avec l'empreinte HMAC de l'identifiant (identifiant Google, email ou numéro) ; unique par couple (méthode, empreinte).
-> - `AuthToken` : `phoneHash` devient `targetHash` + `channel` (`whatsapp`, `email`), pour servir aux codes email comme aux codes WhatsApp.
+> - `AuthToken` : `phoneHash` devient `targetHash` + `channel` (`whatsapp`, `email`), avec `target` 🔒 (adresse ou numéro), `browserHash`, `device`, `userId` et `confirmedAt` pour la connexion par message WhatsApp.
+> - `Session` : ajout de `method` (page « Mes appareils »).
+> - `StaffUser.email` devient `workEmail`, et `TicketNote.body` / `CannedResponse.body` deviennent `text` : un champ chiffré est reconnu par son **nom seul**, qui ne doit exister dans aucun autre modèle (vérifié par un test).
 
 ### Historique partagé
 Comme un `ServiceAccount` est partagé, un nouvel abonné à un compteur déjà suivi voit l'historique existant. Proposition : afficher au maximum les **6 derniers mois** antérieurs à son inscription (décision ouverte, section 21). Les comptes `MANUAL` ne sont jamais partagés automatiquement.
@@ -1401,9 +1403,10 @@ volumes: { pgdata: {}, caddy: {} }
 
 ### 17.2 .env.example
 
+Le fichier `.env.example` du dépôt fait foi (commentaires et liste à jour) ; résumé :
+
 ```
 DATABASE_URL=postgresql://kpoda:motdepasse@db:5432/kpoda
-AUTH_SECRET=changer-moi
 APP_URL=https://kpoda.bj
 WA_PHONE_NUMBER_ID=
 WA_BUSINESS_NUMBER=+229...
@@ -1414,8 +1417,8 @@ SENTRY_DSN=
 ADMIN_ALERT_PHONE=+229...
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
-EMAIL_API_KEY=              # Brevo ou Resend
-EMAIL_FROM="Kpoda <connexion@kpoda.bj>"
+BREVO_API_KEY=
+EMAIL_FROM="Kpoda <no-reply@kpoda.bj>"
 PAID_DOUBLE_CHECK=false
 PROVIDER_MIN_INTERVAL_MS=2000
 QUIET_HOURS=20-8
@@ -1521,7 +1524,7 @@ L'ordre de réalisation complet, étape par étape, avec le critère « **Fini q
 | Sujet | Options | Recommandation actuelle |
 |---|---|---|
 | Logo | — | À définir maintenant que la palette est choisie (D14) ; une version provisoire suffit pour l'écran de consentement Google |
-| Service d'envoi d'emails | Brevo / Resend | Brevo (interface en français, SMS possible plus tard) ; à confirmer à l'étape 3 |
+| Service d'envoi d'emails | Brevo / Resend | ✅ **Brevo**, choisi le 2026-12-03 (interface en français, SMS possible plus tard) |
 | Numéro WhatsApp obligatoire à l'inscription ? | Obligatoire / « Plus tard » possible | « Plus tard » possible, avec un bandeau : sans numéro vérifié, pas de rappels |
 | Historique partagé pour un nouvel abonné | Tout / 6 mois / rien | 6 mois |
 | Double confirmation « réglée » | 1 ou 2 synchronisations | 1 + disjoncteur, ajustable |

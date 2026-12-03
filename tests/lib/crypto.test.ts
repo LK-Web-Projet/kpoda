@@ -1,8 +1,11 @@
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { decrypt, DecryptionError, encrypt, isEncrypted, needsReencryption } from "@/lib/crypto/aead";
 import {
   assertNoEncryptedFilter,
+  ENCRYPTED_FIELDS,
   EncryptedFieldMisuseError,
   openResult,
   sealArgs,
@@ -213,4 +216,26 @@ describe("extension Prisma : logique de chiffrement des champs", () => {
     expect(opened[0]!.contacts[0]!.address).toBe("+2290197000082");
     expect(opened[0]!.createdAt).toBe(createdAt);
   });
+});
+
+describe("schéma : noms des champs chiffrés", () => {
+  // L'extension reconnaît un champ chiffré par son NOM seul (filtres, lectures imbriquées) :
+  // ce nom ne doit exister que dans le modèle qui le chiffre (d'où StaffUser.workEmail).
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- chemin fixe du dépôt, sans entrée extérieure
+  const schema = readFileSync(fileURLToPath(new URL("../../prisma/schema.prisma", import.meta.url)), "utf8");
+  const models = [...schema.matchAll(/^model (\w+) \{([\s\S]*?)^\}/gm)].map(([, name = "", body = ""]) => ({
+    name,
+    fields: body
+      .split(/\r?\n/)
+      .map((line) => /^\s+(\w+)\s+\S/.exec(line)?.[1])
+      .filter((field): field is string => Boolean(field)),
+  }));
+
+  it.each(Object.entries(ENCRYPTED_FIELDS).flatMap(([model, fields]) => fields.map((field) => [model, field])))(
+    "%s.%s existe et son nom n'apparaît dans aucun autre modèle",
+    (model, field) => {
+      const owners = models.filter((m) => m.fields.includes(field)).map((m) => m.name);
+      expect(owners).toEqual([model]);
+    },
+  );
 });

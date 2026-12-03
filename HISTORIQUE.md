@@ -37,9 +37,79 @@
 
 ## Journal
 
+### 2026-12-03 · Étape 3 – Authentification : Google, code email, WhatsApp, sessions
+**Type** : Sécurité · Fonctionnalité · Données · Dépendances
+**Commit** : non commité (branche `etape-3-authentification`, créée depuis `develop`)
+
+**Quoi**
+- **Décisions** : envoi des emails par **Brevo** ; connexion WhatsApp codée et testée avec un **simulateur** en attendant le numéro de test Meta (choix de l'utilisateur, 2026-12-03).
+- **Base** : deux migrations appliquées sur la base en ligne, sans écart avec le schéma.
+  - `20261203160000_authentification` :
+    - `User` : numéro facultatif, plus `email` 🔒, `emailHash` et `emailVerifiedAt` ;
+    - nouveau modèle `AuthIdentity` ;
+    - `AuthToken` : `phoneHash` renommé `targetHash`, plus `channel`, `target` 🔒, `browserHash`, `device`, `userId` et `confirmedAt` ;
+    - `Session.method` ;
+    - `StaffUser.email` renommé `workEmail` ;
+    - contraintes CHECK : `User_email_chiffre`, `AuthToken_target_chiffre`, et deux listes de valeurs autorisées (`method`, `channel`).
+  - `20261203170000_noms_champs_chiffres` : `TicketNote.body` et `CannedResponse.body` deviennent `text`.
+- **Noyau** `src/core/auth/` (pur, testé sans base) :
+  - `login-code.ts` : code à 6 chiffres par email ou WhatsApp, 10 min, 5 essais, usage unique, lié à sa cible. Limites par adresse, numéro et IP ; blocage 1 h après 10 codes faux par adresse ou numéro, ou 20 par IP.
+  - `whatsapp-login.ts` : message prérempli → confirmation « Oui, c'est moi » par le titulaire → session pour le seul navigateur qui a lancé la demande.
+  - `google.ts` : émetteur, audience, expiration et adresse vérifiée exigée.
+  - `accounts.ts` : rattachement, une même adresse donnant le même compte ; jamais d'adresse ou de numéro non prouvé.
+  - `sessions.ts` : jeton de 256 bits haché, 30 jours glissants, révocation.
+  - `identity.ts` (email, appareil) et `memory-store.ts`.
+- **Consentements** `src/core/consent/` : conditions et confidentialité obligatoires, versionnées ; amélioration par l'IA facultative et décochée.
+- **Serveur** :
+  - `src/lib/stores/auth.ts` (PostgreSQL, opérations « une seule fois » atomiques) ;
+  - `src/lib/config.ts` : clés lues à l'usage ; mode local en développement, toutes obligatoires en production ;
+  - `src/server/auth/` (dépendances, cookies, session avec `cache`, Google via Arctic, Turnstile, demandes en cours) ;
+  - `src/server/actions/auth.ts` ;
+  - `src/lib/safe-path.ts` (pas de redirection ouverte) et `src/lib/login-errors.ts`.
+- **Canaux** :
+  - `src/channels/email` : Brevo, ou le terminal en développement ;
+  - `src/channels/whatsapp` : signature du webhook, lecture des messages, envoi via la Cloud API ou une boîte en mémoire ;
+  - `src/bot/inbound.ts` : connexion uniquement, idempotent, limité.
+- **Écrans** :
+  - `/connexion` (Google, WhatsApp, code email), `/connexion/code`, `/connexion/whatsapp` (avec repli « recevoir un code ») ;
+  - routes `/connexion/google` et `/connexion/google/retour` ;
+  - `/bienvenue` (conditions) ;
+  - `/parametres` (apparence, déconnexion) et `/parametres/appareils` ;
+  - espace client protégé par la mise en page ;
+  - `src/proxy.ts` ; webhook `/api/webhooks/whatsapp` ;
+  - simulateur `/simulateur-whatsapp`, en développement seulement.
+- **Tests** : `tests/core/auth.test.ts` (33 tests, dont les tests d'attaque de la pipeline) et un test qui vérifie que chaque nom de champ chiffré est unique dans le schéma. 109 tests au vert. `pnpm db:check-security` vérifie aussi les deux nouvelles contraintes.
+- **Dépendance** : `arctic` ^3.7.0.
+
+**Pourquoi** : étape 3 de la pipeline (décision D15) : se connecter sans mot de passe, de la façon que chacun connaît, sans affaiblir la sécurité des comptes.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Conflit de noms : un `User.email` chiffré aurait cassé `StaffUser.email` (filtres refusés) | L'extension de chiffrement reconnaît un champ par son nom seul | `StaffUser.email` renommé `workEmail` (table vide) ; test permanent d'unicité des noms |
+| Le test d'unicité a révélé une erreur existante : `TicketNote.body` et `CannedResponse.body` portaient le nom du champ chiffré `Message.body` | Même cause, présente depuis l'étape 1 ; une note créée depuis un ticket aurait été refusée | Migration `20261203170000_noms_champs_chiffres` : colonnes renommées `text` |
+| Fonctions de lecture des cookies exportées depuis un fichier `"use server"` | Toute fonction exportée d'un tel fichier devient une action appelable depuis le navigateur | Déplacées dans `src/server/auth/pending.ts` (`server-only`) |
+| Message d'erreur en clair dans l'adresse de `/connexion` | Un lien piégé aurait pu afficher un faux message (« appelez le … ») sur le site | Seuls des codes connus passent dans l'adresse (`src/lib/login-errors.ts`) |
+| Risque d'hameçonnage de la connexion WhatsApp | Un tiers peut faire envoyer son propre code par la victime | Confirmation « Oui, c'est moi » avec le nom de l'appareil ; seul le numéro expéditeur peut confirmer |
+| Build : `Error occurred prerendering page "/connexion/google"` puis `ConfigError: Configuration manquante en production` | Avec `cacheComponents`, une route `GET` qui ne lit pas la requête avant la configuration est pré-rendue au build ; or le build tourne en mode production, où toutes les clés sont exigées | `await connection()` en tête des routes `GET` (Google, webhook) : exécutées seulement à la requête. Les clés restent obligatoires au démarrage en production, mais plus au build (la CI n'en a pas) |
+| En développement, après connexion : `Route "/accueil": Next.js encountered the unstable value new Date() while prerendering` (signalé par l'utilisateur) | Navigations instantanées (Next 16.3+) : la page est aussi pré-rendue par session, cookies disponibles ; la validation de session lisait alors l'heure pendant ce pré-rendu | `await io()` (`next/cache`) dans `getCurrentSession()` avant la validation : elle ne s'exécute qu'à la requête. Couvre aussi les pages qui lisent l'heure après la session (« Mes appareils ») |
+| `TS2554` dans un test (`consents.append`) | Paramètre `channel` oublié | Corrigé |
+| Lint : `security/detect-non-literal-fs-filename` sur la lecture du schéma dans un test | Chemin construit à partir de `import.meta.url` | Commentaire de justification (chemin fixe du dépôt) |
+| Couleur WhatsApp `#1F8F4E` : contraste de 4,1 avec le blanc | Sous le seuil de 4,5 (WCAG AA) | `#157A3F` (contraste 5,4) |
+
+**Reste à faire / points d'attention**
+- **Activer les services** (aucune clé dans le dépôt) :
+  - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, avec l'URI de retour `<APP_URL>/connexion/google/retour` ;
+  - `BREVO_API_KEY`, plus SPF, DKIM et DMARC sur le domaine ;
+  - `TURNSTILE_*` ;
+  - `WA_*` et le modèle « Authentication » `kpoda_code_connexion` approuvé par Meta.
+- Le webhook traite les messages directement ; la file pg-boss arrive avec l'étape WhatsApp.
+- Non fait à cette étape : alerte WhatsApp « nouvel appareil connecté » (securite.md 4.1, échange de carte SIM), en-têtes CSP avec nonce (3.2, à prévoir avant l'ouverture, Turnstile compris), purge des `AuthToken` expirés (tâche planifiée), connexion de l'équipe (`/admin` renvoie 404 en production).
+- `AUTH_SECRET` n'est plus utilisé : les sessions reposent sur des jetons aléatoires hachés en base.
+
 ### 2026-12-03 · Étape 2 – Design system : thème clair/sombre, composants, mises en page
 **Type** : Design · Fonctionnalité · Dépendances
-**Commit** : non commité (branche `etape-2-design-system`)
+**Commit** : `84ae3f6` – fix: Étape 2 – Design system : thème clair/sombre, composants, mises en page (branches `etape-2-design-system` et `develop`)
 
 **Quoi**
 - **Thème clair / sombre** :

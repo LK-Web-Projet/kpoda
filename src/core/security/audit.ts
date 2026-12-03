@@ -34,6 +34,7 @@ export const AUDIT_ACTIONS = {
   "security.blocked": { actor: "system", reasonRequired: false },
   "security.webhook_signature_invalid": { actor: "system", reasonRequired: false },
   "security.otp_failed": { actor: "system", reasonRequired: false },
+  "security.login_refused": { actor: "system", reasonRequired: false },
 } as const satisfies Record<string, { actor: "staff" | "user" | "system"; reasonRequired: boolean }>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

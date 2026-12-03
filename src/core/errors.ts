@@ -13,6 +13,7 @@ export type DomainErrorCode =
   | "CONFLICT"
   | "RATE_LIMITED"
   | "BLOCKED"
+  | "AUTH"
   | "PROVIDER_UNAVAILABLE";
 
 export abstract class DomainError extends Error {
@@ -84,6 +85,21 @@ export class BlockedError extends DomainError {
   readonly userMessage = "Cette action n'est pas possible pour le moment. Contactez le service client si besoin.";
   constructor(type: string) {
     super(`Identité bloquée : ${type}`);
+  }
+}
+
+/**
+ * Échec d'une preuve de connexion (code faux ou expiré, lien WhatsApp périmé, compte Google non vérifié).
+ * Le message reste générique : il ne dit jamais si un compte existe pour cette adresse ou ce numéro.
+ */
+export class AuthError extends DomainError {
+  override readonly name = "AuthError";
+  readonly code = "AUTH";
+  constructor(
+    readonly reason: "invalid_code" | "expired" | "unverified_email" | "inactive_account" | "oauth_failed",
+    readonly userMessage: string,
+  ) {
+    super(`Connexion refusée : ${reason}`);
   }
 }
 

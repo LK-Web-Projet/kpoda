@@ -26,6 +26,14 @@ export const RATE_LIMITS = {
   codeRequestPerIpHour: { limit: 10, windowMs: HOUR },
   codeRequestPerEmailHour: { limit: 3, windowMs: HOUR },
   codeRequestPerEmailDay: { limit: 10, windowMs: DAY },
+  // Saisie des codes : 5 essais par code (AuthToken.attempts), plus ces plafonds contre la force brute
+  // répartie sur plusieurs codes. Au-delà des échecs, blocage temporaire (src/core/auth/login-code.ts).
+  codeVerifyPerIpHour: { limit: 30, windowMs: HOUR },
+  codeFailuresPerTargetHour: { limit: 10, windowMs: HOUR },
+  codeFailuresPerIpHour: { limit: 20, windowMs: HOUR },
+  // Connexion par WhatsApp (message prérempli) et par Google : démarrages par IP.
+  waLoginStartPerIpHour: { limit: 10, windowMs: HOUR },
+  googleLoginStartPerIpHour: { limit: 20, windowMs: HOUR },
   referencePreviewPerUserDay: { limit: 10, windowMs: DAY },
   manualRefreshPerAccount: { limit: 1, windowMs: 10 * MINUTE },
   botMessagesPerPhoneMinute: { limit: 30, windowMs: MINUTE },

@@ -68,3 +68,14 @@ export function hashOtp(code: string, pepper: Buffer, context: string): string {
 export function verifyOtp(code: string, expectedHash: string, pepper: Buffer, context: string): boolean {
   return safeEqual(hashOtp(code.trim(), pepper, context), expectedHash);
 }
+
+/**
+ * Code lisible tiré au hasard dans `alphabet` (ex. 8 caractères parmi 31 ≈ 40 bits),
+ * pour un code à recopier ou à envoyer dans un message.
+ */
+export function generateReadableCode(alphabet: string, length: number): string {
+  if (alphabet.length < 16 || length < 6) throw new RangeError("Alphabet ou longueur trop courts.");
+  let code = "";
+  for (let i = 0; i < length; i += 1) code += alphabet.charAt(randomInt(0, alphabet.length));
+  return code;
+}

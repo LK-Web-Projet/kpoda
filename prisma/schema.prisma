@@ -20,9 +20,14 @@ datasource db {
 
 model User {
   id                String    @id @default(cuid())
-  phone             String // 🔒 E.164, ex. +2290197000000
-  phoneHash         String    @unique // HMAC du numéro, pour la recherche
+  // Un compte a au moins un numéro WhatsApp ou une adresse email, toujours VÉRIFIÉS :
+  // une valeur non prouvée n'est jamais enregistrée ici (pas de prise de contrôle par une saisie).
+  phone             String? // 🔒 E.164, ex. +2290197000000
+  phoneHash         String?   @unique // HMAC du numéro, pour la recherche
   phoneVerifiedAt   DateTime?
+  email             String? // 🔒 adresse normalisée (minuscules)
+  emailHash         String?   @unique // HMAC de l'adresse, pour la recherche
+  emailVerifiedAt   DateTime?
   displayName       String?
   commune           String? // liste fermée (analytics géographiques)
   householdType     String? // single, family, owner, manager
@@ -46,6 +51,7 @@ model User {
   preferences   NotificationPreference[]
   notifications Notification[]
   sessions      Session[]
+  identities    AuthIdentity[]
   consents      ConsentRecord[]
   tickets       SupportTicket[]
   feedbacks     Feedback[]
@@ -299,16 +305,43 @@ model Message {
   @@index([ticketId])
 }
 
+// Preuves de connexion en cours (src/core/auth). Rien n'y est en clair : codes et jetons hachés,
+// destinataire chiffré. Lignes courtes (10 min), purgées régulièrement.
 model AuthToken {
-  id        String    @id @default(cuid())
-  kind      String // wa_verify, otp, magic_link, contact_invite
-  phoneHash String // empreinte HMAC du numéro
-  codeHash  String
-  expiresAt DateTime
-  attempts  Int       @default(0)
-  usedAt    DateTime?
+  id          String    @id @default(cuid())
+  kind        String // login_code (code à 6 chiffres), wa_login (message prérempli envoyé au bot), contact_invite
+  channel     String // email, whatsapp
+  targetHash  String? // empreinte de l'adresse ou du numéro (wa_login : connue quand le bot reçoit le message)
+  target      String? // 🔒 adresse ou numéro, pour créer le compte une fois la preuve faite
+  codeHash    String // HMAC poivré du code, lié à son contexte
+  browserHash String? // wa_login : empreinte du secret gardé en cookie par le navigateur qui a lancé la connexion
+  device      String? // « Chrome · Android », montré dans la demande de confirmation
+  userId      String? // wa_login : compte confirmé par le bot
+  confirmedAt DateTime?
+  attempts    Int       @default(0)
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
 
-  @@index([phoneHash, kind])
+  @@index([targetHash, kind])
+  @@index([codeHash])
+  @@index([browserHash])
+  @@index([expiresAt])
+}
+
+// Méthodes de connexion rattachées à un compte. L'empreinte (HMAC) remplace l'identifiant :
+// identifiant Google (sub), adresse email normalisée ou numéro E.164.
+model AuthIdentity {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  method      String // google, email, whatsapp
+  subjectHash String
+  createdAt   DateTime @default(now())
+  lastUsedAt  DateTime @default(now())
+
+  @@unique([method, subjectHash])
+  @@index([userId])
 }
 
 model Session {
@@ -316,11 +349,14 @@ model Session {
   tokenHash  String   @unique // le jeton du cookie n'est jamais stocké en clair
   userId     String
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  method     String? // google, email, whatsapp : pour « Mes appareils »
   device     String? // « Android · Chrome », pour « Mes appareils »
   ipHash     String?
   lastSeenAt DateTime @default(now())
   expiresAt  DateTime
   createdAt  DateTime @default(now())
+
+  @@index([userId])
 }
 
 // ─────────────────────────── Consentements et données ───────────────────────────
@@ -376,7 +412,7 @@ model DataRequest {
 
 model StaffUser {
   id          String    @id @default(cuid())
-  email       String    @unique
+  workEmail   String    @unique // email professionnel (nom distinct de User.email, chiffré : voir src/lib/crypto/fields.ts)
   name        String
   role        StaffRole
   mfaSecret   String? // 🔒 TOTP (ou passkeys dans une table dédiée)
@@ -448,14 +484,14 @@ model TicketNote {
   ticketId  String
   ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
   staffId   String
-  body      String
+  text      String // « body » est réservé à Message.body, chiffré (src/lib/crypto/fields.ts)
   createdAt DateTime      @default(now())
 }
 
 model CannedResponse {
   id        String   @id @default(cuid())
   title     String
-  body      String
+  text      String // « body » est réservé à Message.body, chiffré (src/lib/crypto/fields.ts)
   tags      String[]
   updatedAt DateTime @updatedAt
 }
