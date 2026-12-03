@@ -37,9 +37,46 @@
 
 ## Journal
 
+### 2026-12-03 · Étape 2 – Design system : thème clair/sombre, composants, mises en page
+**Type** : Design · Fonctionnalité · Dépendances
+**Commit** : non commité (branche `etape-2-design-system`)
+
+**Quoi**
+- **Thème clair / sombre** :
+  - `src/lib/theme.ts` : préférence « Automatique / Clair / Sombre » mémorisée dans le navigateur (`kpoda-theme`) ;
+  - script d'en-tête (`theme-script.tsx`) qui applique le thème avant le premier affichage, sans flash (méthode du guide Next.js) ;
+  - `theme.tsx` : hooks `useThemePreference` et `useResolvedTheme` (`useSyncExternalStore`), `ThemeWatcher` ;
+  - `ThemeSwitcher` : trois tuiles radio natives.
+- **shadcn/ui** : card, input, label, sonner, tabs, separator, skeleton, radio-group, badge, dialog, sheet. Bouton, champ et carte adaptés à la charte : 48 px de haut, texte 16 px, arrondis 12/16 px, ombre douce en clair et aucune en sombre (`--shadow-card`).
+- **Règle d'affichage d'une échéance** (`src/core/due-display.ts`) : Réglée, À payer, Bientôt (≤ 3 jours), En retard, Expiré, Indisponible. Une seule règle pour le web, le bot et les rappels.
+- **Composants Kpoda** (`src/components/kpoda/`) : `StatusBadge` (toujours couleur + icône + mot), `Amount`, `CategoryIcon`, `Wordmark`, `TotalCard`, `ServiceCard` (toute la carte cliquable, actions à part), `ProviderTile` (lien ou radio de formulaire), `FieldWithHelp` (aide dépliable sans JavaScript, `aria-describedby`), `SyncStamp`, `BottomNav` et `TopNav`, `SkipLink`.
+- **Mises en page** :
+  - `(public)` : en-tête avec « Se connecter », pied « Kpoda – développé par lk.corp solution » ;
+  - `(auth)` : une colonne centrée ;
+  - `(app)` : en-tête, plus barre du bas sur mobile ou navigation dans l'en-tête sur écran large.
+- **Page de démonstration** `/design` (`src/app/(dev)/design`) : tous les composants avec des données fictives et des dates fixes. Elle renvoie une 404 en production.
+- **Tests** : `tests/core/due-display.test.ts`, `tests/lib/theme.test.ts`. On vérifie notamment que le script d'en-tête donne le même résultat que `resolveTheme`. 68 tests au vert (dont `tests/core/app-nav.test.ts`).
+
+**Pourquoi** : poser une base visuelle commune avant les écrans réels (étapes 3 et suivantes), conforme à la charte v1.1 : lisible pour un public peu habitué au numérique, accessible, dans les deux modes.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `shadcn add sonner` a installé `next-themes` | Le composant généré dépend de next-themes | `sonner.tsx` réécrit sur `useResolvedTheme`, `next-themes` désinstallé (une seule source de vérité pour le thème) |
+| Risque de flash du mode sombre vers le clair à l'hydratation | Le premier `ThemeWatcher` réappliquait l'état React, encore à « system » au premier rendu | `ThemeWatcher` relit `localStorage` au lieu de l'état |
+| Icônes Lucide sous d'anciens noms (alias) | Alias dépréciés dans lucide-react 1.x | Noms canoniques (`CircleCheck`, `TriangleAlert`, `House`…) |
+| Pages provisoires illisibles en sombre | `PagePlaceholder` utilisait `text-ink` / `text-ink-soft`, des couleurs du mode clair uniquement | Passage à `text-foreground` / `text-muted-foreground` ; le `<main>` est maintenant fourni par les mises en page |
+| Build : `Route "/echeances/[id]": Next.js encountered URL data usePathname() in a Client Component outside of <Suspense>` (`CLIENT_HOOK_DYNAMIC`) | Avec `cacheComponents`, l'adresse d'une page à paramètre inconnu au build n'existe qu'à la requête ; la navigation de `(app)` la lisait hors `<Suspense>` | `BottomNav` et `TopNav` lisent `usePathname()` sous `<Suspense>` ; le repli est la même barre, sans onglet actif. Logique `isNavActive` testée (`tests/core/app-nav.test.ts`) |
+| Bouton-lien avec le `Button` Base UI | Base UI rend un `<button>` ; un lien demanderait `render` + `nativeButton={false}` | Les liens stylés en bouton utilisent `buttonVariants()` sur `<Link>` |
+
+**Reste à faire / points d'attention**
+- Valider `/design` à l'œil : clair et sombre, à 360 px de large (outils de développement du navigateur, mode appareil).
+- L'aide « Où trouver ma référence ? » attend des photos de factures anonymisées (étape 4).
+- La vérification de session dans `(app)` arrive à l'étape 3.
+
 ### 2026-12-03 · Étape 1 – Socle technique : chiffrement, formats, journaux, limites, audit
 **Type** : Sécurité · Fonctionnalité · Données
-**Commit** : non commité (branche `etape-1-socle`)
+**Commit** : `55da93b` – fix:tape 1 – Socle technique : chiffrement, formats, journaux, limites, audit · fusionné dans `main` par la PR #2 (`b56ab36`)
 
 **Quoi**
 - **Chiffrement** (`src/lib/crypto/`) :

@@ -1,5 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { ThemeWatcher } from "@/components/kpoda/theme";
+import { ThemeScript } from "@/components/kpoda/theme-script";
+import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
 // Polices de la charte graphique (documentation/charte-graphique.md, section 6)
@@ -34,11 +37,20 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
+    // suppressHydrationWarning : le script de thème modifie la classe de <html> avant React.
     <html
       lang="fr"
       className={`${inter.variable} ${plusJakarta.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <head>
+        <ThemeScript />
+      </head>
+      <body className="flex min-h-full flex-col">
+        <ThemeWatcher />
+        {children}
+        <Toaster />
+      </body>
     </html>
   );
 }

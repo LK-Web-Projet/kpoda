@@ -66,11 +66,12 @@
 
 ### Étape 2 – Design system
 `src/components/` · `src/app/globals.css`
-- [ ] Bascule clair / sombre : suit le réglage du téléphone, et le choix de l'utilisateur est mémorisé
-- [ ] Composants shadcn/ui de base : bouton, champ, carte, dialogue, panneau, notification, onglets…
-- [ ] Composants Kpoda : `StatusBadge`, `Amount`, `TotalCard`, `ServiceCard`, `ProviderTile`, `FieldWithHelp`, `SyncStamp`, `BottomNav`
-- [ ] Trois mises en page : pages publiques, connexion, application (avec la barre du bas)
-- [ ] Page de démonstration des composants, visible en développement seulement
+- [x] Bascule clair / sombre : suit le réglage du téléphone, et le choix de l'utilisateur est mémorisé
+- [x] Composants shadcn/ui de base : bouton, champ, carte, dialogue, panneau, notification, onglets…
+- [x] Composants Kpoda : `StatusBadge`, `Amount`, `TotalCard`, `ServiceCard`, `ProviderTile`, `FieldWithHelp`, `SyncStamp`, `BottomNav`
+- [x] Trois mises en page : pages publiques, connexion, application (avec la barre du bas)
+- [x] Page de démonstration des composants, visible en développement seulement (`/design`)
+- [ ] Validation visuelle : clair et sombre, à 360 px de large (à faire sur `/design`)
 
 **Fini quand** : chaque composant est validé dans les deux modes, sur un petit écran de téléphone (360 px de large).
 
