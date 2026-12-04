@@ -1,0 +1,16 @@
+{
+  "description": "Référence refusée par l'API (format). Capturée avec « abc », rejouée avec une référence au bon format.",
+  "source": "Réponse réelle capturée le 2026-12-04 (GET ?subscriber=abc)",
+  "reference": "000000000000AA",
+  "response": {
+    "status": 400,
+    "body": {
+      "statusCode": 400,
+      "code": "INVALID_SUBSCRIBER",
+      "message": "Compte abonné invalide"
+    }
+  },
+  "expect": {
+    "error": "INVALID_REFERENCE"
+  }
+}

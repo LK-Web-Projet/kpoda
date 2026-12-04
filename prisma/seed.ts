@@ -1,45 +1,25 @@
 /**
  * Données initiales : catalogue des fournisseurs (table Provider).
- * Lancement : pnpm db:seed (sans risque à relancer : chaque fournisseur est créé ou mis à jour).
+ * Lancement : pnpm db:seed (sans risque à relancer).
  *
- * - Les fournisseurs sont créés en BETA : seuls l'équipe et les testeurs les voient.
- *   Leur activation (ACTIVE) et leur ordre se règlent ensuite depuis l'administration.
- * - Une relance ne touche ni au statut ni à l'ordre déjà réglés : seuls le nom,
- *   la famille et la catégorie sont mis à jour.
- * - À l'étape 4 (documentation/pipeline.md), cette liste sera remplacée par
- *   le registre du code (src/core/providers/registry.ts), source unique de vérité.
+ * Source unique : le registre du code (src/core/providers/registry.ts).
+ * Les nouveaux fournisseurs arrivent en BETA ; leur activation et leur ordre se règlent
+ * ensuite depuis l'administration et ne sont jamais écrasés par une relance.
  */
 import "dotenv/config";
+import { providers } from "../src/core/providers/registry";
 import { db } from "../src/lib/db";
-import type { ProviderKind } from "../src/generated/prisma/client";
-
-type CatalogEntry = {
-  code: string;
-  kind: ProviderKind;
-  category: "electricity" | "water" | "tv" | "internet" | "housing" | "school" | "other";
-  label: string;
-  sortOrder: number;
-};
-
-const catalog: CatalogEntry[] = [
-  { code: "SBEE", kind: "BILLS", category: "electricity", label: "SBEE – Électricité", sortOrder: 10 },
-  { code: "SONEB", kind: "BILLS", category: "water", label: "SONEB – Eau", sortOrder: 20 },
-  { code: "LOYER", kind: "MANUAL", category: "housing", label: "Loyer", sortOrder: 100 },
-  { code: "SCOLARITE", kind: "MANUAL", category: "school", label: "Scolarité", sortOrder: 110 },
-  { code: "TONTINE", kind: "MANUAL", category: "other", label: "Tontine", sortOrder: 120 },
-  { code: "AUTRE", kind: "MANUAL", category: "other", label: "Autre échéance", sortOrder: 900 },
-];
+import { syncProviderCatalog } from "../src/lib/providers/catalog";
 
 async function main() {
-  for (const { code, kind, category, label, sortOrder } of catalog) {
-    await db.provider.upsert({
-      where: { code },
-      create: { code, kind, category, label, sortOrder, status: "BETA" },
-      update: { kind, category, label },
-    });
+  const report = await syncProviderCatalog(db, providers);
+  console.log(
+    `[seed] Catalogue à jour : ${report.created.length} créé(s), ${report.updated.length} mis à jour.` +
+      (report.created.length > 0 ? ` Nouveaux (BETA) : ${report.created.join(", ")}.` : ""),
+  );
+  if (report.orphans.length > 0) {
+    console.warn(`[seed] En base mais absents du registre (à désactiver dans l'admin) : ${report.orphans.join(", ")}.`);
   }
-  const total = await db.provider.count();
-  console.log(`[seed] Catalogue à jour : ${catalog.length} fournisseurs traités, ${total} en base.`);
 }
 
 main()

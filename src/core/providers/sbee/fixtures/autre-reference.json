@@ -1,0 +1,24 @@
+{
+  "description": "Facture d'une autre référence que celle demandée : rien n'est affiché.",
+  "source": "Réponse fabriquée (protection contre une erreur côté fournisseur)",
+  "reference": "123456789012AB",
+  "response": {
+    "status": 200,
+    "body": {
+      "result": [
+        {
+          "PIECAB": "FE900000000005",
+          "REFEAB": "999999999999ZZ",
+          "PERIAB": "202610",
+          "MONTAB": "1000",
+          "SOLDAB": "1000",
+          "DTLIAB": "20261207",
+          "NOMAAB": "TESTEUR KPODA"
+        }
+      ]
+    }
+  },
+  "expect": {
+    "error": "PROVIDER_FORMAT"
+  }
+}

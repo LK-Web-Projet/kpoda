@@ -1,0 +1,43 @@
+{
+  "description": "La même facture renvoyée deux fois : gardée une seule fois.",
+  "source": "Forme de l'exemple de la documentation (idéé.md §3), valeurs fictives",
+  "reference": "123456789012AB",
+  "response": {
+    "status": 200,
+    "body": {
+      "result": [
+        {
+          "PIECAB": "FE900000000003",
+          "REFEAB": "123456789012AB",
+          "PERIAB": "202608",
+          "MONTAB": "5000",
+          "SOLDAB": "5000",
+          "DTLIAB": "20261007",
+          "NOMAAB": "TESTEUR KPODA"
+        },
+        {
+          "PIECAB": "FE900000000003",
+          "REFEAB": "123456789012AB",
+          "PERIAB": "202608",
+          "MONTAB": "5000",
+          "SOLDAB": "5000",
+          "DTLIAB": "20261007",
+          "NOMAAB": "TESTEUR KPODA"
+        }
+      ]
+    }
+  },
+  "expect": {
+    "holderName": "TESTEUR KPODA",
+    "dues": [
+      {
+        "externalId": "FE900000000003",
+        "title": "Facture d'août 2026",
+        "periodStart": "2026-08-01",
+        "amount": 5000,
+        "balance": 5000,
+        "dueDate": "2026-10-07"
+      }
+    ]
+  }
+}

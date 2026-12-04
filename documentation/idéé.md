@@ -118,21 +118,21 @@ Les deux fournisseurs sont servis par **le même serveur** (développé par l'AS
 | Chemin | `/soneb/subscriber/bill` | `/sbee/postpaid/bill` |
 | Méthode | GET | GET |
 | Paramètre | `subscriber=<REF>` | `subscriber=<REF>` |
-| Format réf. | 12 chiffres + 2 lettres (ex. `140400904881AA`) | 12 chiffres + 2 lettres (ex. `340401482692AA`) |
+| Format réf. | 12 chiffres + 2 lettres (ex. `987654321098AB`) | 12 chiffres + 2 lettres (ex. `123456789012AB`) |
 | Clés JSON | minuscules | MAJUSCULES |
 | Types | nombres | texte |
-| Statut | ✅ validé | ✅ découvert, test Colab à confirmer |
+| Statut | ✅ validé (facture réelle lue le 2026-12-04) | ✅ validé (facture réelle lue le 2026-12-04) |
 
 ### Réponse SONEB
 ```json
-{"result":[{"piecab":"FE682052108847","refeab":"140400904881AA","periab":202610,
+{"result":[{"piecab":"FE800000000001","refeab":"987654321098AB","periab":202610,
 "montab":6354,"soldab":6354,"dtliab":20261218,"nomaab":"NOM PRENOM   ","codrab":"001"}]}
 ```
 
 ### Réponse SBEE
 ```json
-{"result":[{"PIECAB":"FE682212208281","MONTAB":"15230","SOLDAB":"15230",
-"REFEAB":"340401482692AA","PERIAB":"202610","DTLIAB":"20261207","NOMAAB":"NOM PRENOM"}]}
+{"result":[{"PIECAB":"FE900000000001","MONTAB":"15230","SOLDAB":"15230",
+"REFEAB":"123456789012AB","PERIAB":"202610","DTLIAB":"20261207","NOMAAB":"NOM PRENOM"}]}
 ```
 
 ### Dictionnaire des champs (après passage en minuscules)
@@ -147,11 +147,25 @@ Les deux fournisseurs sont servis par **le même serveur** (développé par l'AS
 | `nomaab` | Nom du titulaire | texte (à nettoyer) | `holderName` |
 | `codrab` | Code interne (SONEB seulement) | texte | `raw` |
 
-### Points à vérifier
-- [ ] Réponse pour une **référence inexistante** (liste vide ? erreur 404 ?). C'est crucial pour distinguer « aucune facture » de « référence invalide ».
-- [ ] Réponse quand **toutes les factures sont payées** (liste vide supposée).
-- [ ] Pré-remplissage des pages officielles via un paramètre d'URL (`?subscriber=`).
-- [ ] Comportement en cas de nombreuses requêtes (limitation de débit ?).
+### Points à vérifier (résultats du 2026-12-04)
+- [x] Réponse pour une **référence inexistante** : HTTP 200, `{"result":[],"error":{"code":"SUBSCRIBER_NOT_EXIST","message":"…"}}`, chez SBEE comme chez SONEB. Une **référence mal formée** (lettres seules, 13 ou 15 caractères, paramètre absent) : HTTP 400, `{"statusCode":400,"code":"INVALID_SUBSCRIBER","message":"Compte abonné invalide"}`. Les minuscules sont acceptées. « Aucune facture » se distingue donc bien de « référence invalide » (champ `error`).
+- [x] Réponse quand **toutes les factures sont payées** : supposée `{"result":[]}` sans `error` ; traitée ainsi (fixture `vide.json`). À confirmer sur un compte à jour. Les factures soldées éventuellement renvoyées (`soldab` = 0) sont ignorées.
+- [x] Pré-remplissage des pages officielles : **impossible**. Ce sont des applications d'une seule page qui ne lisent aucun paramètre d'adresse. Kpoda affiche la référence avec un bouton « Copier » à côté du lien.
+- [ ] Comportement en cas de nombreuses requêtes : non testé volontairement (pour ne pas charger un service public). Kpoda espace ses requêtes (`PROVIDER_MIN_INTERVAL_MS`, 2 s par hôte) et traite un HTTP 429 comme une indisponibilité.
+- [x] SBEE joignable depuis le Bénin (poste de développement), même serveur que SONEB. Temps de réponse observés : de 0,2 à 6 s.
+- [x] SBEE et SONEB : une facture réelle de chaque lue et normalisée par `pnpm kpoda sync <CODE> <référence>`.
+
+Traduction des réponses, dans `src/core/providers/_service-public-bj/index.ts` :
+
+| Réponse | Résultat |
+|---|---|
+| 200, `result` sans `error` | factures non soldées (liste vide = rien à payer) |
+| 200 + `error.code = SUBSCRIBER_NOT_EXIST` | `InvalidReferenceError` (à corriger par la personne) |
+| 400 + `code = INVALID_SUBSCRIBER` | `InvalidReferenceError` |
+| 429, 5xx, délai dépassé, erreur réseau | `ProviderUnavailableError` (nouvel essai, rien ne change) |
+| tout le reste (HTML, champ manquant, montant illisible, facture d'une autre référence) | `ProviderFormatError` (rien ne change, alerte) |
+
+Le nom du titulaire et la référence ne sont **jamais** gardés dans `Due.raw` (non chiffré).
 
 ---
 
@@ -389,7 +403,7 @@ export function servicePublicBJ(opts: {
     fields: [{
       key: "reference",
       label: "Référence abonné",
-      hint: "12 chiffres + 2 lettres, ex. 140400904881AA",
+      hint: "12 chiffres + 2 lettres, ex. 987654321098AB",
       helpImage: `/aide/${opts.code.toLowerCase()}-reference.jpg`,
       pattern: /^\d{12}[A-Z]{2}$/,
       normalize: (v) => v.replace(/\s+/g, "").toUpperCase(),
@@ -1252,7 +1266,7 @@ Plusieurs événements pour un même utilisateur lors d'un passage de `dispatch-
 ### 12.4 Historique d'un service
 
 ```
-💧 SONEB – Maison Calavi (140400904881AA)
+💧 SONEB – Maison Calavi (987654321098AB)
 
 En cours
   Octobre 2026    6 354 F   limite 18/12/2026
@@ -1483,9 +1497,10 @@ Détails complets : **[securite.md](securite.md)** (sécurité) et **[donnees-et
    - `<code>.test.ts` : tests propres au fournisseur, si besoin.
 4. **Ajouter une ligne** dans `registry.ts`.
 5. **Ajouter la photo d'aide** (`public/aide/<code>-reference.jpg`).
-6. **Lancer les tests** : le test de contrat commun s'applique automatiquement.
-7. **Déployer** : le fournisseur apparaît en `BETA` (visible des testeurs).
-8. **Tester avec de vrais comptes**, puis le passer en `ACTIVE` depuis l'admin.
+6. **Lancer les tests** : le test de contrat commun (`tests/providers/contract.test.ts`) s'applique automatiquement. Il exige pour un fournisseur automatique au moins une fixture avec factures, une vide, une `INVALID_REFERENCE` et une `PROVIDER_FORMAT`. Format d'une fixture : `{ description, source, reference, response: { status, body }, expect: { error } | { holderName?, dues } }`. Toujours des valeurs fictives : le dépôt est public.
+7. **Essayer pour de vrai** : `pnpm kpoda sync <CODE> <référence>` (rien n'est écrit en base, le nom est masqué). Puis `pnpm db:seed` pour l'ajouter au catalogue.
+8. **Déployer** : le fournisseur apparaît en `BETA` (visible des testeurs).
+9. **Tester avec de vrais comptes**, puis le passer en `ACTIVE` depuis l'admin.
 
 **Aucune migration de base, aucune modification du bot, du web ou des notifications.**
 

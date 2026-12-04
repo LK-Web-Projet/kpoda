@@ -1,0 +1,25 @@
+{
+  "description": "Montant dans un format inattendu : on ne conclut rien.",
+  "source": "Réponse fabriquée (changement de format simulé)",
+  "reference": "123456789012AB",
+  "response": {
+    "status": 200,
+    "body": {
+      "result": [
+        {
+          "piecab": "FE800000000004",
+          "refeab": "123456789012AB",
+          "periab": 202610,
+          "montab": 15230,
+          "soldab": "15 230,00",
+          "dtliab": 20261207,
+          "nomaab": "TESTEUR KPODA   ",
+          "codrab": "001"
+        }
+      ]
+    }
+  },
+  "expect": {
+    "error": "PROVIDER_FORMAT"
+  }
+}

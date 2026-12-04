@@ -93,13 +93,16 @@
 
 ### Étape 4 – Fournisseurs
 `src/core/providers/`
-- [ ] Tests restants sur les API : SBEE depuis l'extérieur, comportement avec une référence invalide (SBEE et SONEB), préremplissage des pages officielles
-- [ ] Contrat `defineProvider`, registre, base commune service-public.bj
-- [ ] SBEE, SONEB, fournisseurs manuels (loyer, scolarité, tontine, autre)
-- [ ] Réponses réelles enregistrées et anonymisées (fixtures), test de contrat commun à tous les fournisseurs
-- [ ] Commande de diagnostic : `pnpm kpoda sync SONEB <référence>`
+- [x] Tests restants sur les API : SBEE depuis l'extérieur, comportement avec une référence invalide (SBEE et SONEB), préremplissage des pages officielles (résultats : [idéé.md §3](idéé.md#3-api-découvertes))
+- [x] Contrat `defineProvider`, registre, base commune service-public.bj
+- [x] SBEE, SONEB, fournisseurs manuels (loyer, scolarité, tontine, autre)
+- [x] Réponses réelles enregistrées et anonymisées (fixtures), test de contrat commun à tous les fournisseurs
+- [x] Commande de diagnostic : `pnpm kpoda sync SONEB <référence>` (et `pnpm kpoda providers`)
+- [x] Factures réelles SBEE et SONEB affichées par la commande, normalisées
 
 **Fini quand** : la commande affiche les factures réelles, normalisées ; ajouter un fournisseur ne demande qu'un fichier et aucune migration.
+
+> ✅ Terminée le 2026-12-04 : une facture réelle SBEE et une SONEB lues et normalisées ; référence inconnue ou refusée reconnue chez les deux.
 
 ### Étape 5 – Moteurs et cas d'usage
 `src/core/engines/` · `src/core/use-cases/` · `src/core/analytics/`

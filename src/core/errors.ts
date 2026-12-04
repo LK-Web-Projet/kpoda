@@ -14,7 +14,9 @@ export type DomainErrorCode =
   | "RATE_LIMITED"
   | "BLOCKED"
   | "AUTH"
-  | "PROVIDER_UNAVAILABLE";
+  | "PROVIDER_UNAVAILABLE"
+  | "PROVIDER_FORMAT"
+  | "INVALID_REFERENCE";
 
 export abstract class DomainError extends Error {
   abstract readonly code: DomainErrorCode;
@@ -109,6 +111,37 @@ export class ProviderUnavailableError extends DomainError {
   readonly userMessage = "Vérification impossible pour le moment. Nouvel essai bientôt.";
   constructor(providerCode: string, detail?: string) {
     super(`Fournisseur indisponible : ${providerCode}${detail ? ` (${detail})` : ""}`);
+  }
+}
+
+/**
+ * Le fournisseur a répondu, mais pas comme prévu (champ manquant, type changé, statut inconnu) :
+ * on ne touche à rien et l'équipe est alertée. Pour l'utilisateur, c'est une indisponibilité.
+ */
+export class ProviderFormatError extends DomainError {
+  override readonly name = "ProviderFormatError";
+  readonly code = "PROVIDER_FORMAT";
+  readonly userMessage = "Vérification impossible pour le moment. Nouvel essai bientôt.";
+  constructor(
+    readonly providerCode: string,
+    detail: string,
+  ) {
+    super(`Réponse inattendue de ${providerCode} : ${detail}`);
+  }
+}
+
+/** Référence inconnue du fournisseur (ou refusée par lui) : à corriger par la personne. */
+export class InvalidReferenceError extends DomainError {
+  override readonly name = "InvalidReferenceError";
+  readonly code = "INVALID_REFERENCE";
+  readonly userMessage: string;
+  constructor(
+    readonly providerCode: string,
+    providerLabel: string,
+    readonly reason: "not_found" | "rejected",
+  ) {
+    super(`Référence ${reason === "not_found" ? "inconnue" : "refusée"} par ${providerCode}`);
+    this.userMessage = `Cette référence est introuvable chez ${providerLabel}. Vérifiez-la sur votre facture.`;
   }
 }
 

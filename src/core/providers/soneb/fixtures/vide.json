@@ -1,0 +1,14 @@
+{
+  "description": "Aucune facture (toutes réglées) : liste vide, sans erreur.",
+  "source": "Forme de l'exemple de la documentation (idéé.md §3), valeurs fictives",
+  "reference": "123456789012AB",
+  "response": {
+    "status": 200,
+    "body": {
+      "result": []
+    }
+  },
+  "expect": {
+    "dues": []
+  }
+}

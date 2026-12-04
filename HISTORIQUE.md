@@ -37,9 +37,46 @@
 
 ## Journal
 
+### 2026-12-04 · Étape 4 – Fournisseurs : contrat, SBEE, SONEB, échéances manuelles, diagnostic
+**Type** : Fonctionnalité · Sécurité · Documentation
+**Commit** : non commité (branche `etape-4-fournisseurs`, créée depuis `develop` à `afb891d`)
+
+**Quoi**
+- `src/core/providers/contract.ts` : contrat commun (`ProviderDefinition`, `ProviderField` avec exemple fictif, `NormalizedDue`, `FetchResult`, `ProviderContext` avec `http` et `now`), `defineProvider`, `parseIdentifiers` (normalise puis vérifie le format ; sinon `ValidationError`), `isAutomatic`.
+- `src/core/providers/_service-public-bj/` : base commune SBEE / SONEB. Traduction des réponses (tableau dans idéé.md §3), normalisation (clés en majuscules ou minuscules, nombres ou texte), montants entiers ≥ 0, dates UTC vérifiées, titre « Facture d'octobre 2026 », doublons retirés, factures soldées ignorées, nom du titulaire nettoyé.
+- `sbee/`, `soneb/` (une définition chacun + 10 fixtures fictives ou capturées), `manual/` (LOYER, SCOLARITE, TONTINE, AUTRE), `registry.ts` (`providers`, `findProvider`, `getProvider`, codes vérifiés et uniques).
+- `src/core/errors.ts` : `InvalidReferenceError` (INVALID_REFERENCE) et `ProviderFormatError` (PROVIDER_FORMAT).
+- `src/lib/providers/http.ts` : GET HTTPS seulement, sans redirection, délai de 15 s, requêtes espacées par hôte (`PROVIDER_MIN_INTERVAL_MS`), réponse limitée à 1 Mo, User-Agent générique ; toute erreur réseau devient `ProviderUnavailableError`.
+- `src/lib/providers/catalog.ts` + `prisma/seed.ts` : la table Provider est synchronisée depuis le registre (création en BETA ; statut et ordre réglés dans l'admin jamais écrasés ; codes orphelins signalés). La liste codée en dur du seed est supprimée.
+- `scripts/kpoda.ts` (`pnpm kpoda providers`, `pnpm kpoda sync <CODE> <référence>`) : interroge le fournisseur sans rien écrire en base, nom du titulaire masqué.
+- Tests : `tests/providers/contract.test.ts` (contrat commun appliqué à tout le registre, rejeu des fixtures, invariants : montants entiers, BILLS non soldées, `externalId` unique, aucun nom ni référence dans `raw`) et `tests/lib/provider-http.test.ts`. Total : 166 tests.
+- Documentation : pipeline.md (étape 4 cochée), idéé.md §3 (points vérifiés, réponses constatées, tableau de traduction) et §19 (format des fixtures, étape `pnpm kpoda sync`).
+
+**Pourquoi** : étape 4 du pipeline. Ajouter un fournisseur ne demande plus qu'un dossier et une ligne dans le registre, sans migration.
+
+**Constats sur l'API (2026-12-04)**
+- Référence inconnue : HTTP 200 avec `error.code = SUBSCRIBER_NOT_EXIST` ; référence mal formée : HTTP 400 `INVALID_SUBSCRIBER` (SBEE et SONEB).
+- Pages officielles : pas de préremplissage possible (application d'une seule page, aucun paramètre lu) ; la référence sera affichée avec un bouton « Copier ».
+- `pnpm kpoda sync` a lu et normalisé une facture réelle SBEE et une facture réelle SONEB (références fournies par l'utilisateur, non conservées dans le dépôt).
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `curl` : `SEC_E_ILLEGAL_MESSAGE` vers soneb-api.service-public.bj | Le TLS de Windows (schannel) refuse la négociation avec ce serveur | Sondage avec `fetch` de Node, qui fonctionne (c'est aussi ce qu'utilise l'application) |
+| Test « retire le nom et la référence de raw » : `ProviderFormatError … n° de facture (piecab) invalide` | Le test utilisait un n° de facture trop court (« FE1 ») | Test corrigé (« FE0001 ») ; la règle (4 à 40 caractères) est gardée |
+| `pnpm kpoda sync SBEE …` : « référence introuvable » | Faute de frappe dans la référence essayée (un chiffre) | Avec la bonne référence, la facture s'affiche ; le message d'erreur était le bon |
+| `pnpm kpoda` coupé par un délai de 60 s | Démarrage de `tsx` lent sur ce poste (environ 28 s) ; pas de blocage | Aucune ; prévoir ce délai |
+| Vraie référence SBEE, vrais n° de facture et référence SONEB d'exemple présents dans idéé.md §3, `field-with-help.tsx` et `tests/lib/logger.test.ts` | Exemples copiés de vraies réponses lors de la découverte de l'API | Remplacés par des valeurs fictives (`123456789012AB`, `987654321098AB`, `FE900000000001`…). ⚠️ Elles restent dans l'historique git déjà poussé. |
+
+**Reste à faire / points d'attention**
+- Photos d'aide `public/aide/sbee-reference.jpg` et `soneb-reference.jpg` (référencées par les champs, pas encore fournies).
+- Lancer `pnpm db:seed` sur chaque base pour passer au catalogue issu du registre.
+- Limitation de débit de l'API non testée (volontairement).
+- Données réelles dans l'historique git : décider s'il faut réécrire l'historique (opération lourde sur un dépôt partagé) ou l'accepter.
+
 ### 2026-12-03 · Étape 3 – Authentification : Google, code email, WhatsApp, sessions
 **Type** : Sécurité · Fonctionnalité · Données · Dépendances
-**Commit** : non commité (branche `etape-3-authentification`, créée depuis `develop`)
+**Commit** : `afb891d` – fix: Étape 3 – Authentification : Google, code email, WhatsApp, sessions (sur `develop`)
 
 **Quoi**
 - **Décisions** : envoi des emails par **Brevo** ; connexion WhatsApp codée et testée avec un **simulateur** en attendant le numéro de test Meta (choix de l'utilisateur, 2026-12-03).

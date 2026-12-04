@@ -1,0 +1,35 @@
+{
+  "description": "Facture payée en partie : le reste à payer est conservé.",
+  "source": "Forme de l'exemple de la documentation (idéé.md §3), valeurs fictives",
+  "reference": "123456789012AB",
+  "response": {
+    "status": 200,
+    "body": {
+      "result": [
+        {
+          "piecab": "FE800000000002",
+          "refeab": "123456789012AB",
+          "periab": 202611,
+          "montab": 9800,
+          "soldab": 4800,
+          "dtliab": 20270107,
+          "nomaab": "TESTEUR KPODA   ",
+          "codrab": "001"
+        }
+      ]
+    }
+  },
+  "expect": {
+    "holderName": "TESTEUR KPODA",
+    "dues": [
+      {
+        "externalId": "FE800000000002",
+        "title": "Facture de novembre 2026",
+        "periodStart": "2026-11-01",
+        "amount": 9800,
+        "balance": 4800,
+        "dueDate": "2027-01-07"
+      }
+    ]
+  }
+}

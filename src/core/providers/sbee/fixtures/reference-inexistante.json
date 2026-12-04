@@ -1,0 +1,18 @@
+{
+  "description": "Référence au bon format mais inconnue du fournisseur.",
+  "source": "Réponse réelle capturée le 2026-12-04 (GET ?subscriber=000000000000AA)",
+  "reference": "000000000000AA",
+  "response": {
+    "status": 200,
+    "body": {
+      "result": [],
+      "error": {
+        "code": "SUBSCRIBER_NOT_EXIST",
+        "message": "Cette référence d'installation n'existe pas"
+      }
+    }
+  },
+  "expect": {
+    "error": "INVALID_REFERENCE"
+  }
+}

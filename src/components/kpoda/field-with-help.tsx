@@ -21,7 +21,7 @@ export function FieldWithHelp({
 }: Omit<ComponentProps<typeof Input>, "id"> & {
   id: string;
   label: string;
-  /** Exemple ou précision, sous l'étiquette : « 12 caractères, ex. 140400904881AA » */
+  /** Exemple ou précision, sous l'étiquette : « 12 caractères, ex. 987654321098AB » */
   hint?: string;
   error?: string;
   help?: {
