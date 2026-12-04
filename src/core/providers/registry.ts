@@ -26,7 +26,7 @@ function buildRegistry(list: readonly ProviderDefinition[]): readonly ProviderDe
 export const providers = buildRegistry([
   sbee,
   soneb,
-  ...manualProviders, // LOYER 🏠, SCOLARITE 🎒, TONTINE 🤝, AUTRE 📌
+  ...manualProviders, // LOYER 🏠, SCOLARITE 🎒, TONTINE 🤝, ABONNEMENT 🔁, AUTRE 📌
   // canalPlus,       // ← futur : une ligne
 ]);
 

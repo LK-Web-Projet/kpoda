@@ -1,0 +1,64 @@
+/**
+ * Plan de suivi typé (documentation/donnees-et-ia.md, section 5.1).
+ *
+ * Seuls les événements déclarés ici, avec des propriétés valides, sont enregistrés :
+ * les données restent propres et exploitables. Les propriétés ne contiennent JAMAIS de donnée
+ * personnelle (numéro, nom, référence d'abonné) : la personne n'apparaît que sous son
+ * pseudonyme (subjectId). Ajouter un événement = une ligne ici, rien d'autre.
+ *
+ * Schémas STRICTS : une propriété non déclarée est refusée (et non retirée en silence),
+ * pour qu'une donnée personnelle ajoutée par erreur soit vue dès les tests.
+ */
+import { z } from "zod";
+
+const via = z.enum(["web", "whatsapp"]);
+const provider = z.string().regex(/^[A-Z][A-Z0-9_]{1,19}$/);
+const kind = z.enum(["BILLS", "SUBSCRIPTION", "PREPAID", "MANUAL"]);
+const syncOutcome = z.enum(["ok", "unavailable", "format_error", "invalid", "cached"]);
+const amount = z.number().int().min(0).nullable();
+
+export const ANALYTICS_EVENTS = {
+  // Comptes
+  "user.signed_up": z.strictObject({ channel: via, method: z.enum(["google", "email", "whatsapp"]) }),
+
+  // Services
+  "service.previewed": z.strictObject({ provider, outcome: syncOutcome, dues: z.number().int().min(0) }),
+  "service.added": z.strictObject({ provider, kind, via, shared: z.boolean(), dues: z.number().int().min(0) }),
+  "service.refreshed": z.strictObject({ provider, via, outcome: syncOutcome }),
+  "service.updated": z.strictObject({ provider, renamed: z.boolean(), muted: z.boolean().nullable() }),
+  "service.removed": z.strictObject({ provider, via, lastFollower: z.boolean() }),
+  "service.holder_revealed": z.strictObject({ provider }),
+  "summary.viewed": z.strictObject({ via, services: z.number().int().min(0), openDues: z.number().int().min(0) }),
+
+  // Synchronisation (tâche de fond)
+  "sync.completed": z.strictObject({
+    provider,
+    trigger: z.enum(["schedule", "user_web", "user_whatsapp", "admin", "add"]),
+    outcome: syncOutcome,
+    durationMs: z.number().int().min(0),
+    dues: z.number().int().min(0).nullable(),
+  }),
+
+  // Échéances
+  "due.appeared": z.strictObject({ provider, amount, daysToDue: z.number().int().nullable() }),
+  "due.partially_paid": z.strictObject({ provider, paid: amount }),
+  "due.settled": z.strictObject({ provider, amount, daysLate: z.number().int().nullable(), by: z.enum(["api", "user"]) }),
+  "due.reopened": z.strictObject({ provider }),
+  "due.created": z.strictObject({ provider, amount, frequency: z.enum(["once", "monthly", "quarterly", "yearly"]) }),
+
+  // Destinataires
+  "contact.invited": z.strictObject({ via }),
+  "contact.answered": z.strictObject({ accepted: z.boolean() }),
+  "contact.stopped": z.strictObject({}),
+  "contact.removed": z.strictObject({ status: z.enum(["PENDING", "ACTIVE", "DECLINED", "STOPPED"]) }),
+
+  // Rappels et bot (étapes 7 et 8)
+  "reminder.sent": z.strictObject({ type: z.string().max(40), template: z.string().max(60).optional() }),
+  "reminder.read": z.strictObject({ type: z.string().max(40), minutesToRead: z.number().int().min(0) }),
+  "pay_link.clicked": z.strictObject({ provider, from: via }),
+  "bot.intent": z.strictObject({ intent: z.string().max(40), via: z.enum(["button", "keyword", "fallback"]) }),
+  "bot.not_understood": z.strictObject({ length: z.number().int().min(0) }),
+} as const satisfies Record<string, z.ZodType>;
+
+export type AnalyticsEventName = keyof typeof ANALYTICS_EVENTS;
+export type AnalyticsProps<N extends AnalyticsEventName> = z.input<(typeof ANALYTICS_EVENTS)[N]>;

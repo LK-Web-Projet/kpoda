@@ -1,0 +1,426 @@
+/**
+ * Cas d'usage des services suivis (documentation/idéé.md, section 12.5) :
+ * ajouter, vérifier sans enregistrer, actualiser, renommer / mettre en sourdine,
+ * ne plus suivre, afficher le titulaire (bouton « œil »), résumé, historique.
+ *
+ * Autorisation : une personne n'agit que sur SES suivis (Follow). Un identifiant qui ne lui
+ * appartient pas donne la même réponse qu'un identifiant inexistant (NotFoundError).
+ */
+import { track } from "../analytics";
+import { DUE_STATUS_LABELS, type DueDisplayStatus, dueDisplayStatus } from "../due-display";
+import { dayUtc, MANUAL_FREQUENCIES, MAX_RECURRING_DAY, type ManualFrequency } from "../engines/manual";
+import { isOpen, type LocalDue } from "../engines/types";
+import { ConflictError, InvalidReferenceError, NotFoundError, ProviderFormatError, ProviderUnavailableError, ValidationError } from "../errors";
+import { calendarDaysFrom } from "../format/date";
+import { maskName } from "../format/name";
+import { type FetchResult, isAutomatic, parseIdentifiers, type ProviderDefinition } from "../providers/contract";
+import { enforce } from "../security";
+import { FRESH_SYNC_MS, loadAccount, runManualSchedule, type SyncOutcome, syncAccount } from "./sync";
+import {
+  type AccountRecord,
+  DEFAULT_LIMITS,
+  DuplicateFollowError,
+  type FollowRecord,
+  type ServiceDeps,
+  type SyncStatus,
+  type Via,
+} from "./types";
+
+const LABEL_MAX = 40;
+const MAX_AMOUNT = 100_000_000; // 100 millions de FCFA : au-delà, c'est une faute de frappe
+
+// ───────────────────────────── Outils ─────────────────────────────
+
+export function cleanLabel(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string") throw new ValidationError("Nom du service invalide.", "label");
+  const cleaned = value.replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim();
+  if (cleaned.length > LABEL_MAX) throw new ValidationError(`Nom du service : ${LABEL_MAX} caractères au plus.`, "label");
+  return cleaned === "" ? null : cleaned;
+}
+
+/** « AAAA-MM-JJ » → minuit UTC de ce jour, ou ValidationError. */
+export function parseDay(value: unknown, field: string): Date {
+  const match = typeof value === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim()) : null;
+  if (match) {
+    const [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])];
+    const date = dayUtc(y, m, d);
+    if (date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d) return date;
+  }
+  throw new ValidationError("Date invalide.", field);
+}
+
+/** Le suivi doit appartenir à la personne : sinon, même réponse qu'un suivi inexistant. */
+export async function requireFollow(deps: ServiceDeps, userId: string, followId: string) {
+  const follow = await deps.store.getFollow(followId);
+  if (!follow || follow.userId !== userId) throw new NotFoundError(`suivi ${followId}`);
+  const { account, provider } = await loadAccount(deps, follow.serviceAccountId);
+  return { follow, account, provider };
+}
+
+const isFresh = (account: AccountRecord, now: Date) =>
+  account.lastSyncStatus === "ok" &&
+  account.lastSyncedAt !== null &&
+  now.getTime() - account.lastSyncedAt.getTime() < FRESH_SYNC_MS;
+
+function referenceKeyOf(deps: ServiceDeps, provider: ProviderDefinition, ids: Readonly<Record<string, string>>) {
+  return deps.crypto.index(`reference:${provider.code}`, provider.referenceKey(ids));
+}
+
+// ───────────────────────────── Ajouter un service ─────────────────────────────
+
+export type ScheduleInput = {
+  readonly amount?: number | null;
+  readonly frequency: ManualFrequency;
+  /** « AAAA-MM-JJ » */
+  readonly firstDueDate: string;
+  readonly endsAt?: string | null;
+};
+
+export type AddServiceInput = {
+  readonly userId: string;
+  readonly providerCode: string;
+  /** Champs du formulaire ou réponses au bot, non vérifiés. */
+  readonly fields: Readonly<Record<string, unknown>>;
+  readonly label?: string | null;
+  readonly via: Via;
+  /** Obligatoire pour une échéance manuelle. */
+  readonly schedule?: ScheduleInput;
+};
+
+export type AddServiceResult = {
+  readonly followId: string;
+  readonly accountId: string;
+  /** Le compteur était déjà suivi par quelqu'un d'autre : ses factures sont déjà connues. */
+  readonly shared: boolean;
+  readonly syncStatus: SyncStatus | "cached" | null;
+  readonly openDues: number;
+};
+
+function validateSchedule(input: ScheduleInput | undefined, now: Date) {
+  if (!input) throw new ValidationError("Indiquez la date de la prochaine échéance.", "firstDueDate");
+  if (!(MANUAL_FREQUENCIES as readonly string[]).includes(input.frequency)) {
+    throw new ValidationError("Fréquence invalide.", "frequency");
+  }
+  const amount = input.amount ?? null;
+  if (amount !== null && (!Number.isSafeInteger(amount) || amount < 0 || amount > MAX_AMOUNT)) {
+    throw new ValidationError("Montant invalide.", "amount");
+  }
+  const first = parseDay(input.firstDueDate, "firstDueDate");
+  const daysAway = calendarDaysFrom(now, first, "UTC");
+  if (daysAway < -60 || daysAway > 730) {
+    throw new ValidationError("Choisissez une date entre il y a deux mois et dans deux ans.", "firstDueDate");
+  }
+  if (input.frequency !== "once" && first.getUTCDate() > MAX_RECURRING_DAY) {
+    throw new ValidationError(
+      `Pour une échéance qui revient, choisissez un jour entre le 1er et le ${MAX_RECURRING_DAY} (tous les mois en ont un).`,
+      "firstDueDate",
+    );
+  }
+  const endsAt = input.endsAt ? parseDay(input.endsAt, "endsAt") : null;
+  if (endsAt && endsAt.getTime() < first.getTime()) {
+    throw new ValidationError("La date de fin doit suivre la première échéance.", "endsAt");
+  }
+  return {
+    amount,
+    frequency: input.frequency,
+    dayOfMonth: input.frequency === "once" ? null : first.getUTCDate(),
+    nextDueDate: first,
+    endsAt,
+  };
+}
+
+async function follow(deps: ServiceDeps, userId: string, account: AccountRecord, label: string | null): Promise<FollowRecord> {
+  try {
+    const created = await deps.store.createFollow({ userId, serviceAccountId: account.id, label, role: "owner" }, deps.now());
+    if (account.status === "PAUSED") await deps.store.updateAccount(account.id, { status: "ACTIVE" });
+    return created;
+  } catch (error) {
+    if (error instanceof DuplicateFollowError) {
+      throw new ConflictError("Vous suivez déjà ce service.", `suivi en double ${account.id}`);
+    }
+    throw error;
+  }
+}
+
+export async function addService(deps: ServiceDeps, input: AddServiceInput): Promise<AddServiceResult> {
+  const provider = deps.findProvider(input.providerCode);
+  if (!provider) throw new ValidationError("Service inconnu.", "provider");
+  const label = cleanLabel(input.label);
+  const ids = parseIdentifiers(provider, input.fields);
+  const now = deps.now();
+  const schedule = isAutomatic(provider) ? null : validateSchedule(input.schedule, now);
+
+  if (!(await deps.store.isProviderOpenTo(provider.code, input.userId))) {
+    throw new ValidationError("Ce service n'est pas encore disponible.", "provider");
+  }
+  const limits = deps.limits ?? DEFAULT_LIMITS;
+  if ((await deps.store.listFollows(input.userId)).length >= limits.maxServicesPerUser) {
+    throw new ValidationError(`Vous suivez déjà ${limits.maxServicesPerUser} services, le maximum pour le moment.`);
+  }
+
+  const referenceKey = referenceKeyOf(deps, provider, ids);
+  let result: AddServiceResult;
+
+  if (!isAutomatic(provider)) {
+    // Échéance manuelle : un compte à soi, jamais partagé (clé aléatoire).
+    const account = await deps.store.createAccount({ providerCode: provider.code, referenceKey, identifiers: ids, status: "ACTIVE" }, now);
+    await deps.store.createSchedule({ serviceAccountId: account.id, ...schedule! });
+    const created = await follow(deps, input.userId, account, label);
+    await runManualSchedule(deps, account.id);
+    const openDues = (await deps.store.listDues(account.id)).filter((d) => isOpen(d.status)).length;
+    result = { followId: created.id, accountId: account.id, shared: false, syncStatus: null, openDues };
+  } else {
+    const existing = await deps.store.findAccountByKey(provider.code, referenceKey);
+    if (existing) {
+      if (await deps.store.findFollowOf(input.userId, existing.id)) {
+        throw new ConflictError("Vous suivez déjà ce service.", `suivi en double ${existing.id}`);
+      }
+      const created = await follow(deps, input.userId, existing, label);
+      const outcome: SyncOutcome | null = isFresh(existing, now) ? null : await syncAccount(deps, { accountId: existing.id, trigger: "add" });
+      const openDues = outcome?.openDues ?? (await deps.store.listDues(existing.id)).filter((d) => isOpen(d.status)).length;
+      result = { followId: created.id, accountId: existing.id, shared: true, syncStatus: outcome?.status ?? "cached", openDues };
+    } else {
+      // Première vérification AVANT toute création : une référence inconnue n'enregistre rien.
+      let fetched: FetchResult | Error;
+      try {
+        fetched = await provider.fetch(ids, deps.providerContext(provider.code));
+      } catch (error) {
+        if (error instanceof InvalidReferenceError) throw error;
+        if (!(error instanceof ProviderUnavailableError || error instanceof ProviderFormatError)) throw error;
+        // Fournisseur injoignable : le service est ajouté, la vérification se fera plus tard.
+        fetched = error;
+      }
+      const account = await deps.store.createAccount({ providerCode: provider.code, referenceKey, identifiers: ids, status: "ACTIVE" }, now);
+      const created = await follow(deps, input.userId, account, label);
+      const outcome = await syncAccount(deps, { accountId: account.id, trigger: "add", prefetched: fetched });
+      result = { followId: created.id, accountId: account.id, shared: false, syncStatus: outcome.status, openDues: outcome.openDues };
+    }
+  }
+
+  await track(
+    deps.analytics,
+    "service.added",
+    { provider: provider.code, kind: provider.kind, via: input.via, shared: result.shared, dues: result.openDues },
+    { source: input.via, userId: input.userId, now },
+  );
+  return result;
+}
+
+// ───────────────────────────── Vérifier une référence sans l'enregistrer ─────────────────────────────
+
+export type PreviewResult = {
+  readonly holderNameMasked: string | null;
+  readonly dues: ReadonlyArray<{ title: string | null; amount: number | null; balance: number | null; dueDate: Date | null }>;
+  readonly total: number;
+};
+
+export async function previewService(
+  deps: ServiceDeps,
+  input: { userId: string; providerCode: string; fields: Readonly<Record<string, unknown>>; via: Via },
+): Promise<PreviewResult> {
+  const provider = deps.findProvider(input.providerCode);
+  if (!provider || !isAutomatic(provider)) throw new ValidationError("Ce service ne se vérifie pas automatiquement.", "provider");
+  const ids = parseIdentifiers(provider, input.fields);
+  const now = deps.now();
+  await enforce(deps.rateLimits, [["referencePreviewPerUserDay", input.userId]], now);
+
+  let fetched: FetchResult;
+  try {
+    fetched = await provider.fetch(ids, deps.providerContext(provider.code));
+  } catch (error) {
+    const outcome = error instanceof InvalidReferenceError ? "invalid" : error instanceof ProviderUnavailableError ? "unavailable" : "format_error";
+    await track(deps.analytics, "service.previewed", { provider: provider.code, outcome, dues: 0 }, { source: input.via, userId: input.userId, now });
+    throw error;
+  }
+  await track(deps.analytics, "service.previewed", { provider: provider.code, outcome: "ok", dues: fetched.dues.length }, { source: input.via, userId: input.userId, now });
+  return {
+    holderNameMasked: fetched.holderName ? maskName(fetched.holderName) : null,
+    dues: fetched.dues.map((d) => ({ title: d.title ?? null, amount: d.amount ?? null, balance: d.balance ?? null, dueDate: d.dueDate ?? null })),
+    total: fetched.dues.reduce((sum, d) => sum + (d.balance ?? 0), 0),
+  };
+}
+
+// ───────────────────────────── Actualiser ─────────────────────────────
+
+export type RefreshResult = {
+  readonly status: SyncStatus | "cached";
+  readonly openDues: number;
+  /** Message à montrer si la vérification n'a pas abouti. */
+  readonly message: string | null;
+};
+
+export async function refreshAccount(
+  deps: ServiceDeps,
+  input: { userId: string; followId: string; via: Via },
+): Promise<RefreshResult> {
+  const { account, provider } = await requireFollow(deps, input.userId, input.followId);
+  if (!isAutomatic(provider)) throw new ValidationError("Ce service est suivi à la main : rien à actualiser.");
+  const now = deps.now();
+  let result: RefreshResult;
+  if (isFresh(account, now)) {
+    const openDues = (await deps.store.listDues(account.id)).filter((d) => isOpen(d.status)).length;
+    result = { status: "cached", openDues, message: null };
+  } else {
+    await enforce(deps.rateLimits, [["manualRefreshPerAccount", account.id]], now);
+    const outcome = await syncAccount(deps, { accountId: account.id, trigger: input.via === "web" ? "user_web" : "user_whatsapp" });
+    result = { status: outcome.status, openDues: outcome.openDues, message: outcome.error?.userMessage ?? null };
+  }
+  await track(deps.analytics, "service.refreshed", { provider: provider.code, via: input.via, outcome: result.status }, { source: input.via, userId: input.userId, now });
+  return result;
+}
+
+// ───────────────────────────── Renommer, sourdine, ne plus suivre ─────────────────────────────
+
+export async function updateFollow(
+  deps: ServiceDeps,
+  input: { userId: string; followId: string; label?: string | null; muted?: boolean; via: Via },
+): Promise<FollowRecord> {
+  const { follow: current, provider } = await requireFollow(deps, input.userId, input.followId);
+  const patch: { label?: string | null; muted?: boolean } = {};
+  if (input.label !== undefined) patch.label = cleanLabel(input.label);
+  if (input.muted !== undefined) patch.muted = Boolean(input.muted);
+  const updated = await deps.store.updateFollow(current.id, patch);
+  await track(
+    deps.analytics,
+    "service.updated",
+    { provider: provider.code, renamed: input.label !== undefined, muted: input.muted ?? null },
+    { source: input.via, userId: input.userId, now: deps.now() },
+  );
+  return updated;
+}
+
+export async function unfollowService(deps: ServiceDeps, input: { userId: string; followId: string; via: Via }): Promise<void> {
+  const { follow: current, account, provider } = await requireFollow(deps, input.userId, input.followId);
+  await deps.store.deleteFollow(current.id);
+  // Plus personne ne suit ce compte : on cesse de le synchroniser (les données restent).
+  const lastFollower = (await deps.store.countFollowers(account.id)) === 0;
+  if (lastFollower) await deps.store.updateAccount(account.id, { status: "PAUSED" });
+  await track(deps.analytics, "service.removed", { provider: provider.code, via: input.via, lastFollower }, { source: input.via, userId: input.userId, now: deps.now() });
+}
+
+// ───────────────────────────── Titulaire (bouton « œil ») ─────────────────────────────
+
+/** Nom complet du titulaire, seulement pour une personne qui suit ce compte. */
+export async function revealHolderName(deps: ServiceDeps, input: { userId: string; followId: string; via: Via }): Promise<string | null> {
+  const { account, provider } = await requireFollow(deps, input.userId, input.followId);
+  await track(deps.analytics, "service.holder_revealed", { provider: provider.code }, { source: input.via, userId: input.userId, now: deps.now() });
+  return account.holderName;
+}
+
+// ───────────────────────────── Résumé et historique ─────────────────────────────
+
+export type DueView = {
+  readonly id: string;
+  readonly title: string | null;
+  readonly amount: number | null;
+  readonly balance: number | null;
+  readonly dueDate: Date | null;
+  readonly status: LocalDue["status"];
+  readonly display: DueDisplayStatus;
+  readonly displayLabel: string;
+  readonly settledAt: Date | null;
+  readonly settledBy: LocalDue["settledBy"];
+};
+
+export type ServiceView = {
+  readonly followId: string;
+  readonly accountId: string;
+  readonly providerCode: string;
+  readonly providerLabel: string;
+  readonly icon: string;
+  readonly kind: ProviderDefinition["kind"];
+  /** Nom choisi, sinon nom de l'échéance manuelle, sinon nom court du fournisseur. */
+  readonly name: string;
+  /** Référence abonné (services automatiques), à afficher avec un bouton « Copier ». */
+  readonly reference: string | null;
+  readonly holderNameMasked: string | null;
+  readonly muted: boolean;
+  readonly lastSyncedAt: Date | null;
+  readonly providerUnavailable: boolean;
+  readonly paymentUrl: string | null;
+  readonly openDues: readonly DueView[];
+  readonly amountDue: number;
+};
+
+const byDueDate = (a: DueView, b: DueView) => (a.dueDate?.getTime() ?? Infinity) - (b.dueDate?.getTime() ?? Infinity);
+
+function dueView(due: LocalDue, now: Date, providerUnavailable: boolean): DueView {
+  const display = dueDisplayStatus({ status: due.status, dueDate: due.dueDate }, now, { providerUnavailable });
+  return {
+    id: due.id,
+    title: due.title,
+    amount: due.amount,
+    balance: due.balance,
+    dueDate: due.dueDate,
+    status: due.status,
+    display,
+    displayLabel: DUE_STATUS_LABELS[display],
+    settledAt: due.settledAt,
+    settledBy: due.settledBy,
+  };
+}
+
+function serviceView(follow: FollowRecord, account: AccountRecord, provider: ProviderDefinition, dues: readonly LocalDue[], now: Date): ServiceView {
+  const providerUnavailable = account.lastSyncStatus === "unavailable" || account.lastSyncStatus === "format_error";
+  const openDues = dues.filter((d) => isOpen(d.status)).map((d) => dueView(d, now, providerUnavailable)).sort(byDueDate);
+  return {
+    followId: follow.id,
+    accountId: account.id,
+    providerCode: provider.code,
+    providerLabel: provider.label,
+    icon: provider.icon,
+    kind: provider.kind,
+    name: follow.label ?? account.identifiers.name ?? provider.shortLabel,
+    reference: isAutomatic(provider) ? (account.identifiers.reference ?? null) : null,
+    holderNameMasked: account.holderName ? maskName(account.holderName) : null,
+    muted: follow.muted,
+    lastSyncedAt: account.lastSyncedAt,
+    providerUnavailable,
+    paymentUrl: provider.paymentLink?.(account.identifiers) ?? null,
+    openDues,
+    amountDue: openDues.reduce((sum, d) => sum + (d.balance ?? 0), 0),
+  };
+}
+
+export type Summary = {
+  readonly services: readonly ServiceView[];
+  readonly openDues: number;
+  readonly amountDue: number;
+};
+
+export async function getSummary(deps: ServiceDeps, input: { userId: string; via: Via }): Promise<Summary> {
+  const now = deps.now();
+  const services: ServiceView[] = [];
+  for (const f of await deps.store.listFollows(input.userId)) {
+    const { account, provider } = await loadAccount(deps, f.serviceAccountId);
+    services.push(serviceView(f, account, provider, await deps.store.listDues(account.id), now));
+  }
+  const openDues = services.reduce((n, s) => n + s.openDues.length, 0);
+  const amountDue = services.reduce((n, s) => n + s.amountDue, 0);
+  await track(deps.analytics, "summary.viewed", { via: input.via, services: services.length, openDues }, { source: input.via, userId: input.userId, now });
+  return { services, openDues, amountDue };
+}
+
+export type ServiceHistory = {
+  readonly service: ServiceView;
+  /** Échéances réglées, de la plus récente à la plus ancienne. */
+  readonly history: readonly DueView[];
+  /** Moyenne des montants des 6 dernières échéances (FCFA), ou null. */
+  readonly averageAmount: number | null;
+};
+
+export async function getServiceHistory(deps: ServiceDeps, input: { userId: string; followId: string }): Promise<ServiceHistory> {
+  const { follow: f, account, provider } = await requireFollow(deps, input.userId, input.followId);
+  const now = deps.now();
+  const dues = await deps.store.listDues(account.id);
+  const service = serviceView(f, account, provider, dues, now);
+  const when = (d: LocalDue) => (d.periodStart ?? d.dueDate ?? d.firstSeenAt).getTime();
+  const history = dues
+    .filter((d) => !isOpen(d.status))
+    .sort((a, b) => when(b) - when(a))
+    .map((d) => dueView(d, now, false));
+  const recent = [...dues].sort((a, b) => when(b) - when(a)).slice(0, 6).flatMap((d) => (d.amount === null ? [] : [d.amount]));
+  const averageAmount = recent.length > 0 ? Math.round(recent.reduce((a, b) => a + b, 0) / recent.length) : null;
+  return { service, history, averageAmount };
+}

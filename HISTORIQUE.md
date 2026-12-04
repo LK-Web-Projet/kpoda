@@ -37,9 +37,45 @@
 
 ## Journal
 
+### 2026-12-04 · Étape 5 – Moteurs, cas d'usage, analytics ; fournisseur « Abonnement »
+**Type** : Fonctionnalité · Sécurité · Données
+**Commit** : non commité (branche `etape-5-moteurs`, créée depuis `develop` à `e484176`)
+
+**Quoi**
+- `src/core/engines/` (fonctions pures) :
+  - `bills.ts` : apparue, payée en partie, réglée, rouverte. Délai de grâce de 7 jours après un « J'ai payé » sur une facture.
+  - `manual.ts` : échéances à 7 jours, récurrence mensuelle, trimestrielle, annuelle ou unique, jour 1 à 28, au plus 24 échéances rattrapées d'un coup.
+  - `reminders.ts` : J-3, jour J, J+1, J+8, J+15 ; un seul rappel par passage, clé de déduplication, jours à l'heure du Bénin.
+  - `subscription.ts` (préparé) et `circuit-breaker.ts` (plus de 30 % de comptes vidés, au moins 10 comptes).
+- `src/core/use-cases/` : addService, previewService, refreshAccount, updateFollow, unfollowService, revealHolderName (bouton « œil »), getSummary, getServiceHistory, markDuePaid, contacts (inviter, répondre, STOP, retirer), syncAccount, runManualSchedule, scanReminders, settledNotificationsHeld. Stockage mémoire de référence.
+- `src/core/analytics/` : plan de suivi typé, schémas **stricts**, pseudonyme ou aucun rattachement en cas d'opposition ; une panne d'enregistrement ne bloque jamais l'action.
+- `src/lib/stores/services.ts` (PostgreSQL, `applyChanges` en une transaction) et `src/server/services/deps.ts` (`serviceDeps()`).
+- Migration `20261204120000_moteurs_cas_usage` : `SyncRun.openBefore`, index `Contact.addressHash`. **Non appliquée** : `pnpm db:deploy`.
+- Fournisseur manuel `ABONNEMENT` 🔁 (catégorie `subscription`) ; limite `contactInvitePerUserDay` ; `maskName` déplacé dans `src/core/format/name.ts`.
+- Tests : `tests/core/engines.test.ts` et `tests/core/use-cases.test.ts`, avec les scénarios complets demandés par le pipeline. Total : 222 tests.
+
+**Pourquoi** : étape 5 du pipeline. Demandes de l'utilisateur :
+- nom du titulaire masqué par défaut, avec un bouton « œil » pour l'afficher. Le nom complet n'est envoyé qu'au clic, après vérification que la personne suit ce compteur ;
+- ajouter « Abonnement » aux fournisseurs.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `PARSE_ERROR Invalid Character` sur `tests/core/use-cases.test.ts` | La session s'est coupée pendant l'écriture : fichier rempli d'octets nuls | Fichier supprimé puis réécrit ; vérification qu'aucun autre fichier n'était touché |
+| Test STOP : `expected … /choisi de ne pas recevoir/ but got 'Conflit : invitation refusée'` | `toThrow(regex)` lit le message technique, pas `userMessage` | Test corrigé (`toMatchObject({ userMessage })`) |
+| TS2322 sur `serviceAccount.updateMany` (`state: null`) | Un champ JSON n'accepte pas `null` : il faut `Prisma.DbNull` | `state` séparé et converti par `json()` |
+| Risque relevé en relecture : retirer un destinataire qui a dit STOP permettait de le réinviter | Suppression de la ligne qui portait le refus | Un refus reste enregistré ; un STOP bloque les invitations de tout le monde |
+| Risque relevé en relecture : une donnée personnelle ajoutée par erreur à un événement analytics aurait été retirée en silence | `z.object` ignore les clés inconnues | `z.strictObject` : erreur dès les tests |
+| `-0` dans `daysLate` | `-calendarDaysFrom(...)` vaut `-0` le jour même | `calendarDaysFrom(dueDate, now)` |
+
+**Reste à faire / points d'attention**
+- Appliquer la migration (`pnpm db:deploy`) sur chaque base.
+- Option « double confirmation » (`PAID_DOUBLE_CHECK`) non codée.
+- Envoi des invitations et des rappels : étape 7 (worker).
+
 ### 2026-12-04 · Étape 4 – Fournisseurs : contrat, SBEE, SONEB, échéances manuelles, diagnostic
 **Type** : Fonctionnalité · Sécurité · Documentation
-**Commit** : non commité (branche `etape-4-fournisseurs`, créée depuis `develop` à `afb891d`)
+**Commit** : `e484176` – add: Étape 4 – Fournisseurs : contrat, SBEE, SONEB, échéances manuelles, diagnostic (sur `develop`)
 
 **Quoi**
 - `src/core/providers/contract.ts` : contrat commun (`ProviderDefinition`, `ProviderField` avec exemple fictif, `NormalizedDue`, `FetchResult`, `ProviderContext` avec `http` et `now`), `defineProvider`, `parseIdentifiers` (normalise puis vérifie le format ; sinon `ValidationError`), `isAutomatic`.

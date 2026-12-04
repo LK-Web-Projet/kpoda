@@ -489,6 +489,7 @@ export const manualProviders = [
   manual("LOYER", "Loyer", "🏠", "housing"),
   manual("SCOLARITE", "Scolarité", "🎒", "school"),
   manual("TONTINE", "Tontine", "🤝", "other"),
+  manual("ABONNEMENT", "Abonnement", "🔁", "subscription"), // télé, internet… sans API
   manual("AUTRE", "Autre échéance", "📌", "other"),
 ];
 ```
@@ -1020,7 +1021,10 @@ export function diffBills(local: DueRow[], remote: NormalizedDue[], now: Date): 
 1. **Échec d'appel** → aucune modification (« échec ≠ paiement »).
 2. **Disjoncteur par fournisseur** : si, lors d'un cycle, plus de **30 %** des comptes d'un fournisseur passent d'« au moins une facture » à « zéro facture », les notifications `settled` de ce fournisseur sont suspendues et l'administrateur est alerté.
 3. **Formulation prudente** : « Facture **détectée comme réglée** ».
-4. **Double confirmation** (option `PAID_DOUBLE_CHECK`) : passer en `SETTLED` seulement après 2 synchronisations réussies consécutives sans la facture.
+4. **Double confirmation** (option `PAID_DOUBLE_CHECK`, pas encore codée) : passer en `SETTLED` seulement après 2 synchronisations réussies consécutives sans la facture.
+5. **« J'ai payé » sur une facture** : réglée tout de suite pour la personne ; si le fournisseur la montre encore 7 jours plus tard, elle est rouverte (le temps qu'il enregistre le paiement).
+
+Code : `src/core/engines/` (moteurs purs), `src/core/use-cases/` (cas d'usage), `SyncRun.openBefore` pour le disjoncteur.
 
 ---
 
@@ -1086,6 +1090,11 @@ Bot  : code reconnu → numéro vérifié → le web se met à jour
 
 ### 11.3 Destinataires supplémentaires
 Le modèle `invitation_destinataire` (« Jean vous a ajouté pour recevoir les rappels de ses factures ») propose [Accepter] [Refuser]. Le clic enregistre le consentement (`Contact.status = ACTIVE`). « STOP » à tout moment → `STOPPED`.
+
+- Seul le numéro invité peut répondre à son invitation.
+- Un refus reste enregistré : la même personne ne peut pas réinviter ce numéro, même après l'avoir retiré.
+- Un STOP vaut pour **tout le monde** : plus aucune invitation vers ce numéro.
+- Au plus 5 destinataires par compte et 5 invitations par jour.
 
 ### 11.4 Le bot
 

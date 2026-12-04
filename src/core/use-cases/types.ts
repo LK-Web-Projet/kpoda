@@ -1,0 +1,177 @@
+/**
+ * Cas d'usage : contrats du noyau (documentation/idéé.md, sections 9, 10 et 12.5).
+ *
+ * Comme pour l'authentification, tout est injecté :
+ * - `ServiceStore` : PostgreSQL en production (src/lib/stores/services.ts), mémoire dans les
+ *   tests (./memory-store.ts, comportement de référence) ;
+ * - `providerContext` : accès réseau des fournisseurs (src/lib/providers/http.ts) ;
+ * - `crypto.index` : empreintes (referenceKey, adresse d'un destinataire).
+ *
+ * Chaque cas d'usage suit le même ordre : validation → contrôle d'autorisation →
+ * limite de débit éventuelle → action → événement analytics (track).
+ */
+import type { Tracker } from "../analytics";
+import type { SyncCycleStats } from "../engines/circuit-breaker";
+import type { ManualScheduleInput } from "../engines/manual";
+import type { EngineResult, LocalDue } from "../engines/types";
+import type { Identifiers, ProviderContext, ProviderDefinition } from "../providers/contract";
+import type { AuditStore, RateLimitStore } from "../security";
+
+export type Via = "web" | "whatsapp";
+export type AccountStatus = "ACTIVE" | "PAUSED" | "INVALID";
+export type SyncStatus = "ok" | "unavailable" | "format_error" | "invalid";
+export type SyncTrigger = "schedule" | "user_web" | "user_whatsapp" | "admin" | "add";
+export type ContactStatus = "PENDING" | "ACTIVE" | "DECLINED" | "STOPPED";
+
+export type AccountRecord = {
+  readonly id: string;
+  readonly providerCode: string;
+  readonly referenceKey: string;
+  /** Identifiants saisis, en clair une fois lus (chiffrés en base). */
+  readonly identifiers: Identifiers;
+  /** Nom complet du titulaire (chiffré en base). Jamais affiché sans le bouton « œil ». */
+  readonly holderName: string | null;
+  readonly state: Readonly<Record<string, unknown>> | null;
+  readonly status: AccountStatus;
+  readonly lastSyncedAt: Date | null;
+  readonly lastSyncStatus: SyncStatus | null;
+  readonly nextSyncAt: Date | null;
+  readonly createdAt: Date;
+};
+
+export type NewAccount = Pick<AccountRecord, "providerCode" | "referenceKey" | "identifiers" | "status">;
+
+export type AccountPatch = Partial<
+  Pick<AccountRecord, "holderName" | "state" | "status" | "lastSyncedAt" | "lastSyncStatus" | "nextSyncAt">
+>;
+
+export type FollowRecord = {
+  readonly id: string;
+  readonly userId: string;
+  readonly serviceAccountId: string;
+  /** « Maison Calavi », « Chez maman ». */
+  readonly label: string | null;
+  readonly role: "owner" | "viewer";
+  readonly muted: boolean;
+  readonly createdAt: Date;
+};
+
+export type ScheduleRecord = ManualScheduleInput & { readonly serviceAccountId: string };
+
+export type SyncRunInput = {
+  readonly providerCode: string;
+  readonly providerVersion: string;
+  readonly trigger: SyncTrigger;
+  readonly startedAt: Date;
+  readonly durationMs: number;
+  readonly status: SyncStatus;
+  /** Échéances ouvertes après la synchronisation (null si elle a échoué). */
+  readonly duesCount: number | null;
+  /** Échéances ouvertes avant : sert au disjoncteur (« passé de N à 0 »). */
+  readonly openBefore: number | null;
+  readonly error: string | null;
+};
+
+export type ContactRecord = {
+  readonly id: string;
+  readonly userId: string;
+  readonly channel: "whatsapp";
+  /** Numéro E.164, en clair une fois lu (chiffré en base). */
+  readonly address: string;
+  readonly addressHash: string;
+  readonly label: string | null;
+  readonly status: ContactStatus;
+  readonly consentAt: Date | null;
+  readonly createdAt: Date;
+};
+
+export class DuplicateFollowError extends Error {
+  override readonly name = "DuplicateFollowError";
+}
+
+export interface ServiceStore {
+  // ── Catalogue ──
+  /** Le fournisseur est-il proposé à cette personne ? (ACTIVE ; BETA pour les testeurs ; jamais DISABLED) */
+  isProviderOpenTo(providerCode: string, userId: string): Promise<boolean>;
+
+  // ── Comptes de service ──
+  findAccountByKey(providerCode: string, referenceKey: string): Promise<AccountRecord | null>;
+  /** Crée le compte ; s'il vient d'être créé par une autre requête, renvoie celui-là. */
+  createAccount(data: NewAccount, now: Date): Promise<AccountRecord>;
+  getAccount(id: string): Promise<AccountRecord | null>;
+  updateAccount(id: string, patch: AccountPatch): Promise<void>;
+
+  // ── Suivis ──
+  getFollow(id: string): Promise<FollowRecord | null>;
+  findFollowOf(userId: string, accountId: string): Promise<FollowRecord | null>;
+  listFollows(userId: string): Promise<FollowRecord[]>;
+  /** DuplicateFollowError si la personne suit déjà ce compte. */
+  createFollow(
+    data: Pick<FollowRecord, "userId" | "serviceAccountId" | "label" | "role">,
+    now: Date,
+  ): Promise<FollowRecord>;
+  updateFollow(id: string, patch: { label?: string | null; muted?: boolean }): Promise<FollowRecord>;
+  deleteFollow(id: string): Promise<void>;
+  countFollowers(accountId: string): Promise<number>;
+
+  // ── Échéances ──
+  listDues(accountId: string): Promise<LocalDue[]>;
+  getDue(id: string): Promise<(LocalDue & { readonly serviceAccountId: string }) | null>;
+  /**
+   * Applique un résultat de moteur EN UNE TRANSACTION : créations, mises à jour, événements
+   * (un événement dont la dedupeKey existe déjà est ignoré), et en même temps la mise à jour
+   * du compte, de l'échéancier et le journal de synchronisation.
+   */
+  applyChanges(
+    accountId: string,
+    result: EngineResult,
+    extra: {
+      account?: AccountPatch;
+      syncRun?: SyncRunInput;
+      schedule?: { nextDueDate: Date; endsAt?: Date | null };
+    },
+    now: Date,
+  ): Promise<{ eventsCreated: number }>;
+  /** Pour le disjoncteur : synchronisations réussies d'un fournisseur depuis `since`. */
+  syncStats(providerCode: string, since: Date): Promise<SyncCycleStats>;
+
+  // ── Échéancier des services manuels ──
+  createSchedule(data: ScheduleRecord): Promise<void>;
+  getSchedule(accountId: string): Promise<ScheduleRecord | null>;
+
+  // ── Destinataires ──
+  listContacts(userId: string): Promise<ContactRecord[]>;
+  getContact(id: string): Promise<ContactRecord | null>;
+  findContact(userId: string, addressHash: string): Promise<ContactRecord | null>;
+  createContact(data: Pick<ContactRecord, "userId" | "address" | "addressHash" | "label">, now: Date): Promise<ContactRecord>;
+  /** Toutes les invitations adressées à ce numéro (tous comptes confondus). */
+  listContactsByAddress(addressHash: string): Promise<ContactRecord[]>;
+  setContactStatus(ids: readonly string[], status: ContactStatus, consentAt: Date | null): Promise<void>;
+  deleteContact(id: string): Promise<void>;
+}
+
+export type ServiceLimits = {
+  readonly maxServicesPerUser: number;
+  readonly maxContactsPerUser: number;
+};
+
+export const DEFAULT_LIMITS: ServiceLimits = { maxServicesPerUser: 20, maxContactsPerUser: 5 };
+
+export type ServiceDeps = {
+  readonly store: ServiceStore;
+  readonly crypto: {
+    /** Empreinte HMAC d'une valeur normalisée, séparée par domaine. */
+    index(domain: `reference:${string}` | `contact:${string}`, value: string): string;
+  };
+  readonly rateLimits: RateLimitStore;
+  readonly audit: AuditStore;
+  readonly analytics: Tracker;
+  /** Accès réseau d'un fournisseur (limité en débit et en durée). */
+  readonly providerContext: (providerCode: string) => ProviderContext;
+  /** Registre des fournisseurs (remplaçable dans les tests). */
+  readonly findProvider: (code: string) => ProviderDefinition | undefined;
+  readonly now: () => Date;
+  readonly limits?: ServiceLimits;
+  /** Indicatifs autorisés pour les destinataires (ex. ["229"]). */
+  readonly allowedCallingCodes: readonly string[];
+};

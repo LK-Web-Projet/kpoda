@@ -35,6 +35,8 @@ export const RATE_LIMITS = {
   waLoginStartPerIpHour: { limit: 10, windowMs: HOUR },
   googleLoginStartPerIpHour: { limit: 20, windowMs: HOUR },
   referencePreviewPerUserDay: { limit: 10, windowMs: DAY },
+  // Invitations de destinataires : un numéro inconnu reçoit un message en notre nom, donc plafond strict.
+  contactInvitePerUserDay: { limit: 5, windowMs: DAY },
   manualRefreshPerAccount: { limit: 1, windowMs: 10 * MINUTE },
   botMessagesPerPhoneMinute: { limit: 30, windowMs: MINUTE },
   serverActionsPerSessionMinute: { limit: 60, windowMs: MINUTE },

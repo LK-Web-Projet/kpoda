@@ -1,5 +1,5 @@
 /**
- * Échéances saisies par la personne (loyer, scolarité, tontine…) : documentation/idéé.md, section 7.5.
+ * Échéances saisies par la personne (loyer, scolarité, tontine, abonnement…) : documentation/idéé.md, section 7.5.
  * Le montant, la date et la récurrence sont stockés dans ManualSchedule ; le moteur `manual`
  * crée chaque échéance à sa date.
  */
@@ -44,5 +44,8 @@ export const manualProviders: readonly ProviderDefinition[] = [
   manual("LOYER", "Loyer", "🏠", "housing", 100, "Loyer maison"),
   manual("SCOLARITE", "Scolarité", "🎒", "school", 110, "Scolarité Afi"),
   manual("TONTINE", "Tontine", "🤝", "other", 120, "Tontine du marché"),
-  manual("AUTRE", "Autre échéance", "📌", "other", 900, "Abonnement salle de sport"),
+  // Abonnement sans API (télévision, internet, salle de sport…) : la personne saisit
+  // le montant et la date de renouvellement, et reçoit les mêmes rappels.
+  manual("ABONNEMENT", "Abonnement", "🔁", "subscription", 130, "Abonnement télé"),
+  manual("AUTRE", "Autre échéance", "📌", "other", 900, "Cotisation association"),
 ];

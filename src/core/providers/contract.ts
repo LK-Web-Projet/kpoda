@@ -14,7 +14,15 @@ import { ValidationError } from "@/core/errors";
 
 export type ProviderKind = "BILLS" | "SUBSCRIPTION" | "PREPAID" | "MANUAL";
 
-export type ProviderCategory = "electricity" | "water" | "tv" | "internet" | "housing" | "school" | "other";
+export type ProviderCategory =
+  | "electricity"
+  | "water"
+  | "tv"
+  | "internet"
+  | "subscription"
+  | "housing"
+  | "school"
+  | "other";
 
 export type ProviderField = {
   /** Clé dans les identifiants : "reference", "subscriberNumber", "name". */

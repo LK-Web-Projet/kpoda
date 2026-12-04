@@ -10,7 +10,7 @@
  * Le nom du titulaire est masqué à l'écran (une capture d'écran circule vite).
  */
 import { isDomainError } from "../src/core/errors";
-import { formatFcfa, formatFullDate } from "../src/core/format";
+import { formatFcfa, formatFullDate, maskName } from "../src/core/format";
 import { isAutomatic, parseIdentifiers, type ProviderDefinition } from "../src/core/providers/contract";
 import { findProvider, providers } from "../src/core/providers/registry";
 import { createProviderHttp, minIntervalFromEnv } from "../src/lib/providers/http";
@@ -18,14 +18,6 @@ import { createProviderHttp, minIntervalFromEnv } from "../src/lib/providers/htt
 const USAGE = `Usage :
   pnpm kpoda providers
   pnpm kpoda sync <CODE> <référence>     ex. pnpm kpoda sync SONEB 123456789012AB`;
-
-/** « TESTEUR KPODA » → « T•••••• K•••• ». */
-function maskName(name: string): string {
-  return name
-    .split(" ")
-    .map((word) => (word.length <= 1 ? word : `${word[0]}${"•".repeat(word.length - 1)}`))
-    .join(" ");
-}
 
 function listProviders(): void {
   for (const p of providers) {

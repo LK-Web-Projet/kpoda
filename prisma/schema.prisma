@@ -70,6 +70,7 @@ model Contact {
   createdAt   DateTime      @default(now())
 
   @@unique([userId, channel, addressHash])
+  @@index([addressHash]) // réponses aux invitations et STOP, tous comptes confondus
 }
 
 enum ContactStatus {
@@ -231,7 +232,8 @@ model SyncRun {
   startedAt        DateTime        @default(now())
   durationMs       Int?
   status           String // ok, unavailable, format_error, invalid
-  duesCount        Int?
+  duesCount        Int? // échéances ouvertes après la synchronisation
+  openBefore       Int? // échéances ouvertes avant : disjoncteur (« passé de N à 0 »)
   error            String?
 
   @@index([providerCode, startedAt])

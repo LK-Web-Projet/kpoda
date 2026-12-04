@@ -106,12 +106,16 @@
 
 ### Étape 5 – Moteurs et cas d'usage
 `src/core/engines/` · `src/core/use-cases/` · `src/core/analytics/`
-- [ ] Moteurs `BILLS` et `MANUAL` (`SUBSCRIPTION` préparé)
-- [ ] Garde-fous : « un échec n'est jamais un paiement », disjoncteur par fournisseur
-- [ ] Cas d'usage, chacun avec son contrôle d'autorisation et son événement `track()` : ajouter un service, actualiser, résumé, « J'ai payé », suivre / ne plus suivre, destinataires
-- [ ] Plan de suivi analytics typé
+- [x] Moteurs `BILLS` et `MANUAL` (`SUBSCRIPTION` préparé), rappels dédupliqués
+- [x] Garde-fous : « un échec n'est jamais un paiement », disjoncteur par fournisseur
+- [x] Cas d'usage, chacun avec son contrôle d'autorisation et son événement `track()` : ajouter un service, vérifier sans enregistrer, actualiser, résumé, historique, « J'ai payé », renommer / sourdine, ne plus suivre, afficher le titulaire (bouton « œil »), destinataires
+- [x] Plan de suivi analytics typé (schémas stricts)
+- [x] Stockage PostgreSQL des cas d'usage et assemblage serveur (`serviceDeps()`)
+- [x] Fournisseur manuel « Abonnement » 🔁
 
 **Fini quand** : des scénarios complets (nouvelle facture → réglée → facture suivante ; service manuel récurrent) passent en tests, sans aucune interface.
+
+> ✅ Terminée le 2026-12-04 (tests/core/use-cases.test.ts, tests/core/engines.test.ts). Migration `20261204120000_moteurs_cas_usage` à appliquer : `pnpm db:deploy`.
 
 ### Étape 6 – Application web
 `src/app/(app)/` · `src/app/(public)/` · `src/server/`

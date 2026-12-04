@@ -118,7 +118,7 @@ describe("registre des fournisseurs", () => {
 
   it("contient SBEE, SONEB et les échéances manuelles", () => {
     expect(providers.map((p) => p.code)).toEqual(
-      expect.arrayContaining(["SBEE", "SONEB", "LOYER", "SCOLARITE", "TONTINE", "AUTRE"]),
+      expect.arrayContaining(["SBEE", "SONEB", "LOYER", "SCOLARITE", "TONTINE", "ABONNEMENT", "AUTRE"]),
     );
   });
 
