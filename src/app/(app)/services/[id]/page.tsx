@@ -1,8 +1,259 @@
+import { ArrowLeft, ChevronRight, CircleCheck, ExternalLink } from "lucide-react";
 import type { Metadata } from "next";
-import { PagePlaceholder } from "@/components/kpoda/page-placeholder";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { Amount } from "@/components/kpoda/amount";
+import { CategoryIcon } from "@/components/kpoda/category-icon";
+import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
+import { AmountBars } from "@/components/kpoda/services/amount-bars";
+import { CopyButton } from "@/components/kpoda/services/copy-button";
+import { RevealHolder } from "@/components/kpoda/services/reveal-holder";
+import { SharePaymentLink } from "@/components/kpoda/services/share-payment-link";
+import { UnfollowDialog } from "@/components/kpoda/services/unfollow-dialog";
+import { StatusBadge } from "@/components/kpoda/status-badge";
+import { SyncStamp } from "@/components/kpoda/sync-stamp";
+import { buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { NotFoundError } from "@/core/errors";
+import { formatDueHint, formatFullDate } from "@/core/format";
+import { type DueView, getServiceHistory } from "@/core/use-cases";
+import { markDuePaidAction, muteServiceAction, refreshServiceAction, renameServiceAction } from "@/server/actions/services";
+import { requireMember } from "@/server/auth/session";
+import { serviceDeps } from "@/server/services/deps";
 
 export const metadata: Metadata = { title: "Détail du service" };
 
-export default function Page() {
-  return <PagePlaceholder title="Détail du service" description="État, échéances en cours, historique, statistiques." />;
+/** Un service suivi (documentation/idéé.md, sections 12.2 et 12.4). L'identifiant est celui du suivi. */
+export default function Page({ params, searchParams }: PageProps<"/services/[id]">) {
+  return (
+    <div className="flex flex-col gap-6 py-2">
+      <Link href="/services" className="inline-flex min-h-12 items-center gap-2 self-start text-base font-semibold text-primary underline-offset-4 hover:underline">
+        <ArrowLeft aria-hidden className="size-5" />
+        Mes services
+      </Link>
+      <Suspense fallback={<DetailSkeleton />}>
+        <Detail params={params} searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+const shortMonth = (date: Date) =>
+  new Intl.DateTimeFormat("fr-FR", { timeZone: "Africa/Porto-Novo", month: "short", year: "2-digit" }).format(date);
+
+async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">, "params" | "searchParams">) {
+  const session = await requireMember();
+  const [{ id }, query] = await Promise.all([params, searchParams]);
+  let data;
+  try {
+    data = await getServiceHistory(serviceDeps(), { userId: session.userId, followId: id });
+  } catch (error) {
+    if (error instanceof NotFoundError) notFound();
+    throw error;
+  }
+  const { service, history, averageAmount } = data;
+  const now = new Date();
+  const automatic = service.kind !== "MANUAL";
+  const bars = [...service.openDues, ...history]
+    .filter((d): d is DueView & { amount: number; dueDate: Date } => d.amount !== null && d.dueDate !== null)
+    .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())
+    .slice(-6)
+    .map((d) => ({ key: d.id, label: shortMonth(d.dueDate), amount: d.amount }));
+
+  return (
+    <>
+      {query.ajoute === "1" ? (
+        <p role="status" className="flex items-start gap-2 rounded-control bg-ok-bg px-3.5 py-3 text-base font-medium text-ok">
+          <CircleCheck aria-hidden className="mt-0.5 size-5 shrink-0" />
+          Service ajouté ! Nous vous préviendrons avant chaque échéance.
+        </p>
+      ) : null}
+
+      <header className="flex items-start gap-3">
+        <CategoryIcon category={service.category} providerCode={service.providerCode} size="lg" />
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="font-heading text-2xl font-bold leading-tight">{service.name}</h1>
+          <p className="text-base text-muted-foreground">{service.providerLabel}</p>
+        </div>
+      </header>
+
+      {automatic ? (
+        <section aria-label="Compteur" className="flex flex-col gap-3 rounded-card bg-card p-4 ring-1 ring-border">
+          {service.reference ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="flex flex-col">
+                <span className="text-sm text-muted-foreground">Référence abonné</span>
+                <span className="font-heading text-lg font-bold tracking-wider">{service.reference}</span>
+              </p>
+              <CopyButton value={service.reference} />
+            </div>
+          ) : null}
+          {service.holderNameMasked ? (
+            <div className="flex flex-col">
+              <span className="text-sm text-muted-foreground">Titulaire</span>
+              <RevealHolder followId={service.followId} masked={service.holderNameMasked} />
+            </div>
+          ) : null}
+          <SyncStamp
+            at={service.lastSyncedAt}
+            now={now}
+            refresh={
+              <ActionForm action={refreshServiceAction} hidden={{ followId: service.followId }} messageClassName="w-full">
+                <SubmitButton variant="outline" size="sm" pendingLabel="Vérification…">
+                  Actualiser
+                </SubmitButton>
+              </ActionForm>
+            }
+          />
+          {service.providerUnavailable ? (
+            <p className="rounded-control bg-muted px-3.5 py-3 text-base">
+              Le site du fournisseur ne répond pas : les montants affichés sont ceux de la dernière vérification réussie.
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+
+      <section aria-labelledby="en-cours" className="flex flex-col gap-3">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 id="en-cours" className="font-heading text-xl font-bold">
+            À payer
+          </h2>
+          {service.openDues.length > 0 && service.amountDue > 0 ? <Amount value={service.amountDue} size="lg" /> : null}
+        </div>
+        {service.openDues.length === 0 ? (
+          <p className="flex items-center gap-2 rounded-card bg-ok-bg p-4 text-base font-medium text-ok">
+            <CircleCheck aria-hidden className="size-5" /> Rien à payer pour le moment.
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {service.openDues.map((due) => (
+              <li key={due.id} className="flex flex-col gap-3 rounded-card bg-card p-4 ring-1 ring-border">
+                <DueLine due={due} now={now} />
+                {!automatic ? (
+                  <ActionForm action={markDuePaidAction} hidden={{ dueId: due.id }}>
+                    <SubmitButton variant="secondary" size="sm" className="self-start" pendingLabel="Un instant…">
+                      J&apos;ai payé
+                    </SubmitButton>
+                  </ActionForm>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {automatic && service.openDues.length > 0 ? (
+        <section id="payer" aria-labelledby="payer-titre" className="flex scroll-mt-20 flex-col gap-3 rounded-card bg-card p-4 ring-1 ring-border">
+          <h2 id="payer-titre" className="font-heading text-xl font-bold">
+            Payer
+          </h2>
+          <ol className="flex list-decimal flex-col gap-1 pl-5 text-base">
+            <li>Copiez votre référence ci-dessus.</li>
+            <li>Ouvrez le site officiel et collez-la.</li>
+            <li>Payez par Mobile Money ou par carte.</li>
+          </ol>
+          <p className="text-sm text-muted-foreground">Kpoda ne prend jamais votre argent : vous payez directement le fournisseur.</p>
+          {service.paymentUrl ? (
+            <a href={service.paymentUrl} target="_blank" rel="noopener noreferrer" className={buttonVariants({ size: "lg" })}>
+              <ExternalLink aria-hidden />
+              Payer sur le site officiel
+            </a>
+          ) : null}
+          <SharePaymentLink followId={service.followId} serviceName={service.providerLabel} />
+        </section>
+      ) : null}
+
+      {history.length > 0 || averageAmount !== null ? (
+        <section aria-labelledby="historique" className="flex flex-col gap-3">
+          <h2 id="historique" className="font-heading text-xl font-bold">
+            Historique
+          </h2>
+          {averageAmount !== null ? (
+            <p className="text-base">
+              Moyenne des dernières échéances : <strong className="font-heading tabular-nums">{averageAmount.toLocaleString("fr-FR")} FCFA</strong>
+            </p>
+          ) : null}
+          <AmountBars bars={bars} title="Montant des dernières échéances" />
+          {history.length > 0 ? (
+            <ul className="flex flex-col divide-y divide-border rounded-card bg-card ring-1 ring-border">
+              {history.slice(0, 24).map((due) => (
+                <li key={due.id} className="px-4 py-3">
+                  <DueLine due={due} now={now} />
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {automatic ? (
+            <p className="text-sm text-muted-foreground">L&apos;historique commence au jour où le compteur a été ajouté à Kpoda.</p>
+          ) : null}
+        </section>
+      ) : null}
+
+      <section aria-labelledby="reglages-service" className="flex flex-col gap-4 rounded-card bg-card p-4 ring-1 ring-border">
+        <h2 id="reglages-service" className="font-heading text-xl font-bold">
+          Réglages de ce service
+        </h2>
+        <ActionForm action={renameServiceAction} hidden={{ followId: service.followId }}>
+          <Label htmlFor="nom-service" className="text-base font-semibold">
+            Nom du service
+          </Label>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input id="nom-service" name="label" defaultValue={service.name} maxLength={40} placeholder="ex. Maison Calavi" />
+            <SubmitButton variant="outline" className="shrink-0">
+              Enregistrer
+            </SubmitButton>
+          </div>
+        </ActionForm>
+        <ActionForm action={muteServiceAction} hidden={{ followId: service.followId, muted: service.muted ? "0" : "1" }}>
+          <p className="text-base">
+            {service.muted ? "Les rappels de ce service sont coupés." : "Vous recevez les rappels de ce service."}
+          </p>
+          <SubmitButton variant="outline" className="self-start">
+            {service.muted ? "Réactiver les rappels" : "Couper les rappels de ce service"}
+          </SubmitButton>
+        </ActionForm>
+        <div>
+          <UnfollowDialog followId={service.followId} name={service.name} />
+        </div>
+      </section>
+    </>
+  );
+}
+
+function DueLine({ due, now }: { due: DueView; now: Date }) {
+  const settled = due.display === "settled";
+  return (
+    <Link href={`/echeances/${due.id}`} className="flex items-center gap-3 rounded-control outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="font-semibold">{due.title ?? "Échéance"}</span>
+        <span className="text-sm text-muted-foreground">
+          {settled
+            ? due.settledAt
+              ? `Réglée le ${formatFullDate(due.settledAt)}${due.settledBy === "user" ? " (déclarée par vous)" : ""}`
+              : "Réglée"
+            : due.dueDate
+              ? `${formatDueHint(due.dueDate, now)} · limite ${formatFullDate(due.dueDate)}`
+              : "Sans date limite"}
+        </span>
+      </span>
+      <span className="flex flex-col items-end gap-1">
+        {due.balance !== null && !settled ? <Amount value={due.balance} size="sm" /> : due.amount !== null ? <Amount value={due.amount} size="sm" /> : null}
+        <StatusBadge status={due.display} label={due.displayLabel} />
+      </span>
+      <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+    </Link>
+  );
+}
+
+function DetailSkeleton() {
+  return (
+    <div className="flex flex-col gap-4" aria-busy="true" aria-label="Chargement">
+      <Skeleton className="h-14 w-2/3" />
+      <Skeleton className="h-36 w-full rounded-card" />
+      <Skeleton className="h-28 w-full rounded-card" />
+    </div>
+  );
 }

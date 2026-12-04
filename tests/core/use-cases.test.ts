@@ -5,17 +5,22 @@
 import { describe, expect, it } from "vitest";
 import { createMemoryTracker, track } from "@/core/analytics";
 import { ConflictError, InvalidReferenceError, NotFoundError, RateLimitedError, ValidationError } from "@/core/errors";
+import { formatFcfa } from "@/core/format";
 import type { HttpResult } from "@/core/providers";
 import { findProvider } from "@/core/providers/registry";
 import { createMemoryRateLimitStore } from "@/core/security";
 import {
   addService,
   answerContactInvitation,
+  createPaymentLink,
+  describeDueEvent,
+  getDueDetail,
   getServiceHistory,
   getSummary,
   inviteContact,
   listContacts,
   markDuePaid,
+  openPaymentLink,
   previewService,
   refreshAccount,
   removeContact,
@@ -59,9 +64,14 @@ function setup(start = "2026-12-01T09:00:00Z") {
   const store = createMemoryServiceStore();
   const { tracker, records } = createMemoryTracker({ optedOut: new Set(["opposant"]) });
   const audits: unknown[] = [];
+  let tokens = 0;
   const deps: ServiceDeps = {
     store,
-    crypto: { index: (domain, value) => `${domain}|${value}` },
+    crypto: {
+      index: (domain, value) => `${domain}|${value}`,
+      randomToken: () => `jeton-de-test-${String(++tokens).padStart(6, "0")}`,
+      tokenHash: (token) => `sha256|${token}`,
+    },
     rateLimits: createMemoryRateLimitStore(),
     audit: { append: async (entry) => void audits.push(entry) },
     analytics: tracker,
@@ -496,5 +506,79 @@ describe("analytics", () => {
     };
     await track(tracker, "contact.stopped", {}, { source: "whatsapp", now: new Date() });
     expect(errors).toHaveLength(1);
+  });
+});
+
+describe("détail d'une échéance (étape 6)", () => {
+  it("montant, période, chronologie en mots simples ; l'échéance d'un autre est introuvable", async () => {
+    const t = setup();
+    t.respond(ok(bill("FE800000000001", 202610, 6354, 20261218)));
+    const added = await addSoneb(t.deps);
+    t.at("2026-12-05T09:00:00Z");
+    t.respond(ok(bill("FE800000000001", 202610, 2354, 20261218, 6354)));
+    await refreshAccount(t.deps, { userId: "u1", followId: added.followId, via: "web" });
+
+    const summary = await getSummary(t.deps, { userId: "u1", via: "web" });
+    expect(summary.services[0]).toMatchObject({ category: "water", providerCode: "SONEB" });
+    const dueId = summary.services[0]!.openDues[0]!.id;
+
+    const detail = await getDueDetail(t.deps, { userId: "u1", dueId });
+    expect(detail.service.name).toBe("Maison Calavi");
+    expect(detail.due).toMatchObject({ amount: 6354, balance: 2354, status: "PARTIAL", source: "api", type: "BILL" });
+    expect(detail.events.map((e) => e.label)).toEqual([
+      "Facture trouvée chez le fournisseur",
+      `Paiement partiel : ${formatFcfa(4000)} réglés, reste ${formatFcfa(2354)}`,
+    ]);
+
+    await expect(getDueDetail(t.deps, { userId: "u2", dueId })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(getDueDetail(t.deps, { userId: "u1", dueId: "inexistante" })).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("chaque type d'événement a sa phrase", () => {
+    expect(describeDueEvent({ type: "settled", before: null, after: { by: "user" } })).toBe("Réglée : vous avez indiqué l'avoir payée");
+    expect(describeDueEvent({ type: "settled", before: null, after: { by: "api" } })).toBe("Réglée : le paiement a été constaté");
+    expect(describeDueEvent({ type: "due_soon", before: null, after: { daysLeft: 3 } })).toBe("Rappel : à payer dans 3 jours");
+    expect(describeDueEvent({ type: "overdue", before: null, after: { daysLeft: -1 } })).toBe("Rappel : en retard de 1 jour");
+    expect(describeDueEvent({ type: "due_today", before: null, after: null })).toBe("Rappel : dernier jour pour payer");
+  });
+});
+
+describe("liens de paiement /p/[jeton] (étape 6)", () => {
+  it("référence et montant, sans nom ; jeton haché ; expiré ou inconnu = introuvable", async () => {
+    const t = setup();
+    t.respond(ok(bill("FE800000000001", 202610, 6354, 20261218), bill("FE800000000002", 202611, 6120, 20270118)));
+    const added = await addSoneb(t.deps);
+
+    const all = await createPaymentLink(t.deps, { userId: "u1", followId: added.followId });
+    expect([...t.store.paymentLinks.keys()]).toEqual([`sha256|${all.token}`]);
+    const info = await openPaymentLink(t.deps, { token: all.token, from: "whatsapp" });
+    expect(info).toMatchObject({
+      providerCode: "SONEB",
+      reference: REF,
+      amount: 6354 + 6120,
+      settled: false,
+      dueTitle: null,
+      paymentUrl: "https://soneb.service-public.bj/soneb/info",
+    });
+    expect(JSON.stringify(info)).not.toContain("TESTEUR");
+    expect(JSON.stringify(info)).not.toContain("Maison Calavi");
+    expect(t.records.find((r) => r.name === "pay_link.clicked")).toMatchObject({ subjectId: null, properties: { provider: "SONEB", from: "whatsapp" } });
+
+    const dueId = (await getSummary(t.deps, { userId: "u1", via: "web" })).services[0]!.openDues[1]!.id;
+    const one = await createPaymentLink(t.deps, { userId: "u1", followId: added.followId, dueId });
+    expect(await openPaymentLink(t.deps, { token: one.token, from: "web" })).toMatchObject({ amount: 6120, dueTitle: "Facture de novembre 2026" });
+
+    await expect(openPaymentLink(t.deps, { token: "jeton-de-test-999999", from: "web" })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(openPaymentLink(t.deps, { token: "../../etc", from: "web" })).rejects.toBeInstanceOf(NotFoundError);
+    t.at("2027-01-01T09:00:01Z");
+    await expect(openPaymentLink(t.deps, { token: all.token, from: "web" })).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("seulement pour ses propres suivis et échéances", async () => {
+    const t = setup();
+    t.respond(ok(bill("FE800000000001", 202610, 6354, 20261218)));
+    const added = await addSoneb(t.deps);
+    await expect(createPaymentLink(t.deps, { userId: "u2", followId: added.followId })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(createPaymentLink(t.deps, { userId: "u1", followId: added.followId, dueId: "autre" })).rejects.toBeInstanceOf(NotFoundError);
   });
 });

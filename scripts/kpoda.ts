@@ -3,10 +3,14 @@
  *
  *   pnpm kpoda providers                  liste des fournisseurs du registre
  *   pnpm kpoda sync <CODE> <référence>    interroge le fournisseur et affiche les échéances normalisées
+ *   pnpm kpoda activer <CODE…|tous>       rend des fournisseurs visibles de tous (statut ACTIVE en base)
+ *   pnpm kpoda statut <CODE> <ACTIVE|BETA|DISABLED>
  *
  * Exemple : pnpm kpoda sync SONEB 123456789012AB
  *
- * N'écrit RIEN en base et n'a besoin d'aucune clé : seul l'appel au fournisseur est fait.
+ * `providers` et `sync` n'écrivent RIEN en base et n'ont besoin d'aucune clé : seul l'appel au
+ * fournisseur est fait. `activer` et `statut` changent la table Provider (en attendant le
+ * back-office, étape 9) : il faut DATABASE_URL.
  * Le nom du titulaire est masqué à l'écran (une capture d'écran circule vite).
  */
 import { isDomainError } from "../src/core/errors";
@@ -17,7 +21,31 @@ import { createProviderHttp, minIntervalFromEnv } from "../src/lib/providers/htt
 
 const USAGE = `Usage :
   pnpm kpoda providers
-  pnpm kpoda sync <CODE> <référence>     ex. pnpm kpoda sync SONEB 123456789012AB`;
+  pnpm kpoda sync <CODE> <référence>     ex. pnpm kpoda sync SONEB 123456789012AB
+  pnpm kpoda activer <CODE…|tous>        ex. pnpm kpoda activer SBEE SONEB LOYER
+  pnpm kpoda statut <CODE> <ACTIVE|BETA|DISABLED>`;
+
+const STATUSES = ["ACTIVE", "BETA", "DISABLED"] as const;
+
+/** Change le statut en base (la base est chargée seulement pour ces commandes). */
+async function setStatus(codes: readonly string[], status: (typeof STATUSES)[number]): Promise<number> {
+  const unknown = codes.filter((c) => !findProvider(c));
+  if (unknown.length > 0) {
+    console.error(`Fournisseur(s) inconnu(s) : ${unknown.join(", ")}. Liste : ${providers.map((p) => p.code).join(", ")}.`);
+    return 2;
+  }
+  await import("dotenv/config");
+  const { db } = await import("../src/lib/db");
+  const { syncProviderCatalog } = await import("../src/lib/providers/catalog");
+  try {
+    await syncProviderCatalog(db, providers); // crée les lignes manquantes (comme pnpm db:seed)
+    const { count } = await db.provider.updateMany({ where: { code: { in: codes.map((c) => c.toUpperCase()) } }, data: { status } });
+    console.log(`${count} fournisseur(s) passé(s) en ${status} : ${codes.map((c) => c.toUpperCase()).join(", ")}.`);
+    return 0;
+  } finally {
+    await db.$disconnect();
+  }
+}
 
 function listProviders(): void {
   for (const p of providers) {
@@ -78,6 +106,18 @@ async function main(argv: readonly string[]): Promise<number> {
     }
     await sync(provider, reference);
     return 0;
+  }
+  if (command === "activer" && code) {
+    const codes = code.toLowerCase() === "tous" ? providers.map((p) => p.code) : argv.slice(1);
+    return setStatus(codes, "ACTIVE");
+  }
+  if (command === "statut" && code && reference) {
+    const status = STATUSES.find((s) => s === reference.toUpperCase());
+    if (!status) {
+      console.error(`Statut inconnu : ${reference} (${STATUSES.join(", ")}).`);
+      return 2;
+    }
+    return setStatus([code], status);
   }
   console.error(USAGE);
   return 2;

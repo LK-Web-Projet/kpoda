@@ -64,7 +64,7 @@ export function createMemoryAuthStore(): MemoryAuthStore {
         codeHash: data.codeHash,
         browserHash: data.browserHash ?? null,
         device: data.device ?? null,
-        userId: null,
+        userId: data.userId ?? null,
         confirmedAt: null,
         attempts: 0,
         expiresAt: data.expiresAt,
@@ -123,6 +123,31 @@ export function createMemoryAuthStore(): MemoryAuthStore {
       update(id, { userId, confirmedAt: now });
       return true;
     },
+    async findOpenPhoneVerifyByCode(codeHash, now) {
+      for (const t of tokens.values()) {
+        if (
+          t.kind === "phone_verify" &&
+          t.codeHash === codeHash &&
+          t.usedAt === null &&
+          t.targetHash === null &&
+          t.expiresAt.getTime() > now.getTime()
+        ) {
+          return t;
+        }
+      }
+      return null;
+    },
+    async findLatestPhoneVerify(userId) {
+      let latest: AuthTokenRecord | null = null;
+      for (const t of tokens.values()) if (t.kind === "phone_verify" && t.userId === userId) latest = t;
+      return latest;
+    },
+    async attachPhoneVerifySender(id, sender, now) {
+      const t = tokens.get(id);
+      if (!t || t.kind !== "phone_verify" || t.usedAt !== null || t.targetHash !== null || t.expiresAt <= now) return false;
+      update(id, { targetHash: sender.targetHash, target: sender.target });
+      return true;
+    },
 
     async findUser(userId) {
       const u = users.get(userId);
@@ -168,6 +193,20 @@ export function createMemoryAuthStore(): MemoryAuthStore {
     async markPhoneVerified(userId, now) {
       const u = users.get(userId);
       if (u && !u.phoneVerifiedAt) users.set(userId, { ...u, phoneVerifiedAt: now });
+    },
+    async setVerifiedPhone(userId, phone, now) {
+      for (const u of users.values()) {
+        if (u.id !== userId && u.phoneHash === phone.hash) throw new DuplicateAccountError("Numéro déjà rattaché");
+      }
+      const u = users.get(userId);
+      if (u) users.set(userId, { ...u, phone: phone.value, phoneHash: phone.hash, phoneVerifiedAt: now });
+      // L'ancien numéro ne permet plus de se connecter à ce compte.
+      for (let i = identities.length - 1; i >= 0; i--) {
+        const identity = identities[i];
+        if (identity && identity.userId === userId && identity.method === "whatsapp" && identity.subjectHash !== phone.hash) {
+          identities.splice(i, 1);
+        }
+      }
     },
     async upsertIdentity(userId, method, subjectHash, now) {
       const existing = identities.find((i) => i.method === method && i.subjectHash === subjectHash);

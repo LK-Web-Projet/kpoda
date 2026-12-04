@@ -10,7 +10,7 @@
 import "server-only";
 import type { SyncCycleStats } from "@/core/engines/circuit-breaker";
 import type { ManualFrequency } from "@/core/engines/manual";
-import type { DueSource, DueStatus, LocalDue, SettledBy } from "@/core/engines/types";
+import type { DueEventType, DueSource, DueStatus, EventSnapshot, LocalDue, SettledBy } from "@/core/engines/types";
 import type { DueType, Identifiers } from "@/core/providers/contract";
 import {
   type AccountRecord,
@@ -44,6 +44,29 @@ function parseIdentifiers(value: string): Identifiers {
 }
 
 const SYNC_STATUSES: readonly SyncStatus[] = ["ok", "unavailable", "format_error", "invalid"];
+
+const DUE_EVENT_TYPES: readonly DueEventType[] = [
+  "appeared",
+  "created",
+  "partially_paid",
+  "settled",
+  "reopened",
+  "due_soon",
+  "due_today",
+  "overdue",
+  "renewed",
+  "expired",
+];
+
+/** Instantané d'événement : seules les valeurs simples sont gardées. */
+function toSnapshot(value: Prisma.JsonValue | null): EventSnapshot | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      (e): e is [string, string | number | boolean | null] => e[1] === null || ["string", "number", "boolean"].includes(typeof e[1]),
+    ),
+  );
+}
 
 type AccountRow = {
   id: string;
@@ -94,6 +117,7 @@ const DUE_SELECT = {
   balance: true,
   dueDate: true,
   periodStart: true,
+  periodEnd: true,
   settledAt: true,
   settledBy: true,
   firstSeenAt: true,
@@ -112,13 +136,14 @@ type DueRow = {
   balance: number | null;
   dueDate: Date | null;
   periodStart: Date | null;
+  periodEnd: Date | null;
   settledAt: Date | null;
   settledBy: string | null;
   firstSeenAt: Date;
   lastSeenAt: Date;
 };
 
-function toDue(row: DueRow): LocalDue & { serviceAccountId: string } {
+function toDue(row: DueRow): LocalDue & { serviceAccountId: string; periodEnd: Date | null } {
   return {
     ...row,
     source: oneOf<DueSource>(row.source, ["api", "manual"], "api"),
@@ -149,7 +174,17 @@ const FREQUENCIES: readonly ManualFrequency[] = ["once", "monthly", "quarterly",
 
 type ServicesDb = Pick<
   Db,
-  "$transaction" | "provider" | "user" | "serviceAccount" | "follow" | "due" | "dueEvent" | "syncRun" | "manualSchedule" | "contact"
+  | "$transaction"
+  | "provider"
+  | "user"
+  | "serviceAccount"
+  | "follow"
+  | "due"
+  | "dueEvent"
+  | "syncRun"
+  | "manualSchedule"
+  | "contact"
+  | "paymentLink"
 >;
 
 export function prismaServiceStore(db: ServicesDb): ServiceStore {
@@ -248,6 +283,19 @@ export function prismaServiceStore(db: ServicesDb): ServiceStore {
       const row = await db.due.findUnique({ where: { id }, select: DUE_SELECT });
       return row ? toDue(row) : null;
     },
+    async listDueEvents(dueId) {
+      const rows = await db.dueEvent.findMany({
+        where: { dueId },
+        select: { id: true, type: true, before: true, after: true, occurredAt: true },
+        orderBy: { occurredAt: "asc" },
+        take: 200,
+      });
+      return rows.flatMap((row) =>
+        DUE_EVENT_TYPES.includes(row.type as DueEventType)
+          ? [{ ...row, type: row.type as DueEventType, before: toSnapshot(row.before), after: toSnapshot(row.after) }]
+          : [],
+      );
+    },
     async applyChanges(accountId, result, extra, now) {
       return db.$transaction(async (tx) => {
         if (result.creates.length > 0) {
@@ -339,6 +387,18 @@ export function prismaServiceStore(db: ServicesDb): ServiceStore {
         accountsSynced: runs.length,
         accountsCleared: runs.filter((r) => (r.openBefore ?? 0) > 0 && r.duesCount === 0).length,
       };
+    },
+
+    // ── Liens de paiement ──
+    async createPaymentLink(data, now) {
+      // La colonne « token » reçoit l'EMPREINTE du jeton : le jeton lui-même n'est jamais stocké.
+      await db.paymentLink.create({
+        data: { token: data.tokenHash, serviceAccountId: data.serviceAccountId, dueId: data.dueId, expiresAt: data.expiresAt, createdAt: now },
+      });
+    },
+    async findPaymentLink(tokenHash) {
+      const row = await db.paymentLink.findUnique({ where: { token: tokenHash } });
+      return row ? { tokenHash: row.token, serviceAccountId: row.serviceAccountId, dueId: row.dueId, createdAt: row.createdAt, expiresAt: row.expiresAt } : null;
     },
 
     // ── Échéancier ──

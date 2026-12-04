@@ -27,6 +27,7 @@ export const ENCRYPTED_FIELDS = {
   Contact: ["address"],
   ServiceAccount: ["identifiers", "holderName"],
   Message: ["body"],
+  SupportTicket: ["firstMessage"],
   StaffUser: ["mfaSecret"],
 } as const satisfies Record<string, readonly string[]>;
 

@@ -1,8 +1,53 @@
 import type { Metadata } from "next";
-import { PagePlaceholder } from "@/components/kpoda/page-placeholder";
+import { LegalPage } from "@/components/kpoda/legal-page";
+import { CONSENT_VERSIONS } from "@/core/consent";
 
 export const metadata: Metadata = { title: "Politique de confidentialité" };
 
 export default function Page() {
-  return <PagePlaceholder title="Politique de confidentialité" description="Données collectées, finalités, durées de conservation, droits." />;
+  return (
+    <LegalPage title="Politique de confidentialité" version={CONSENT_VERSIONS.privacy}>
+      <p>Responsable du traitement : lk.corp solution (Bénin), éditeur de Kpoda.</p>
+      <h2>1. Ce que nous collectons</h2>
+      <ul>
+        <li>Votre email et/ou votre numéro WhatsApp, vérifiés, pour vous connecter et vous envoyer vos rappels.</li>
+        <li>Les références de vos services (ex. référence abonné SBEE) et les factures lues chez le fournisseur, dont le nom du titulaire.</li>
+        <li>Vos échéances saisies (loyer, scolarité…), vos réglages et, si vous le voulez bien, votre commune et votre situation.</li>
+        <li>Les numéros des destinataires que vous ajoutez, et leur accord.</li>
+        <li>Des mesures d&apos;usage sous pseudonyme (jamais votre nom ni votre numéro).</li>
+      </ul>
+      <h2>2. Pourquoi</h2>
+      <ul>
+        <li>Faire fonctionner le service : suivre vos factures et vous prévenir à temps (exécution du service).</li>
+        <li>Sécuriser votre compte : limites, détection d&apos;abus, journal des actions sensibles (intérêt légitime).</li>
+        <li>Améliorer Kpoda : statistiques sous pseudonyme ; vous pouvez vous y opposer (Mes données).</li>
+        <li>Entraîner des modèles d&apos;IA sur des données rendues anonymes : seulement avec votre accord, décoché par défaut.</li>
+      </ul>
+      <h2>3. Protection</h2>
+      <p>
+        Numéros, emails, références, noms et messages sont chiffrés dans notre base. Les recherches se font sur des empreintes, jamais
+        sur les valeurs en clair. Le nom du titulaire est masqué à l&apos;écran par défaut. Nous ne vendons jamais vos données.
+      </p>
+      <h2>4. Combien de temps</h2>
+      <ul>
+        <li>Codes de connexion : 24 heures. Sessions expirées : 90 jours.</li>
+        <li>Conversations WhatsApp : 12 mois (le contenu est ensuite supprimé).</li>
+        <li>Demandes au service client : 24 mois, puis anonymisées.</li>
+        <li>Factures et historique : tant que votre compte existe ; ensuite, anonymisés.</li>
+        <li>Journal de sécurité : 5 ans.</li>
+      </ul>
+      <h2>5. Vos droits, en libre-service</h2>
+      <p>
+        Dans Réglages → Mes données : télécharger toutes vos données, changer vos choix, supprimer votre compte. La suppression efface
+        immédiatement votre numéro, votre email, vos références, vos destinataires et vos conversations ; les montants des factures
+        restent dans nos statistiques sans aucun lien avec vous. Vous pouvez aussi saisir l&apos;Autorité de protection des données
+        personnelles (APDP) du Bénin.
+      </p>
+      <h2>6. Sous-traitants</h2>
+      <p>
+        Meta (WhatsApp Business), Google (connexion), Brevo (emails), Cloudflare (sécurité du site) et notre hébergeur, chacun pour la
+        seule part nécessaire au service.
+      </p>
+    </LegalPage>
+  );
 }

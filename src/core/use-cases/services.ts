@@ -13,7 +13,7 @@ import { isOpen, type LocalDue } from "../engines/types";
 import { ConflictError, InvalidReferenceError, NotFoundError, ProviderFormatError, ProviderUnavailableError, ValidationError } from "../errors";
 import { calendarDaysFrom } from "../format/date";
 import { maskName } from "../format/name";
-import { type FetchResult, isAutomatic, parseIdentifiers, type ProviderDefinition } from "../providers/contract";
+import { type FetchResult, isAutomatic, parseIdentifiers, type ProviderCategory, type ProviderDefinition } from "../providers/contract";
 import { enforce } from "../security";
 import { FRESH_SYNC_MS, loadAccount, runManualSchedule, type SyncOutcome, syncAccount } from "./sync";
 import {
@@ -329,6 +329,7 @@ export type ServiceView = {
   readonly providerCode: string;
   readonly providerLabel: string;
   readonly icon: string;
+  readonly category: ProviderCategory;
   readonly kind: ProviderDefinition["kind"];
   /** Nom choisi, sinon nom de l'échéance manuelle, sinon nom court du fournisseur. */
   readonly name: string;
@@ -345,7 +346,7 @@ export type ServiceView = {
 
 const byDueDate = (a: DueView, b: DueView) => (a.dueDate?.getTime() ?? Infinity) - (b.dueDate?.getTime() ?? Infinity);
 
-function dueView(due: LocalDue, now: Date, providerUnavailable: boolean): DueView {
+export function dueView(due: LocalDue, now: Date, providerUnavailable: boolean): DueView {
   const display = dueDisplayStatus({ status: due.status, dueDate: due.dueDate }, now, { providerUnavailable });
   return {
     id: due.id,
@@ -361,7 +362,7 @@ function dueView(due: LocalDue, now: Date, providerUnavailable: boolean): DueVie
   };
 }
 
-function serviceView(follow: FollowRecord, account: AccountRecord, provider: ProviderDefinition, dues: readonly LocalDue[], now: Date): ServiceView {
+export function serviceView(follow: FollowRecord, account: AccountRecord, provider: ProviderDefinition, dues: readonly LocalDue[], now: Date): ServiceView {
   const providerUnavailable = account.lastSyncStatus === "unavailable" || account.lastSyncStatus === "format_error";
   const openDues = dues.filter((d) => isOpen(d.status)).map((d) => dueView(d, now, providerUnavailable)).sort(byDueDate);
   return {
@@ -370,6 +371,7 @@ function serviceView(follow: FollowRecord, account: AccountRecord, provider: Pro
     providerCode: provider.code,
     providerLabel: provider.label,
     icon: provider.icon,
+    category: provider.category,
     kind: provider.kind,
     name: follow.label ?? account.identifiers.name ?? provider.shortLabel,
     reference: isAutomatic(provider) ? (account.identifiers.reference ?? null) : null,

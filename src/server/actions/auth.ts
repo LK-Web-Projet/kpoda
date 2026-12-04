@@ -184,10 +184,11 @@ export async function acceptTermsAction(_prev: FormState, formData: FormData): P
     const deps = authDeps();
     await acceptSignupConsents(
       { consents: deps.consents, audit: deps.audit },
-      { userId: session.userId, modelTraining: formData.get("ia") === "on", channel: "web" },
+      // Le choix « IA » est demandé à l'étape 3 de l'inscription (« Vos rappels ») : décoché ici.
+      { userId: session.userId, modelTraining: false, channel: "web" },
     );
   } catch (error) {
     return toFormState(error, "consentements");
   }
-  redirect("/accueil");
+  redirect("/bienvenue/numero");
 }

@@ -25,7 +25,7 @@ import type { Db } from "@/lib/db";
 const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 
-const TOKEN_KINDS: readonly TokenKind[] = ["login_code", "wa_login"];
+const TOKEN_KINDS: readonly TokenKind[] = ["login_code", "wa_login", "phone_verify"];
 const TOKEN_CHANNELS: readonly TokenChannel[] = ["email", "whatsapp"];
 
 type TokenRow = {
@@ -64,7 +64,7 @@ const SESSION_SELECT = {
   createdAt: true,
 } as const;
 
-type AuthDb = Pick<Db, "authToken" | "user" | "authIdentity" | "session">;
+type AuthDb = Pick<Db, "$transaction" | "authToken" | "user" | "authIdentity" | "session">;
 
 export function prismaAuthStore(db: AuthDb): AuthStore {
   return {
@@ -79,6 +79,7 @@ export function prismaAuthStore(db: AuthDb): AuthStore {
           codeHash: data.codeHash,
           browserHash: data.browserHash ?? null,
           device: data.device ?? null,
+          userId: data.userId ?? null,
           expiresAt: data.expiresAt,
         },
       });
@@ -130,6 +131,25 @@ export function prismaAuthStore(db: AuthDb): AuthStore {
       });
       return count === 1;
     },
+    async findOpenPhoneVerifyByCode(codeHash, now) {
+      return toToken(
+        await db.authToken.findFirst({
+          where: { kind: "phone_verify", codeHash, usedAt: null, targetHash: null, expiresAt: { gt: now } },
+        }),
+      );
+    },
+    async findLatestPhoneVerify(userId) {
+      return toToken(
+        await db.authToken.findFirst({ where: { kind: "phone_verify", userId }, orderBy: { createdAt: "desc" } }),
+      );
+    },
+    async attachPhoneVerifySender(id, sender, now) {
+      const { count } = await db.authToken.updateMany({
+        where: { id, kind: "phone_verify", usedAt: null, targetHash: null, expiresAt: { gt: now } },
+        data: { targetHash: sender.targetHash, target: sender.target },
+      });
+      return count === 1;
+    },
 
     // ── Comptes ──
     async findUser(userId) {
@@ -174,6 +194,18 @@ export function prismaAuthStore(db: AuthDb): AuthStore {
     },
     async markPhoneVerified(userId, now) {
       await db.user.updateMany({ where: { id: userId, phoneVerifiedAt: null }, data: { phoneVerifiedAt: now } });
+    },
+    async setVerifiedPhone(userId, phone, now) {
+      try {
+        await db.$transaction([
+          db.user.update({ where: { id: userId }, data: { phone: phone.value, phoneHash: phone.hash, phoneVerifiedAt: now } }),
+          // L'ancien numéro ne permet plus de se connecter à ce compte.
+          db.authIdentity.deleteMany({ where: { userId, method: "whatsapp", subjectHash: { not: phone.hash } } }),
+        ]);
+      } catch (error) {
+        if (isUniqueViolation(error)) throw new DuplicateAccountError("Numéro déjà rattaché");
+        throw error;
+      }
     },
     async upsertIdentity(userId, method: AuthMethod, subjectHash, now) {
       const where = { method_subjectHash: { method, subjectHash } };

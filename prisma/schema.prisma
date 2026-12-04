@@ -469,6 +469,7 @@ model SupportTicket {
   priority        String     @default("normal")
   category        String? // reference_not_found, bill_not_updated, false_settled, payment, bug…
   subject         String?
+  firstMessage    String? // 🔒 message de la personne (formulaire « Nous contacter »)
   assigneeId      String?
   assignee        StaffUser? @relation(fields: [assigneeId], references: [id])
   createdAt       DateTime   @default(now())

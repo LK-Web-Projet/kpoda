@@ -9,7 +9,8 @@
 import type { AuditStore, BlocklistStore, BlocklistWriter, RateLimitStore } from "../security";
 
 export type AuthMethod = "google" | "email" | "whatsapp";
-export type TokenKind = "login_code" | "wa_login";
+/** phone_verify : relier un numéro WhatsApp à un compte déjà connecté (message prérempli). */
+export type TokenKind = "login_code" | "wa_login" | "phone_verify";
 export type TokenChannel = "email" | "whatsapp";
 export type IndexDomain = "email" | "phone" | "google" | "ip";
 
@@ -47,7 +48,7 @@ export type AuthTokenRecord = {
 };
 
 export type NewAuthToken = Pick<AuthTokenRecord, "kind" | "channel" | "codeHash" | "expiresAt"> &
-  Partial<Pick<AuthTokenRecord, "targetHash" | "target" | "browserHash" | "device">>;
+  Partial<Pick<AuthTokenRecord, "targetHash" | "target" | "browserHash" | "device" | "userId">>;
 
 export type AccountUser = {
   readonly id: string;
@@ -112,6 +113,12 @@ export interface AuthStore {
   attachWaSender(id: string, sender: { targetHash: string; target: string }, now: Date): Promise<boolean>;
   /** wa_login : confirmé par le titulaire du numéro (une seule fois). */
   confirmWaLogin(id: string, userId: string, now: Date): Promise<boolean>;
+  /** phone_verify encore ouvert (ni utilisé, ni expiré, aucun numéro rattaché) pour cette empreinte de code. */
+  findOpenPhoneVerifyByCode(codeHash: string, now: Date): Promise<AuthTokenRecord | null>;
+  /** Dernière demande phone_verify de ce compte (pour l'écran d'attente). */
+  findLatestPhoneVerify(userId: string): Promise<AuthTokenRecord | null>;
+  /** phone_verify : rattache le numéro qui a envoyé le message (une seule fois). */
+  attachPhoneVerifySender(id: string, sender: { targetHash: string; target: string }, now: Date): Promise<boolean>;
 
   // ── Comptes ──
   findUser(userId: string): Promise<AccountUser | null>;
@@ -122,6 +129,11 @@ export interface AuthStore {
   createUser(data: NewUser): Promise<string>;
   markEmailVerified(userId: string, now: Date): Promise<void>;
   markPhoneVerified(userId: string, now: Date): Promise<void>;
+  /**
+   * Numéro prouvé rattaché à un compte existant (remplace l'ancien, qui ne permet plus de se
+   * connecter). DuplicateAccountError s'il appartient à un autre compte.
+   */
+  setVerifiedPhone(userId: string, phone: { value: string; hash: string }, now: Date): Promise<void>;
   upsertIdentity(userId: string, method: AuthMethod, subjectHash: string, now: Date): Promise<void>;
 
   // ── Sessions ──

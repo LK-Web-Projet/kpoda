@@ -11,7 +11,7 @@ const box =
   "flex cursor-pointer items-start gap-3 rounded-card bg-card p-4 ring-1 ring-border has-checked:ring-2 has-checked:ring-primary has-focus-visible:ring-3 has-focus-visible:ring-ring/50";
 const check = "mt-0.5 size-6 shrink-0 accent-primary";
 
-/** Acceptation à l'inscription : conditions obligatoires ; amélioration par l'IA facultative, décochée. */
+/** Acceptation à l'inscription : conditions obligatoires (le choix « IA », facultatif, vient à l'étape 3). */
 export function TermsForm() {
   const [state, action, pending] = useActionState<FormState, FormData>(acceptTermsAction, null);
   return (
@@ -28,13 +28,6 @@ export function TermsForm() {
             politique de confidentialité
           </Link>
           . <span className="text-muted-foreground">(obligatoire)</span>
-        </span>
-      </label>
-      <label className={box}>
-        <input type="checkbox" name="ia" className={check} />
-        <span className="flex flex-col gap-1 text-base">
-          J&apos;accepte que mes données, rendues anonymes, aident à améliorer les services de Kpoda grâce à l&apos;IA.
-          <span className="text-sm text-muted-foreground">Facultatif. Vous pouvez changer d&apos;avis à tout moment dans Paramètres.</span>
         </span>
       </label>
       <FormError id="conditions-erreur" message={state?.error} />

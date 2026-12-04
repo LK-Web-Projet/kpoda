@@ -8,7 +8,9 @@ import {
   type AccountRecord,
   type ContactRecord,
   DuplicateFollowError,
+  type DueEventRecord,
   type FollowRecord,
+  type PaymentLinkRecord,
   type ScheduleRecord,
   type ServiceStore,
   type SyncRunInput,
@@ -39,6 +41,7 @@ export type MemoryServiceStore = ServiceStore & {
   readonly schedules: Map<string, ScheduleRecord>;
   readonly syncRuns: Array<SyncRunInput & { serviceAccountId: string }>;
   readonly contacts: Map<string, ContactRecord>;
+  readonly paymentLinks: Map<string, PaymentLinkRecord>;
   /** Fournisseurs non proposés (DISABLED, ou BETA pour les non-testeurs). */
   readonly closedProviders: Set<string>;
 };
@@ -53,9 +56,10 @@ export function createMemoryServiceStore(): MemoryServiceStore {
   const schedules = new Map<string, ScheduleRecord>();
   const syncRuns: Array<SyncRunInput & { serviceAccountId: string }> = [];
   const contacts = new Map<string, ContactRecord>();
+  const paymentLinks = new Map<string, PaymentLinkRecord>();
   const closedProviders = new Set<string>();
 
-  const toLocal = (d: MemoryDue): LocalDue & { serviceAccountId: string } => ({ ...d });
+  const toLocal = (d: MemoryDue): LocalDue & { serviceAccountId: string; periodEnd: Date | null } => ({ ...d });
   const accountDues = (accountId: string) => [...dues.values()].filter((d) => d.serviceAccountId === accountId);
 
   function newDue(accountId: string, due: NewDue, now: Date): MemoryDue {
@@ -89,6 +93,7 @@ export function createMemoryServiceStore(): MemoryServiceStore {
     schedules,
     syncRuns,
     contacts,
+    paymentLinks,
     closedProviders,
 
     async isProviderOpenTo(providerCode) {
@@ -160,6 +165,11 @@ export function createMemoryServiceStore(): MemoryServiceStore {
       const due = dues.get(id);
       return due ? toLocal(due) : null;
     },
+    async listDueEvents(dueId): Promise<DueEventRecord[]> {
+      return events
+        .filter((e) => e.dueId === dueId)
+        .map(({ id, type, before, after, occurredAt }) => ({ id, type, before, after, occurredAt }));
+    },
     async applyChanges(accountId, result: EngineResult, extra, now) {
       // En mémoire, « une transaction » = tout appliquer d'un bloc, sans await intermédiaire.
       const byExternal = new Map(accountDues(accountId).map((d) => [d.externalId, d]));
@@ -223,6 +233,13 @@ export function createMemoryServiceStore(): MemoryServiceStore {
         accountsSynced: runs.length,
         accountsCleared: runs.filter((r) => (r.openBefore ?? 0) > 0 && r.duesCount === 0).length,
       };
+    },
+
+    async createPaymentLink(data, now) {
+      paymentLinks.set(data.tokenHash, { ...data, createdAt: now });
+    },
+    async findPaymentLink(tokenHash) {
+      return paymentLinks.get(tokenHash) ?? null;
     },
 
     async createSchedule(data) {

@@ -37,9 +37,80 @@
 
 ## Journal
 
+### 2026-12-04 · Étape 6 – Application web (inscription, services, réglages, mes données, pages publiques)
+**Type** : Fonctionnalité · Sécurité · Données
+**Commit** : non commité (branche `etape-6-web`, créée depuis `develop` à `57b8b22`)
+
+**Quoi**
+- **Inscription en 3 étapes** (`src/app/(auth)/bienvenue/`) :
+  - `numero` : relier son numéro WhatsApp ;
+  - `service` : ajouter un premier service ;
+  - `rappels` : choisir le jour et l'heure des rappels ;
+  - `/accueil` renvoie vers l'inscription tant qu'elle n'est pas terminée.
+- **Vérification du numéro par message WhatsApp prérempli** (`src/core/auth/phone-verify.ts`, `src/bot/inbound.ts`) :
+  - la personne envoie « … Code : XXXX-XXXX », puis le bot demande « Oui, c'est moi » ;
+  - un numéro ne peut appartenir qu'à un seul compte ;
+  - la demande expire après 10 minutes, avec au plus 5 demandes par heure ;
+  - le changement est inscrit à l'audit (`phone.change`).
+- **Espace client** :
+  - accueil ;
+  - services : liste, ajout (vérifier, confirmer, corriger), détail avec historique et graphique des montants ;
+  - page d'une échéance, avec ses événements en phrases simples ;
+  - destinataires ;
+  - réglages : rappels, profil, numéro WhatsApp ;
+  - aide : FAQ, état des fournisseurs, « Nous contacter ».
+- **Mes données** (`src/server/account/data-rights.ts`) :
+  - consentements (`analytics` oui par défaut, `model_training` et `marketing` non) ;
+  - export JSON (POST avec vérification de l'origine, 3 par jour) ;
+  - suppression du compte après avoir écrit « SUPPRIMER ». La suppression se fait en une transaction : données retirées ou anonymisées, compteurs que plus personne ne suit anonymisés, pseudonyme retiré des événements analytics, audit et `DataRequest` gardés.
+- **Liens de paiement** (`src/core/use-cases/payments.ts`, page publique `/p/[token]`) :
+  - jeton aléatoire, dont seule l'empreinte SHA-256 est stockée ;
+  - valable 30 jours ;
+  - la page n'affiche aucun nom, n'est pas indexée et n'envoie pas de référent au site du fournisseur.
+- **Pages publiques** : accueil, conditions, confidentialité (`legal-page.tsx`).
+- **Noyau** :
+  - `src/core/profile/` : rappels, profil, fin d'inscription et consentements ;
+  - `src/core/service-status.ts` ;
+  - `getDueDetail` et `describeDueEvent` ;
+  - nouvelles limites : `phoneVerifyStartPerUserHour`, `dataExportPerUserDay`, `supportTicketPerUserDay`, `paymentLinkPerUserDay` ;
+  - nouveaux événements analytics : `user.onboarded`, `settings.updated`, `support.contacted`, `account.deleted`.
+- **Actions serveur** : `src/server/actions/` (`services.ts`, `contacts.ts`, `account.ts`, `helpers.ts`). Chaque action vérifie la session et la limite par minute.
+- **Données** :
+  - `SupportTicket.firstMessage` est chiffré, avec une contrainte `CHECK` ;
+  - migration `20261204180000_application_web`, **non appliquée** : `pnpm db:deploy`.
+- **Commande** : `pnpm kpoda activer <CODE…|tous>` et `pnpm kpoda statut <CODE> <ACTIVE|BETA|DISABLED>`. Les fournisseurs créés en BETA ne sont visibles que des testeurs.
+- **Tests** :
+  - `tests/core/profile.test.ts` et `tests/core/service-status.test.ts` (nouveaux) ;
+  - nouveaux blocs dans `auth.test.ts` et `use-cases.test.ts` ;
+  - total : 243 tests ; `pnpm build` réussi (42 pages).
+
+**Pourquoi** : étape 6 du pipeline. Critère de fin : une personne peu à l'aise avec le numérique ajoute seule sa facture SBEE en moins de 3 minutes. D'où une seule action principale par écran, des phrases simples et la photo d'aide pour trouver sa référence.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| TS : arguments de `AuthError` inversés | La signature est `(reason, userMessage)` | `new AuthError("inactive_account", "Compte introuvable.")` |
+| Test d'un montant en échec alors que le texte semblait identique | `formatFcfa` utilise des espaces insécables | L'attendu est calculé avec `formatFcfa(...)` |
+| TS1002 « Unterminated string literal » dans `src/bot/inbound.ts` | Les textes du bot contenaient de vrais sauts de ligne | Remplacés par `\n\n` |
+| Erreur Next : un fichier `"use server"` ne peut exporter que des fonctions async | `DELETE_CONFIRMATION` était exportée depuis `actions/account.ts` | Constante déplacée dans `src/server/account/data-rights.ts` |
+| Expression régulière avec le drapeau `v` refusée | Cible de compilation | Fonction `withoutControlChars` |
+| Lint : paramètre `_prev` inutilisé | `startPhoneVerificationAction` n'est pas liée à un formulaire | Paramètre retiré |
+| Accessibilité : barres du graphique focalisables dans un bloc `aria-hidden` | `tabIndex` sur les barres | `tabIndex` retiré ; un tableau est lu par les lecteurs d'écran |
+| L'écran d'attente de la vérification du numéro continuait d'interroger le serveur | La boucle ne regardait pas l'expiration | Arrêt dès que la demande a expiré |
+
+**Reste à faire / points d'attention**
+- Appliquer les migrations `20261204120000_moteurs_cas_usage` (si pas déjà fait) et `20261204180000_application_web` sur chaque base : `pnpm db:deploy`.
+- Rendre les fournisseurs visibles : `pnpm kpoda activer tous`.
+- Code de repli par modèle WhatsApp (OTP) pour relier un numéro : étape 8.
+- Invitations des destinataires : elles restent « en attente » jusqu'à l'envoi (étapes 7 et 8).
+- « Recevoir sur WhatsApp » ouvre wa.me avec « Mes factures », que le bot traitera à l'étape 8.
+- En cas d'erreur, le formulaire d'invitation se vide : React réinitialise les formulaires après une action.
+
+---
+
 ### 2026-12-04 · Étape 5 – Moteurs, cas d'usage, analytics ; fournisseur « Abonnement »
 **Type** : Fonctionnalité · Sécurité · Données
-**Commit** : non commité (branche `etape-5-moteurs`, créée depuis `develop` à `e484176`)
+**Commit** : `57b8b22` – add: Étape 5 – Moteurs, cas d'usage, analytics ; fournisseur « Abonnement » (branche `etape-5-moteurs`, créée depuis `develop` à `e484176`)
 
 **Quoi**
 - `src/core/engines/` (fonctions pures) :

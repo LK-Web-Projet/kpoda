@@ -119,12 +119,14 @@
 
 ### Étape 6 – Application web
 `src/app/(app)/` · `src/app/(public)/` · `src/server/`
-- [ ] Parcours d'inscription en 3 étapes
-- [ ] Accueil, services, ajout d'un service, détail et historique, échéance
-- [ ] Destinataires, paramètres, « Mes données » (consentements, export, suppression), aide
-- [ ] Pages publiques : accueil, conditions, confidentialité ; page de paiement `/p/[token]`
+- [x] Parcours d'inscription en 3 étapes
+- [x] Accueil, services, ajout d'un service, détail et historique, échéance
+- [x] Destinataires, paramètres, « Mes données » (consentements, export, suppression), aide
+- [x] Pages publiques : accueil, conditions, confidentialité ; page de paiement `/p/[token]`
 
 **Fini quand** : une personne peu à l'aise avec le numérique ajoute seule sa facture SBEE en moins de 3 minutes.
+
+> 🟡 Code terminé le 2026-12-04 (243 tests, build réussi). Reste le test réel du critère de fin avec une personne peu à l'aise avec le numérique. Migration `20261204180000_application_web` à appliquer (`pnpm db:deploy`), puis `pnpm kpoda activer tous` pour rendre les fournisseurs visibles.
 
 ### Étape 7 – Automatisation
 `worker.ts` · `src/jobs/`

@@ -1,17 +1,19 @@
-import { Backpack, Droplet, Globe, Handshake, House, Lightbulb, type LucideIcon, Pin, Tv } from "lucide-react";
+import { Backpack, Droplet, Globe, Handshake, House, Lightbulb, type LucideIcon, Pin, Repeat, Tv } from "lucide-react";
+import type { ProviderCategory } from "@/core/providers/contract";
 import { cn } from "@/lib/utils";
 
 /**
  * Pastille d'icône d'un service (charte, section 5).
  * La couleur de catégorie ne colore JAMAIS un montant ni un état : seulement cette pastille.
  */
-export type ServiceCategory = "electricity" | "water" | "tv" | "internet" | "housing" | "school" | "other";
+export type ServiceCategory = ProviderCategory;
 
 const CATEGORIES: Record<ServiceCategory, { icon: LucideIcon; label: string; className: string; emoji: string }> = {
   electricity: { icon: Lightbulb, label: "Électricité", className: "bg-cat-electricity-bg text-cat-electricity", emoji: "💡" },
   water: { icon: Droplet, label: "Eau", className: "bg-cat-water-bg text-cat-water", emoji: "💧" },
   tv: { icon: Tv, label: "Télévision", className: "bg-cat-tv-bg text-cat-tv", emoji: "📺" },
   internet: { icon: Globe, label: "Internet", className: "bg-cat-internet-bg text-cat-internet", emoji: "🌐" },
+  subscription: { icon: Repeat, label: "Abonnement", className: "bg-cat-tv-bg text-cat-tv", emoji: "🔁" },
   housing: { icon: House, label: "Logement", className: "bg-cat-housing-bg text-cat-housing", emoji: "🏠" },
   school: { icon: Backpack, label: "École", className: "bg-cat-school-bg text-cat-school", emoji: "🎒" },
   other: { icon: Pin, label: "Autre", className: "bg-cat-housing-bg text-cat-housing", emoji: "📌" },

@@ -34,9 +34,15 @@ export const RATE_LIMITS = {
   // Connexion par WhatsApp (message prérempli) et par Google : démarrages par IP.
   waLoginStartPerIpHour: { limit: 10, windowMs: HOUR },
   googleLoginStartPerIpHour: { limit: 20, windowMs: HOUR },
+  // Relier son numéro WhatsApp (inscription, Réglages) : demandes par compte.
+  phoneVerifyStartPerUserHour: { limit: 5, windowMs: HOUR },
+  // Ce qui coûte ou exporte : par compte.
+  dataExportPerUserDay: { limit: 3, windowMs: DAY },
+  supportTicketPerUserDay: { limit: 5, windowMs: DAY },
   referencePreviewPerUserDay: { limit: 10, windowMs: DAY },
   // Invitations de destinataires : un numéro inconnu reçoit un message en notre nom, donc plafond strict.
   contactInvitePerUserDay: { limit: 5, windowMs: DAY },
+  paymentLinkPerUserDay: { limit: 20, windowMs: DAY },
   manualRefreshPerAccount: { limit: 1, windowMs: 10 * MINUTE },
   botMessagesPerPhoneMinute: { limit: 30, windowMs: MINUTE },
   serverActionsPerSessionMinute: { limit: 60, windowMs: MINUTE },

@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  accountForVerifiedEmail,
+  answerPhoneVerification,
   answerWhatsAppLogin,
   type AuthCrypto,
   type AuthDeps,
@@ -11,11 +13,14 @@ import {
   loginWithGoogle,
   maskEmail,
   normalizeEmail,
+  phoneVerificationStatus,
+  receivePhoneVerificationMessage,
   READABLE_CODE_ALPHABET,
   receiveWhatsAppLoginMessage,
   requestLoginCode,
   revokeSession,
   SESSION_TTL_MS,
+  startPhoneVerification,
   startSession,
   startWhatsAppLogin,
   validateSession,
@@ -485,5 +490,95 @@ describe("utilitaires", () => {
       expect(code).toMatch(/^[A-HJKMNP-Z2-9]{8}$/);
       expect(extractWaLoginCode(code)).toBe(code);
     }
+  });
+});
+
+// ─── Relier son numéro WhatsApp (inscription, étape 1) ───
+
+describe("relier son numéro WhatsApp à un compte connecté", () => {
+  async function member(email = "awa@example.com") {
+    return (await accountForVerifiedEmail(deps, email)).userId;
+  }
+
+  it("message prérempli → confirmation → numéro vérifié, et connexion WhatsApp possible ensuite", async () => {
+    const userId = await member();
+    const started = await startPhoneVerification(deps, { userId, device: "Chrome · Android" });
+    expect(started.message).toContain(`${started.code.slice(0, 4)}-${started.code.slice(4)}`);
+    expect(await phoneVerificationStatus(deps, userId)).toEqual({ messageReceived: false, expired: false });
+
+    const inbound = await receivePhoneVerificationMessage(deps, { phone: PHONE, text: started.message });
+    expect(inbound).toMatchObject({ kind: "confirm", device: "Chrome · Android" });
+    expect(await phoneVerificationStatus(deps, userId)).toEqual({ messageReceived: true, expired: false });
+    if (inbound.kind !== "confirm") throw new Error("confirmation attendue");
+
+    expect(await answerPhoneVerification(deps, { phone: PHONE, tokenId: inbound.tokenId, accept: true })).toEqual({ kind: "confirmed" });
+    expect(store.users.get(userId)).toMatchObject({ phone: PHONE, phoneVerifiedAt: now });
+    expect(audit.map((a) => a.action)).toContain("phone.change");
+    // Une seule fois.
+    expect(await answerPhoneVerification(deps, { phone: PHONE, tokenId: inbound.tokenId, accept: true })).toEqual({ kind: "expired" });
+
+    // « Continuer avec WhatsApp » ouvre désormais ce même compte.
+    const login = await startWhatsAppLogin(deps, { ipHash: IP, device: null });
+    const confirm = await receiveWhatsAppLoginMessage(deps, { phone: PHONE, text: login.message });
+    if (confirm.kind !== "confirm") throw new Error("confirmation attendue");
+    await answerWhatsAppLogin(deps, { phone: PHONE, tokenId: confirm.tokenId, accept: true });
+    expect(await checkWhatsAppLogin(deps, login.browserSecret)).toEqual({ status: "confirmed", userId });
+  });
+
+  it("un code de connexion n'est pas un code de vérification (et inversement)", async () => {
+    const userId = await member();
+    const login = await startWhatsAppLogin(deps, { ipHash: IP, device: null });
+    expect(await receivePhoneVerificationMessage(deps, { phone: PHONE, text: login.message })).toEqual({ kind: "not_found" });
+
+    const started = await startPhoneVerification(deps, { userId, device: null });
+    expect(await receiveWhatsAppLoginMessage(deps, { phone: PHONE, text: started.message })).toEqual({ kind: "expired" });
+  });
+
+  it("seul le numéro qui a envoyé le code répond ; « Non » annule", async () => {
+    const userId = await member();
+    const started = await startPhoneVerification(deps, { userId, device: null });
+    const inbound = await receivePhoneVerificationMessage(deps, { phone: PHONE, text: started.message });
+    if (inbound.kind !== "confirm") throw new Error("confirmation attendue");
+
+    expect(await answerPhoneVerification(deps, { phone: OTHER_PHONE, tokenId: inbound.tokenId, accept: true })).toEqual({ kind: "expired" });
+    expect(await answerPhoneVerification(deps, { phone: PHONE, tokenId: inbound.tokenId, accept: false })).toEqual({ kind: "refused" });
+    expect(store.users.get(userId)?.phone).toBeNull();
+    expect(await phoneVerificationStatus(deps, userId)).toMatchObject({ expired: true });
+  });
+
+  it("numéro déjà rattaché à un autre compte : refusé ; déjà le sien : rien à faire", async () => {
+    const first = await member("premier@example.com");
+    const a = await startPhoneVerification(deps, { userId: first, device: null });
+    const inA = await receivePhoneVerificationMessage(deps, { phone: PHONE, text: a.message });
+    if (inA.kind !== "confirm") throw new Error("confirmation attendue");
+    await answerPhoneVerification(deps, { phone: PHONE, tokenId: inA.tokenId, accept: true });
+
+    const second = await member("second@example.com");
+    const b = await startPhoneVerification(deps, { userId: second, device: null });
+    expect(await receivePhoneVerificationMessage(deps, { phone: PHONE, text: b.message })).toEqual({ kind: "taken" });
+
+    const again = await startPhoneVerification(deps, { userId: first, device: null });
+    expect(await receivePhoneVerificationMessage(deps, { phone: PHONE, text: again.message })).toEqual({ kind: "already" });
+  });
+
+  it("changer de numéro : l'ancien ne permet plus de se connecter", async () => {
+    const userId = await member();
+    for (const phone of [PHONE, OTHER_PHONE]) {
+      const started = await startPhoneVerification(deps, { userId, device: null });
+      const inbound = await receivePhoneVerificationMessage(deps, { phone, text: started.message });
+      if (inbound.kind !== "confirm") throw new Error("confirmation attendue");
+      await answerPhoneVerification(deps, { phone, tokenId: inbound.tokenId, accept: true });
+    }
+    expect(store.users.get(userId)?.phone).toBe(OTHER_PHONE);
+    expect(store.identities.filter((i) => i.method === "whatsapp").map((i) => i.subjectHash)).toEqual([crypto.index("phone", OTHER_PHONE)]);
+  });
+
+  it("expire après 10 minutes ; 5 demandes par heure au plus", async () => {
+    const userId = await member();
+    const started = await startPhoneVerification(deps, { userId, device: null });
+    advance(10 * 60 * 1000 + 1);
+    expect(await receivePhoneVerificationMessage(deps, { phone: PHONE, text: started.message })).toEqual({ kind: "not_found" });
+    for (let i = 0; i < 4; i++) await startPhoneVerification(deps, { userId, device: null });
+    await expect(startPhoneVerification(deps, { userId, device: null })).rejects.toBeInstanceOf(RateLimitedError);
   });
 });

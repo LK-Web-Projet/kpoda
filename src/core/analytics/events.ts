@@ -20,6 +20,16 @@ const amount = z.number().int().min(0).nullable();
 export const ANALYTICS_EVENTS = {
   // Comptes
   "user.signed_up": z.strictObject({ channel: via, method: z.enum(["google", "email", "whatsapp"]) }),
+  "user.onboarded": z.strictObject({
+    phoneVerified: z.boolean(),
+    services: z.number().int().min(0),
+    reminderDay: z.number().int().min(1).max(28),
+    reminderHour: z.number().int().min(0).max(23),
+    profileAnswers: z.number().int().min(0).max(3),
+  }),
+  "settings.updated": z.strictObject({ section: z.enum(["reminders", "profile", "consents"]), via }),
+  "support.contacted": z.strictObject({ category: z.string().max(40), via }),
+  "account.deleted": z.strictObject({ services: z.number().int().min(0), days: z.number().int().min(0) }),
 
   // Services
   "service.previewed": z.strictObject({ provider, outcome: syncOutcome, dues: z.number().int().min(0) }),

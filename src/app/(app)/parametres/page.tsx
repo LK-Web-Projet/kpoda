@@ -1,36 +1,50 @@
-import { ChevronRight, LogOut, MonitorSmartphone, ShieldCheck } from "lucide-react";
+import { ChevronRight, CircleCheck, CircleHelp, LogOut, MessageCircle, MonitorSmartphone, ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
+import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
+import { CommuneSelect, HouseholdSelect, ReminderFields } from "@/components/kpoda/settings-fields";
 import { ThemeSwitcher } from "@/components/kpoda/theme-switcher";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { maskEmail } from "@/core/auth";
+import { maskPhone } from "@/core/format";
+import { getProfile } from "@/core/profile";
+import { updateProfileAction, updateRemindersAction } from "@/server/actions/account";
 import { logoutAction } from "@/server/actions/auth";
+import { requireMember } from "@/server/auth/session";
+import { profileDeps } from "@/server/services/deps";
 
-export const metadata: Metadata = { title: "Paramètres" };
+export const metadata: Metadata = { title: "Réglages" };
 
 const rows = [
+  { href: "/destinataires", label: "Destinataires", hint: "Des proches qui reçoivent aussi vos rappels", icon: MessageCircle },
   { href: "/parametres/appareils", label: "Mes appareils", hint: "Où votre compte est connecté", icon: MonitorSmartphone },
   { href: "/parametres/donnees", label: "Mes données", hint: "Consentements, export, suppression", icon: ShieldCheck },
+  { href: "/aide", label: "Aide", hint: "Questions fréquentes, nous contacter", icon: CircleHelp },
 ] as const;
 
-/** Jour et heure du rappel, préférences et profil arriveront avec les étapes suivantes. */
+/** Réglages (documentation/idéé.md, section 12.2) : rappels, numéro WhatsApp, profil, compte. */
 export default function Page() {
   return (
     <div className="flex flex-col gap-8 py-2">
       <h1 className="font-heading text-3xl font-bold">Réglages</h1>
+      <Suspense fallback={<Skeleton className="h-96 w-full rounded-card" />}>
+        <Settings />
+      </Suspense>
 
       <ThemeSwitcher />
 
-      <section aria-labelledby="compte" className="flex flex-col gap-3">
+      <nav aria-labelledby="compte" className="flex flex-col gap-3">
         <h2 id="compte" className="font-heading text-lg font-bold">
           Compte et sécurité
         </h2>
         <ul className="flex flex-col overflow-hidden rounded-card bg-card ring-1 ring-border">
           {rows.map(({ href, label, hint, icon: Icon }) => (
             <li key={href} className="border-b border-border last:border-b-0">
-              <Link
-                href={href}
-                className="flex min-h-16 items-center gap-3 px-4 py-3 outline-none hover:bg-muted focus-visible:bg-muted"
-              >
+              <Link href={href} className="flex min-h-16 items-center gap-3 px-4 py-3 outline-none hover:bg-muted focus-visible:bg-muted">
                 <Icon aria-hidden className="size-6 text-muted-foreground" />
                 <span className="flex flex-1 flex-col">
                   <span className="text-base font-semibold">{label}</span>
@@ -41,7 +55,7 @@ export default function Page() {
             </li>
           ))}
         </ul>
-      </section>
+      </nav>
 
       <form action={logoutAction}>
         <Button type="submit" variant="outline" size="lg" className="w-full">
@@ -50,5 +64,62 @@ export default function Page() {
         </Button>
       </form>
     </div>
+  );
+}
+
+async function Settings() {
+  const session = await requireMember();
+  const profile = await getProfile(profileDeps(), session.userId);
+  return (
+    <>
+      <section aria-labelledby="whatsapp" className="flex flex-col gap-3 rounded-card bg-card p-4 ring-1 ring-border">
+        <h2 id="whatsapp" className="font-heading text-lg font-bold">
+          Numéro WhatsApp
+        </h2>
+        {profile.phoneVerified && profile.phone ? (
+          <p className="flex items-center gap-2 text-base">
+            <CircleCheck aria-hidden className="size-5 text-ok" />
+            <span className="font-heading tracking-wide">{maskPhone(profile.phone)}</span> · vérifié
+          </p>
+        ) : (
+          <p className="text-base text-muted-foreground">Aucun numéro relié : vous ne recevez pas de rappels sur WhatsApp.</p>
+        )}
+        <Link href="/parametres/whatsapp" className={buttonVariants({ variant: "outline", className: "self-start" })}>
+          {profile.phoneVerified ? "Changer de numéro" : "Relier mon numéro"}
+        </Link>
+        {profile.email ? <p className="text-sm text-muted-foreground">Email : {maskEmail(profile.email)}</p> : null}
+      </section>
+
+      <section aria-labelledby="rappels" className="flex flex-col gap-4 rounded-card bg-card p-4 ring-1 ring-border">
+        <h2 id="rappels" className="font-heading text-lg font-bold">
+          Mes rappels
+        </h2>
+        <ActionForm action={updateRemindersAction}>
+          <ReminderFields day={profile.reminderDay} hour={profile.reminderHour} notifications={profile.notifications} />
+          <SubmitButton className="self-start" pendingLabel="Enregistrement…">
+            Enregistrer
+          </SubmitButton>
+        </ActionForm>
+      </section>
+
+      <section aria-labelledby="profil" className="flex flex-col gap-4 rounded-card bg-card p-4 ring-1 ring-border">
+        <h2 id="profil" className="font-heading text-lg font-bold">
+          Mon profil
+        </h2>
+        <ActionForm action={updateProfileAction}>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="prenom" className="text-base font-semibold">
+              Votre prénom (pour vous saluer)
+            </Label>
+            <Input id="prenom" name="displayName" defaultValue={profile.displayName ?? ""} maxLength={40} autoComplete="given-name" />
+          </div>
+          <CommuneSelect value={profile.commune} />
+          <HouseholdSelect value={profile.householdType} />
+          <SubmitButton className="self-start" pendingLabel="Enregistrement…">
+            Enregistrer
+          </SubmitButton>
+        </ActionForm>
+      </section>
+    </>
   );
 }

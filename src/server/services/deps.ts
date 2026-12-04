@@ -5,14 +5,16 @@
 import "server-only";
 import type { Tracker } from "@/core/analytics";
 import { findProvider } from "@/core/providers/registry";
+import type { ProfileDeps } from "@/core/profile";
 import type { ServiceDeps } from "@/core/use-cases";
 import { getConfig } from "@/lib/config";
-import { analyticsSubject, indexValue } from "@/lib/crypto";
+import { analyticsSubject, hashToken, indexValue, randomToken } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { createProviderHttp, minIntervalFromEnv } from "@/lib/providers/http";
 import { prismaConsentStore } from "@/lib/stores/auth";
 import { prismaAuditStore, prismaRateLimitStore } from "@/lib/stores/security";
+import { prismaProfileStore } from "@/lib/stores/profile";
 import { prismaAnalyticsStore, prismaServiceStore } from "@/lib/stores/services";
 
 const log = logger.child({ module: "services" });
@@ -31,6 +33,9 @@ function createTracker(): Tracker {
   };
 }
 
+let tracker: Tracker | undefined;
+const sharedTracker = () => (tracker ??= createTracker());
+
 let cached: ServiceDeps | undefined;
 
 export function serviceDeps(): ServiceDeps {
@@ -42,10 +47,14 @@ export function serviceDeps(): ServiceDeps {
     });
     cached = {
       store: prismaServiceStore(db),
-      crypto: { index: (domain, value) => indexValue(domain, value) },
+      crypto: {
+        index: (domain, value) => indexValue(domain, value),
+        randomToken: () => randomToken(16),
+        tokenHash: hashToken,
+      },
       rateLimits: prismaRateLimitStore(db),
       audit: prismaAuditStore(db),
-      analytics: createTracker(),
+      analytics: sharedTracker(),
       providerContext: (code) => http.forProvider(code),
       findProvider,
       now: () => new Date(),
@@ -53,4 +62,18 @@ export function serviceDeps(): ServiceDeps {
     };
   }
   return cached;
+}
+
+let cachedProfile: ProfileDeps | undefined;
+
+/** Profil, réglages des rappels, consentements par finalité. */
+export function profileDeps(): ProfileDeps {
+  cachedProfile ??= {
+    store: prismaProfileStore(db),
+    consents: prismaConsentStore(db),
+    audit: prismaAuditStore(db),
+    analytics: sharedTracker(),
+    now: () => new Date(),
+  };
+  return cachedProfile;
 }

@@ -13,7 +13,7 @@
 import type { Tracker } from "../analytics";
 import type { SyncCycleStats } from "../engines/circuit-breaker";
 import type { ManualScheduleInput } from "../engines/manual";
-import type { EngineResult, LocalDue } from "../engines/types";
+import type { DueEventType, EngineResult, EventSnapshot, LocalDue } from "../engines/types";
 import type { Identifiers, ProviderContext, ProviderDefinition } from "../providers/contract";
 import type { AuditStore, RateLimitStore } from "../security";
 
@@ -85,6 +85,23 @@ export type ContactRecord = {
   readonly createdAt: Date;
 };
 
+export type DueEventRecord = {
+  readonly id: string;
+  readonly type: DueEventType;
+  readonly before: EventSnapshot | null;
+  readonly after: EventSnapshot | null;
+  readonly occurredAt: Date;
+};
+
+export type PaymentLinkRecord = {
+  /** Empreinte du jeton : le jeton lui-même n'est jamais stocké. */
+  readonly tokenHash: string;
+  readonly serviceAccountId: string;
+  readonly dueId: string | null;
+  readonly createdAt: Date;
+  readonly expiresAt: Date;
+};
+
 export class DuplicateFollowError extends Error {
   override readonly name = "DuplicateFollowError";
 }
@@ -116,7 +133,9 @@ export interface ServiceStore {
 
   // ── Échéances ──
   listDues(accountId: string): Promise<LocalDue[]>;
-  getDue(id: string): Promise<(LocalDue & { readonly serviceAccountId: string }) | null>;
+  getDue(id: string): Promise<(LocalDue & { readonly serviceAccountId: string; readonly periodEnd: Date | null }) | null>;
+  /** Chronologie d'une échéance, de la plus ancienne à la plus récente. */
+  listDueEvents(dueId: string): Promise<DueEventRecord[]>;
   /**
    * Applique un résultat de moteur EN UNE TRANSACTION : créations, mises à jour, événements
    * (un événement dont la dedupeKey existe déjà est ignoré), et en même temps la mise à jour
@@ -134,6 +153,10 @@ export interface ServiceStore {
   ): Promise<{ eventsCreated: number }>;
   /** Pour le disjoncteur : synchronisations réussies d'un fournisseur depuis `since`. */
   syncStats(providerCode: string, since: Date): Promise<SyncCycleStats>;
+
+  // ── Liens de paiement (/p/[jeton]) ──
+  createPaymentLink(data: Omit<PaymentLinkRecord, "createdAt">, now: Date): Promise<void>;
+  findPaymentLink(tokenHash: string): Promise<PaymentLinkRecord | null>;
 
   // ── Échéancier des services manuels ──
   createSchedule(data: ScheduleRecord): Promise<void>;
@@ -162,6 +185,10 @@ export type ServiceDeps = {
   readonly crypto: {
     /** Empreinte HMAC d'une valeur normalisée, séparée par domaine. */
     index(domain: `reference:${string}` | `contact:${string}`, value: string): string;
+    /** Jeton aléatoire (lien de paiement), d'au moins 128 bits, utilisable dans une adresse. */
+    randomToken(): string;
+    /** Empreinte SHA-256 d'un jeton : seule elle est stockée. */
+    tokenHash(token: string): string;
   };
   readonly rateLimits: RateLimitStore;
   readonly audit: AuditStore;

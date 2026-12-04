@@ -22,6 +22,7 @@ export function ServiceCard({
   status,
   statusLabel,
   hint,
+  emptyText = "Rien à payer",
   actions,
   className,
 }: {
@@ -38,6 +39,8 @@ export function ServiceCard({
   statusLabel?: string;
   /** Ex. « avant le 07/12 », « dans 3 jours » */
   hint?: string;
+  /** Texte à la place du montant quand il est null (« Rien à payer », « Montant à définir »). */
+  emptyText?: string;
   actions?: ReactNode;
   className?: string;
 }) {
@@ -65,7 +68,7 @@ export function ServiceCard({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        {amount !== null ? <Amount value={amount} size="md" /> : <span className="text-base text-muted-foreground">Rien à payer</span>}
+        {amount !== null ? <Amount value={amount} size="md" /> : <span className="text-base text-muted-foreground">{emptyText}</span>}
         <StatusBadge status={status} label={statusLabel} />
       </div>
 

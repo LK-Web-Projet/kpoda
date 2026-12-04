@@ -1,0 +1,113 @@
+/**
+ * Profil, réglages des rappels, consentements, fin de l'inscription (étape 6).
+ */
+import { describe, expect, it } from "vitest";
+import { createMemoryTracker } from "@/core/analytics";
+import { ValidationError } from "@/core/errors";
+import {
+  COMMUNES,
+  completeOnboarding,
+  getConsents,
+  getProfile,
+  type ProfileDeps,
+  updateConsents,
+  updateProfile,
+  updateReminderSettings,
+} from "@/core/profile";
+import { createMemoryConsentStore, createMemoryProfileStore } from "@/core/profile/memory-store";
+import type { AuditEntry } from "@/core/security";
+
+function setup() {
+  const store = createMemoryProfileStore();
+  const consents = createMemoryConsentStore();
+  const audits: AuditEntry[] = [];
+  const { tracker, records } = createMemoryTracker();
+  const now = new Date("2026-12-04T10:00:00Z");
+  store.add("u1");
+  const deps: ProfileDeps = { store, consents, audit: { append: async (e) => void audits.push(e) }, analytics: tracker, now: () => now };
+  return { deps, store, consents, audits, records, now };
+}
+
+describe("profil et réglages", () => {
+  it("les 77 communes, sans doublon", () => {
+    expect(COMMUNES).toHaveLength(77);
+    expect(new Set(COMMUNES).size).toBe(77);
+  });
+
+  it("valeurs par défaut : le 25 à 8 h, tous les messages activés", async () => {
+    const { deps } = setup();
+    const profile = await getProfile(deps, "u1");
+    expect(profile).toMatchObject({ reminderDay: 25, reminderHour: 8, phoneVerified: false });
+    expect(Object.values(profile.notifications).every(Boolean)).toBe(true);
+  });
+
+  it("rappels : jour 1–28, heure 6–21 ; les types non cochés sont désactivés", async () => {
+    const { deps, records } = setup();
+    await updateReminderSettings(deps, { userId: "u1", via: "web", reminderDay: "5", reminderHour: "19", notifications: ["due_soon", "new_due"] });
+    const profile = await getProfile(deps, "u1");
+    expect(profile).toMatchObject({ reminderDay: 5, reminderHour: 19 });
+    expect(profile.notifications).toEqual({ new_due: true, due_soon: true, settled: false, monthly_summary: false, expiring: false });
+    expect(records.at(-1)).toMatchObject({ name: "settings.updated", properties: { section: "reminders", via: "web" } });
+
+    for (const [day, hour] of [[29, 8], [0, 8], [10, 22], [10, 5], ["abc", 8]] as const) {
+      await expect(
+        updateReminderSettings(deps, { userId: "u1", via: "web", reminderDay: day, reminderHour: hour, notifications: [] }),
+      ).rejects.toBeInstanceOf(ValidationError);
+    }
+  });
+
+  it("profil : listes fermées, prénom nettoyé", async () => {
+    const { deps } = setup();
+    await updateProfile(deps, { userId: "u1", via: "web", displayName: "  Awa\u0000 <b>  ", commune: "Abomey-Calavi", householdType: "family" });
+    expect(await getProfile(deps, "u1")).toMatchObject({ displayName: "Awa b", commune: "Abomey-Calavi", householdType: "family" });
+    await updateProfile(deps, { userId: "u1", via: "web", commune: "" });
+    expect((await getProfile(deps, "u1")).commune).toBeNull();
+    await expect(updateProfile(deps, { userId: "u1", via: "web", commune: "Paris" })).rejects.toBeInstanceOf(ValidationError);
+    await expect(updateProfile(deps, { userId: "u1", via: "web", householdType: "roi" })).rejects.toBeInstanceOf(ValidationError);
+  });
+});
+
+describe("fin de l'inscription", () => {
+  it("enregistre rappels, réponses facultatives et choix IA, une seule fois", async () => {
+    const { deps, store, consents, audits, records, now } = setup();
+    store.follows.set("u1", 1);
+    const input = {
+      userId: "u1",
+      reminderDay: 25,
+      reminderHour: 8,
+      notifications: ["new_due", "due_soon", "settled", "monthly_summary", "expiring"],
+      commune: "Cotonou",
+      householdType: "",
+      acquisitionSource: "friend",
+      modelTraining: false,
+    };
+    expect(await completeOnboarding(deps, input)).toEqual({ alreadyDone: false });
+    expect(await getProfile(deps, "u1")).toMatchObject({ onboardedAt: now, commune: "Cotonou", householdType: null, acquisitionSource: "friend" });
+    expect(consents.records).toEqual([expect.objectContaining({ purpose: "model_training", granted: false })]);
+    expect(audits.map((a) => a.action)).toEqual(["consent.update"]);
+    expect(records.at(-1)).toMatchObject({
+      name: "user.onboarded",
+      properties: { phoneVerified: false, services: 1, reminderDay: 25, reminderHour: 8, profileAnswers: 2 },
+    });
+
+    expect(await completeOnboarding(deps, { ...input, modelTraining: true })).toEqual({ alreadyDone: true });
+    expect(consents.records).toHaveLength(1);
+  });
+});
+
+describe("consentements par finalité (Mes données)", () => {
+  it("par défaut : mesure d'usage oui, IA et nouveautés non ; seuls les changements sont enregistrés", async () => {
+    const { deps, consents, audits } = setup();
+    expect(await getConsents(deps, "u1")).toEqual({ analytics: true, model_training: false, marketing: false });
+
+    expect(await updateConsents(deps, { userId: "u1", via: "web", choices: { analytics: false, model_training: false, marketing: true } })).toEqual({
+      changed: ["analytics", "marketing"],
+    });
+    expect(await getConsents(deps, "u1")).toEqual({ analytics: false, model_training: false, marketing: true });
+    expect(consents.records.map((r) => `${r.purpose}:${r.granted}`)).toEqual(["analytics:false", "marketing:true"]);
+    expect(audits).toHaveLength(1);
+
+    expect(await updateConsents(deps, { userId: "u1", via: "web", choices: { analytics: false } })).toEqual({ changed: [] });
+    expect(consents.records).toHaveLength(2);
+  });
+});
