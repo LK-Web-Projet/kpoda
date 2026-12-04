@@ -37,6 +37,24 @@
 
 ## Journal
 
+### 2026-12-04 · Configuration locale : emails (Brevo) et connexion Google
+**Type** : Configuration
+**Commit** : aucun (seul le fichier `.env` local change ; il n'est jamais commité)
+
+**Quoi** :
+- Ajout dans `.env` des variables Google, Brevo, WhatsApp et Turnstile, laissées vides au départ.
+- L'utilisateur a rempli `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `BREVO_API_KEY` et `EMAIL_FROM` (adresse validée dans Brevo).
+- Formats vérifiés sans lire les valeurs : ID Google en `.apps.googleusercontent.com`, clé Brevo en `xkeysib-`, `EMAIL_FROM` au format `Nom <adresse>`, `APP_URL` à `http://localhost:3000`.
+
+**Pourquoi** : rendre la connexion par Google et par code email réellement utilisable. Sans ces clés, le bouton Google est masqué et le code email ne s'affiche que dans le terminal.
+
+**Reste à faire / points d'attention**
+- WhatsApp (Meta) : reporté, faute de compte développeur Meta pour l'instant ; le simulateur `/simulateur-whatsapp` le remplace en développement.
+- Turnstile : à configurer avant la mise en production.
+- Production : ajouter l'URI de redirection Google du domaine définitif et authentifier le domaine d'envoi dans Brevo (SPF, DKIM, DMARC).
+
+---
+
 ### 2026-12-04 · Étape 6 – Application web (inscription, services, réglages, mes données, pages publiques)
 **Type** : Fonctionnalité · Sécurité · Données
 **Commit** : non commité (branche `etape-6-web`, créée depuis `develop` à `57b8b22`)
