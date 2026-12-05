@@ -4,7 +4,8 @@
  * Pour une échéance ouverte avec une date limite, produit AU PLUS UN rappel par passage :
  * - « bientôt » (due_soon) : le seuil le plus serré atteint parmi `daysBefore` (ex. J-3) ;
  * - « aujourd'hui » (due_today) : le jour J, si 0 figure dans `daysBefore` ;
- * - « en retard » (overdue) : J+1, J+8, J+15 (3 fois au plus).
+ * - « en retard » (overdue) : J+1, J+8, J+15 (3 fois au plus) ; jamais pour un abonnement
+ *   (RENEWAL) : la synchronisation le passe en EXPIRED et produit « expiré » (expired).
  *
  * Chaque rappel a une clé de déduplication (DueEvent.dedupeKey, unique en base) :
  * relancer la tâche, ou la lancer après une panne, ne renvoie jamais deux fois le même rappel.
@@ -26,6 +27,7 @@ export function reminderFor(
   const after = { dueDate: isoDay(due.dueDate), balance: due.balance, daysLeft };
 
   if (daysLeft < 0) {
+    if (due.type === "RENEWAL") return null;
     const late = -daysLeft;
     const step = OVERDUE_STEPS.filter((d) => late >= d).length; // 1, 2 ou 3
     if (step === 0) return null;

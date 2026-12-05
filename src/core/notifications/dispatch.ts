@@ -22,7 +22,16 @@ import { isAutomatic, type ProviderDefinition } from "../providers/contract";
 import { PAYMENT_LINK_TTL_DAYS } from "../use-cases/payments";
 import { settledNotificationsHeld } from "../use-cases/sync";
 import type { AccountRecord, FollowRecord } from "../use-cases/types";
-import { ACTION_EVENTS, contactMessage, type MessageLine, preferenceFor, sortLines, type SummaryBlock, userMessage } from "./compose";
+import {
+  ACTION_EVENTS,
+  contactMessage,
+  followSwitchFor,
+  type MessageLine,
+  preferenceFor,
+  sortLines,
+  type SummaryBlock,
+  userMessage,
+} from "./compose";
 import { DEFAULT_WINDOW, isInWindow, isSummaryDue, monthKey, summaryDaysFor, windowFor } from "./schedule";
 import {
   type DeliveryInput,
@@ -119,10 +128,15 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
     const preference = preferenceFor(event.type, event.due.type);
     if (now.getTime() - event.occurredAt.getTime() > STALE_AFTER_MS) return { outcome: "stale" };
     if (ACTION_EVENTS.has(event.type) && !isOpen(event.due.status)) return { outcome: "stale" };
+    // Renouvelé entre-temps : « expiré » n'est plus vrai.
+    if (event.type === "expired" && event.due.status !== "EXPIRED") return { outcome: "stale" };
     if (event.type === "settled" && event.due.settledBy === "user") return { outcome: "self" };
     if (event.type === "settled" && (await settledHeld(resolved.account.providerCode))) return { outcome: "wait" };
     if (follow.muted) return { outcome: "muted" };
     if (preference === null || recipient.notifications[preference] === false) return { outcome: "preference" };
+    // Cases du service : « Nouvelle facture disponible », « Rappel avant la date ».
+    const serviceSwitch = followSwitchFor(event.type);
+    if (serviceSwitch && !follow[serviceSwitch]) return { outcome: "preference" };
     if (!recipient.phone && recipient.contacts.length === 0) return { outcome: "no_channel" };
     if (!isInWindow(now, windowFor(recipient.reminderHour), recipient.timezone)) return { outcome: "wait" };
     return { outcome: "sent" };
@@ -181,6 +195,7 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
           balance: event.due.balance,
           dueDate: event.due.dueDate,
           payUrl: ACTION_EVENTS.has(event.type) ? await payUrlFor(event, resolved.provider) : null,
+          renewedUntil: event.type === "renewed" ? dayOf(event.after?.expiresAt) : null,
         });
       }
       const eventIds = included.map((i) => i.event.id);
@@ -314,6 +329,13 @@ async function retryUnsent(deps: NotificationDeps, now: Date): Promise<{ sent: n
     else failed += 1;
   }
   return { sent, failed };
+}
+
+/** « 2027-01-01 » (instantané d'événement) → date ; sinon null. */
+function dayOf(value: unknown): Date | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 function groupBy<T>(items: readonly T[], key: (item: T) => string): Map<string, T[]> {

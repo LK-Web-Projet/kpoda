@@ -516,6 +516,18 @@ export const canalPlus = defineProvider({
 
 > Si Canal+ n'expose pas d'API exploitable, on lance quand même le service en `MANUAL` : le client saisit sa formule et sa date d'expiration et reçoit les mêmes rappels.
 
+### 7.7 Premier abonnement automatique : CanalBox (étape 7 bis, 2026-12-05)
+
+CanalBox (internet par fibre) n'a pas d'API publique. Sa **page de réabonnement**, hébergée par la plateforme de paiement pawaPay (`https://canalbox.ppay.link/<code>`), contient toutes les informations dans une ligne de script `var globalData = {…}` : date de fin (`user.endDate`), état (`user.status` : Active / Inactive), formule (`user.previousOffer`, `offers`), prix d'un mois (`currentAmount.amount`), nom masqué (`user.name`).
+
+- Code : `src/core/providers/canalbox/`. Le JSON est extrait puis **vérifié champ par champ** (Zod), jamais exécuté.
+- Code inconnu : la page répond 200 avec `var errorType = "VERIFY_ERROR_WRONG_BOX_NO"` → « référence introuvable ».
+- La page doit concerner le box demandé (`user.boxNumber` se termine par le code) ; la devise doit être le FCFA.
+- La personne peut taper le code ou **coller le lien entier** ; la casse saisie est gardée pour l'adresse, la clé de compte l'ignore.
+- **Données personnelles** : la page donne aussi le nom complet (`currentAmount.accountName`) : il n'est **jamais lu**. Le code donne accès à la page et au paiement : chiffré en base, jamais dans un message ni dans les journaux.
+- Le bouton « Renouveler » mène directement à cette page (paiement Mobile Money déjà rempli).
+- Fragilité : page non officielle, qui peut changer sans préavis. Un format inattendu ne modifie rien et alerte l'équipe (« fournisseur en panne »). Une lecture par jour et par box.
+
 ---
 
 ## 8. Modèle de données (Prisma)
@@ -1003,11 +1015,13 @@ export function diffBills(local: DueRow[], remote: NormalizedDue[], now: Date): 
 « En retard » n'est **pas** un état stocké : il est calculé (`dueDate < aujourd'hui` et statut ≠ `SETTLED`).
 
 ### 9.2 `SUBSCRIPTION` (Canal+, box…)
-- L'état du compte contient `expiresAt` (et `formula`).
+- L'état du compte contient `expiresAt` (et `formula`, `speed`, `amount`, `active`).
 - Une échéance `RENEWAL` d'identifiant `renew-<date d'expiration>` est ouverte pour chaque période.
 - Si `expiresAt` avance → l'ancienne échéance passe en `SETTLED`, événement `renewed`, puis une nouvelle échéance est ouverte.
 - Si aujourd'hui > `expiresAt` sans renouvellement → `EXPIRED`, événement `expired`.
-- Les rappels `expiring` (J-7, J-3, J-1) sont produits par la tâche quotidienne, avec un `dedupeKey`.
+- Les rappels `expiring` (J-7, J-3, J-1 et le jour J) sont produits par la tâche quotidienne, avec un `dedupeKey`. Jamais de rappel « en retard » : l'expiration a son propre message.
+- La nouvelle période n'est pas annoncée comme une « nouvelle facture » : le message « renouvelé jusqu'au … » suffit.
+- Formule changée avant paiement : le montant de l'échéance ouverte suit.
 
 ### 9.3 `MANUAL` (loyer, scolarité…)
 - La tâche `generate-manual-dues` crée chaque jour les échéances arrivant dans les 7 jours, d'après `ManualSchedule`, puis avance `nextDueDate`.
@@ -1211,6 +1225,15 @@ Rappel {{1}} : {{2}} de {{3}} FCFA arrive à échéance le {{4}}.
 
 ### 11.6 Regroupement
 Plusieurs événements pour un même utilisateur lors d'un passage de `dispatch-events` → **un seul message** regroupé.
+
+**Choix par service (étape 7 bis, 2026-12-05).** En plus des types de messages des Réglages (valables pour tous les services), chaque service suivi a deux cases (`Follow.notifyNew`, `Follow.notifyReminders`, cochées par défaut) :
+
+| Case | Événements | Montrée pour |
+|---|---|---|
+| « Nouvelle facture disponible » (« Annonce de la prochaine échéance » pour un service manuel) | `appeared`, `created` | Factures, services manuels |
+| « Rappel avant la date » | `due_soon`, `due_today`, `overdue`, `reopened`, `expired` | Tous ; pour un abonnement : « Rappel avant la fin de l'abonnement » |
+
+Un message part seulement si le type est activé dans les Réglages **et** la case du service cochée. « Réglée » et « renouvelé » ne dépendent que des Réglages. « Couper les rappels de ce service » (`Follow.muted`) coupe tout.
 
 ### 11.7 Lien de paiement
 - `https://<domaine>/p/<token>` → page qui affiche la référence avec un bouton **Copier**, le montant et un bouton **Payer sur le site officiel**.

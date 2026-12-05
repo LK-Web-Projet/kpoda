@@ -1,0 +1,13 @@
+{
+  "description": "Code au bon format mais inconnu de CanalBox (la page répond quand même 200).",
+  "source": "Réponse réelle capturée le 2026-12-05 (GET /ZZ000000), abrégée",
+  "reference": "ZZ000000",
+  "response": {
+    "status": 200,
+    "contentType": "text/html",
+    "body": "<!DOCTYPE html>\n<html lan g=\" en \">\n  <head>\n    <meta charset=\"utf-8\" />\n    <link href=\"/assets/css/bootstrap5.css\" rel=\"stylesheet\" />\n    <title></title>\n    <script>\n      var routerName = window.location.href.split(\"/\").pop();\n      var errorType = \"VERIFY_ERROR_WRONG_BOX_NO\";\n    </script>\n  </head>\n  <body>\n    <div class=\"CenterContainer\"><img src=\"/assets/images/canalbox.svg\" id=\"canalBoxLogo\" /></div>\n    <script src=\"/assets/js/app.js\"></script>\n  </body>\n</html>\n"
+  },
+  "expect": {
+    "error": "INVALID_REFERENCE"
+  }
+}

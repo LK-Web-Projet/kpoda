@@ -18,9 +18,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { NotFoundError } from "@/core/errors";
-import { formatDueHint, formatFullDate } from "@/core/format";
-import { type DueView, getServiceHistory } from "@/core/use-cases";
-import { markDuePaidAction, muteServiceAction, refreshServiceAction, renameServiceAction } from "@/server/actions/services";
+import { calendarDaysFrom, formatDueHint, formatFullDate } from "@/core/format";
+import { type DueView, getServiceHistory, type ServiceView } from "@/core/use-cases";
+import {
+  markDuePaidAction,
+  muteServiceAction,
+  refreshServiceAction,
+  renameServiceAction,
+  serviceAlertsAction,
+} from "@/server/actions/services";
 import { requireMember } from "@/server/auth/session";
 import { serviceDeps } from "@/server/services/deps";
 
@@ -57,6 +63,7 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
   const { service, history, averageAmount } = data;
   const now = new Date();
   const automatic = service.kind !== "MANUAL";
+  const subscription = service.kind === "SUBSCRIPTION";
   const bars = [...service.openDues, ...history]
     .filter((d): d is DueView & { amount: number; dueDate: Date } => d.amount !== null && d.dueDate !== null)
     .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())
@@ -81,11 +88,11 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
       </header>
 
       {automatic ? (
-        <section aria-label="Compteur" className="flex flex-col gap-3 rounded-card bg-card p-4 ring-1 ring-border">
+        <section aria-label={subscription ? "Abonnement" : "Compteur"} className="flex flex-col gap-3 rounded-card bg-card p-4 ring-1 ring-border">
           {service.reference ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="flex flex-col">
-                <span className="text-sm text-muted-foreground">Référence abonné</span>
+                <span className="text-sm text-muted-foreground">{service.referenceLabel}</span>
                 <span className="font-heading text-lg font-bold tracking-wider">{service.reference}</span>
               </p>
               <CopyButton value={service.reference} />
@@ -97,6 +104,7 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
               <RevealHolder followId={service.followId} masked={service.holderNameMasked} />
             </div>
           ) : null}
+          {subscription ? <SubscriptionDetails service={service} now={now} /> : null}
           <SyncStamp
             at={service.lastSyncedAt}
             now={now}
@@ -145,7 +153,7 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
         )}
       </section>
 
-      {automatic && service.openDues.length > 0 ? (
+      {automatic && !subscription && service.openDues.length > 0 ? (
         <section id="payer" aria-labelledby="payer-titre" className="flex scroll-mt-20 flex-col gap-3 rounded-card bg-card p-4 ring-1 ring-border">
           <h2 id="payer-titre" className="font-heading text-xl font-bold">
             Payer
@@ -207,6 +215,7 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
             </SubmitButton>
           </div>
         </ActionForm>
+        <ServiceAlerts service={service} />
         <ActionForm action={muteServiceAction} hidden={{ followId: service.followId, muted: service.muted ? "0" : "1" }}>
           <p className="text-base">
             {service.muted ? "Les rappels de ce service sont coupés." : "Vous recevez les rappels de ce service."}
@@ -220,6 +229,105 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
         </div>
       </section>
     </>
+  );
+}
+
+/** Abonnement (CanalBox…) : date de fin, état de la connexion, formule, bouton « Renouveler ». */
+function SubscriptionDetails({ service, now }: { service: ServiceView; now: Date }) {
+  const info = service.subscription;
+  const ended = info ? calendarDaysFrom(now, info.expiresAt) < 0 : false;
+  // L'état donné par le fournisseur prime ; à défaut, la date de fin.
+  const active = info?.active ?? (info ? !ended : null);
+  return (
+    <div className="flex flex-col gap-3">
+      {info ? (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="flex flex-col">
+              <span className="text-sm text-muted-foreground">Fin de l&apos;abonnement</span>
+              <span className="font-heading text-lg font-bold">{formatFullDate(info.expiresAt)}</span>
+              <span className="text-sm text-muted-foreground">{ended ? "Date dépassée" : formatDueHint(info.expiresAt, now)}</span>
+            </p>
+            {active === null ? null : active ? (
+              <StatusBadge status="settled" label="Connexion active" />
+            ) : (
+              <StatusBadge status="expired" label="Connexion coupée" />
+            )}
+          </div>
+          {info.formula ? (
+            <p className="flex flex-col">
+              <span className="text-sm text-muted-foreground">Formule</span>
+              <span className="text-base font-semibold">
+                {info.formula}
+                {info.speed ? ` · ${info.speed}` : ""}
+                {info.amount !== null ? ` · ${info.amount.toLocaleString("fr-FR")} FCFA par mois` : ""}
+              </span>
+            </p>
+          ) : null}
+          {info.freeDays ? <p className="text-base">Jours offerts : {info.freeDays}</p> : null}
+        </>
+      ) : (
+        <p className="text-base">Date de fin pas encore connue : touchez « Actualiser ».</p>
+      )}
+      {service.paymentUrl ? (
+        <a href={service.paymentUrl} target="_blank" rel="noopener noreferrer" className={buttonVariants({ size: "lg" })}>
+          <ExternalLink aria-hidden />
+          Renouveler sur le site officiel
+        </a>
+      ) : null}
+      <p className="text-sm text-muted-foreground">Kpoda ne prend jamais votre argent : vous payez directement le fournisseur.</p>
+    </div>
+  );
+}
+
+const checkRow =
+  "flex cursor-pointer items-start gap-3 rounded-control bg-card p-3 ring-1 ring-border has-checked:ring-2 has-checked:ring-primary has-focus-visible:ring-3 has-focus-visible:ring-ring/50";
+
+/** Les deux cases d'un service : ce qu'on reçoit sur WhatsApp pour lui. */
+function ServiceAlerts({ service }: { service: ServiceView }) {
+  const switches =
+    service.kind === "SUBSCRIPTION"
+      ? [
+          {
+            key: "notifyReminders",
+            checked: service.notifyReminders,
+            label: "Rappel avant la fin de l'abonnement",
+            hint: "7 jours, 3 jours et 1 jour avant, le jour même, puis si l'abonnement est coupé",
+          },
+        ]
+      : [
+          {
+            key: "notifyNew",
+            checked: service.notifyNew,
+            label: service.kind === "MANUAL" ? "Annonce de la prochaine échéance" : "Nouvelle facture disponible",
+            hint: service.kind === "MANUAL" ? "Une semaine avant la date" : "Dès que la facture apparaît chez le fournisseur",
+          },
+          {
+            key: "notifyReminders",
+            checked: service.notifyReminders,
+            label: "Rappel avant la date limite",
+            hint: "Quelques jours avant, le jour même, puis en cas de retard",
+          },
+        ];
+  return (
+    <ActionForm action={serviceAlertsAction} hidden={{ followId: service.followId, switches: switches.map((s) => s.key).join(",") }}>
+      <fieldset className="flex flex-col gap-2" disabled={service.muted}>
+        <legend className="mb-2 text-base font-semibold">Messages WhatsApp pour ce service</legend>
+        {switches.map((s) => (
+          <label key={s.key} className={checkRow}>
+            <input type="checkbox" name={s.key} value="1" defaultChecked={s.checked} className="mt-0.5 size-6 shrink-0 accent-primary" />
+            <span className="flex flex-col">
+              <span className="text-base font-medium">{s.label}</span>
+              <span className="text-sm text-muted-foreground">{s.hint}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {service.muted ? <p className="text-sm text-muted-foreground">Réactivez d&apos;abord les rappels de ce service (ci-dessous).</p> : null}
+      <SubmitButton variant="outline" className="self-start" disabled={service.muted}>
+        Enregistrer mes choix
+      </SubmitButton>
+    </ActionForm>
   );
 }
 

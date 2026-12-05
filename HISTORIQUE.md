@@ -37,9 +37,47 @@
 
 ## Journal
 
+### 2026-12-05 · Étape 7 bis – Abonnements (CanalBox) et messages choisis par service
+**Type** : Fonctionnalité · Données · Sécurité
+**Commit** : non commité (branche `etape-7bis-canalbox`, créée depuis `etape-7-automatisation` à `6c7470f`)
+
+**Quoi** :
+- **Fournisseur CanalBox** (`src/core/providers/canalbox/`, famille `SUBSCRIPTION`) : lit la page de réabonnement `canalbox.ppay.link/<code>` (plateforme pawaPay), qui contient `var globalData = {…}`. On en tire la date de fin, l'état de la connexion (Active / Inactive), la formule, le débit, le prix d'un mois et le nom masqué. Le code peut être tapé ou collé avec le lien entier. Le bouton « Renouveler » ouvre directement cette page de paiement.
+- 9 pages enregistrées **aux données fictives** (`fixtures/`) : nominale, coupée, lien collé, code inconnu, erreur inconnue, page sans données, date illisible, page d'un autre box, panne. Le test de contrat commun accepte désormais les abonnements (`expect.state`).
+- **Rappels d'abonnement** : J-7, J-3, J-1, le jour J (`reminders.daysBefore: [7, 3, 1, 0]`), puis « ⛔ abonnement expiré… Renouvelez-le » et « ✅ renouvelé jusqu'au … ». Jamais « en retard » (`reminderFor`) ni « nouvelle facture » (`preferenceFor` : `appeared` d'un `RENEWAL` → aucun message). « Expiré » n'est plus envoyé si l'abonnement a été renouvelé entre-temps. Un changement de formule avant paiement met à jour le montant.
+- **Deux cases par service** : `Follow.notifyNew` (« Nouvelle facture disponible ») et `Follow.notifyReminders` (« Rappel avant la date »), cochées par défaut. Migration `20261205120000_alertes_par_service`. Contrôlées dans `dispatchNotifications` (`followSwitchFor`), réglables sur la page du service (`serviceAlertsAction`), incluses dans « Télécharger mes données ».
+- **Page du service** : pour un abonnement, fin de l'abonnement, badge « Connexion active / coupée », formule et prix, bouton « Renouveler sur le site officiel ». Le nom de la référence vient du fournisseur (« Code de réabonnement »). À l'ajout, l'aperçu montre la date de fin au lieu de « aucune facture ».
+- `InvalidReferenceError` : on peut dire où retrouver sa référence (« sur votre lien de réabonnement CanalBox »).
+- Stockage : `ServiceAccount.state` est écrit en JSON pur (dates en texte ISO) ; `readSubscriptionState` relit la date en texte comme en `Date`.
+- Documentation : `documentation/idéé.md` (sections 7.7, 9.2, 11.6) et `documentation/pipeline.md` (étape 7 bis).
+
+**Pourquoi** : l'utilisateur veut des rappels avant la date de fin de ses services prépayés (CanalBox d'abord), et choisir service par service entre « facture disponible » et « rappel avant la date ». CanalBox n'a pas d'API, mais sa page de réabonnement contient les données sous forme de JSON. C'est le premier fournisseur de la famille `SUBSCRIPTION`, prévue depuis l'étape 5.
+
+**Décisions** :
+- CanalBox est classé en `SUBSCRIPTION` (date de fin), pas en `PREPAID`, réservé à un solde (compteur prépayé).
+- Le nom complet que la page affiche (`accountName`) n'est jamais lu : on garde seulement le nom déjà masqué par CanalBox.
+- La casse du code est gardée telle que saisie : l'utilisateur constate que le lien s'écrit toujours sous la forme « DBA08a87 ». La clé de compte l'ignore, donc deux personnes qui suivent le même box partagent le même compte.
+- Les références réelles fournies par l'utilisateur ne sont pas dans le dépôt : tous les exemples sont fictifs (`AB12cd34`).
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Code CanalBox inconnu : réponse « 200 OK » quand même | La page affiche son erreur dans un script (`var errorType = "VERIFY_ERROR_WRONG_BOX_NO"`) | Ce script est lu avant les données ; `WRONG_BOX` → « référence introuvable », toute autre erreur → « format inattendu » |
+| Risque : `state.expiresAt` (Date) mal enregistré dans une colonne JSON | Prisma attend du JSON pur | Aller-retour `JSON.stringify` avant l'écriture ; lecture tolérante (`readSubscriptionState`) |
+| `\d` devenu `d` dans `dispatch.ts` | Script d'édition passé par un heredoc (barres obliques inverses perdues, piège déjà connu) | Corrigé avec l'outil Edit |
+| Test « case décochée » : un message reçu quand même le 25/12 | C'était le **résumé du mois** (jour 25 par défaut), qui ne dépend pas de la case | Comportement voulu ; le test place le résumé le 15 |
+
+**Reste à faire / points d'attention** :
+- Appliquer la migration (`pnpm db:deploy`), puis `pnpm db:seed` (crée CANALBOX en BETA) et `pnpm kpoda activer CANALBOX`.
+- Tester avec un vrai code CanalBox depuis le site : « Ajouter un service » → CanalBox → « Vérifier ».
+- Page non officielle : elle peut changer sans préavis. L'alerte « fournisseur en panne » de l'étape 7 le signalera. Idéalement, demander un jour à CanalBox ou pawaPay si cet usage leur convient.
+- Le résumé du mois parle encore de « factures » pour un abonnement (« 1 facture ») : formulation à revoir avec les modèles Meta (étape 8).
+
+---
+
 ### 2026-12-04 · Tester l'application depuis un téléphone (tunnel)
 **Type** : Configuration
-**Commit** : non commité (branche `etape-7-automatisation`)
+**Commit** : `6c7470f` – add: Tester l'application depuis un téléphone (tunnel) (même commit que l'étape 7)
 
 **Quoi** :
 - `next.config.ts` : si `APP_URL` n'est pas `localhost`, son hôte est ajouté à `allowedDevOrigins` et à `experimental.serverActions.allowedOrigins`.
@@ -57,7 +95,7 @@
 
 ### 2026-12-04 · Étape 7 – Automatisation (worker pg-boss, rappels WhatsApp, purge, surveillance)
 **Type** : Fonctionnalité · Données · Sécurité
-**Commit** : non commité (branche `etape-7-automatisation`, créée depuis `develop` à `ec425ef`)
+**Commit** : `6c7470f` – add: Tester l'application depuis un téléphone (tunnel) (branche `etape-7-automatisation`, créée depuis `develop` à `ec425ef` ; ce commit contient aussi l'étape 7)
 
 **Quoi**
 - **Noyau des notifications** (`src/core/notifications/`) :

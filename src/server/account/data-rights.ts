@@ -46,6 +46,8 @@ export async function exportUserData(userId: string, now: Date) {
       select: {
         label: true,
         muted: true,
+        notifyNew: true,
+        notifyReminders: true,
         createdAt: true,
         serviceAccount: {
           select: {
@@ -87,6 +89,8 @@ export async function exportUserData(userId: string, now: Date) {
     services: follows.map((f) => ({
       label: f.label,
       muted: f.muted,
+      notifyNewDue: f.notifyNew,
+      notifyReminders: f.notifyReminders,
       followedSince: f.createdAt,
       provider: f.serviceAccount.providerCode,
       identifiers: safeJson(f.serviceAccount.identifiers),

@@ -137,6 +137,16 @@
 
 > ✅ Critère vérifié le 2026-12-04 par `tests/core/notifications.test.ts` : 7 jours simulés au quart d'heure, avec deux personnes qui suivent le même compteur à des heures différentes, un proche et un loyer. Chaque tâche passe deux fois par quart d'heure, sans aucun doublon. Migration `20261204210000_automatisation` à appliquer (`pnpm db:deploy`), puis lancer `pnpm worker`, qui demande une base acceptant plusieurs connexions (Prisma Postgres en ligne).
 
+### Étape 7 bis – Abonnements (CanalBox) et messages choisis par service
+`src/core/providers/canalbox/` · `src/core/engines/subscription.ts` · `src/core/notifications/`
+- [x] Fournisseur CanalBox (famille `SUBSCRIPTION`) : lecture de la page de réabonnement, date de fin, formule, connexion active ou coupée
+- [x] Rappels d'abonnement : J-7, J-3, J-1, le jour J, puis « coupé » et « renouvelé jusqu'au … » ; jamais « en retard » ni « nouvelle facture »
+- [x] Deux cases sur chaque service : « Nouvelle facture disponible » et « Rappel avant la date »
+
+**Fini quand** : un abonnement simulé reçoit chaque rappel avant sa date de fin, une seule fois, puis « coupé » ou « renouvelé » ; une case décochée coupe ses messages et eux seuls.
+
+> ✅ Critère vérifié le 2026-12-05 par `tests/core/notifications.test.ts` (abonnement CanalBox simulé du 21/12 au 09/01) et `tests/providers/contract.test.ts` (pages CanalBox enregistrées, données fictives). Migration `20261205120000_alertes_par_service` à appliquer (`pnpm db:deploy`), puis `pnpm db:seed` pour créer le fournisseur CanalBox (en BETA) et `pnpm kpoda activer CANALBOX` pour le montrer à tous.
+
 ### Étape 8 – WhatsApp
 `src/channels/whatsapp/` · `src/bot/` · `src/app/api/webhooks/whatsapp/`
 - [ ] Webhook : signature vérifiée, idempotence, mise en file

@@ -113,11 +113,25 @@ export function AddServiceForm({
             <p className="flex items-start gap-3 rounded-control bg-muted px-3.5 py-3 text-lg">
               <UserRound aria-hidden className="mt-1 size-5 shrink-0 text-muted-foreground" />
               <span>
-                Ce compteur est-il au nom de <strong className="font-heading tracking-wide">{preview.holderNameMasked}</strong> ?
+                {preview.subscription ? "Cet abonnement est-il" : "Ce compteur est-il"} au nom de <strong className="font-heading tracking-wide">{preview.holderNameMasked}</strong> ?
               </span>
             </p>
           ) : null}
-          {preview.count === 0 ? (
+          {preview.subscription ? (
+            <div className="flex flex-col gap-1 text-base">
+              <p>
+                Fin de l&apos;abonnement : <strong className="font-heading">{preview.subscription.endDate}</strong>
+                {preview.subscription.active === false ? " (connexion coupée)" : preview.subscription.active ? " (connexion active)" : ""}
+              </p>
+              {preview.subscription.formula ? (
+                <p>
+                  Formule : {preview.subscription.formula}
+                  {preview.subscription.price ? `, ${preview.subscription.price} par mois` : ""}
+                </p>
+              ) : null}
+              <p>Nous vous préviendrons 7 jours, 3 jours et 1 jour avant la fin, puis le jour même.</p>
+            </div>
+          ) : preview.count === 0 ? (
             <p className="text-base">Aucune facture à payer pour le moment. 👍 Nous vous préviendrons dès qu&apos;une nouvelle arrive.</p>
           ) : (
             <div className="flex flex-col gap-2">

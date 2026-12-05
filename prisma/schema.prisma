@@ -146,7 +146,9 @@ model Follow {
   serviceAccount   ServiceAccount @relation(fields: [serviceAccountId], references: [id], onDelete: Cascade)
   label            String? // « Maison Calavi », « Chez maman »
   role             String         @default("owner") // owner, viewer
-  muted            Boolean        @default(false)
+  muted            Boolean        @default(false) // tous les messages de ce service coupés
+  notifyNew        Boolean        @default(true) // case « Nouvelle facture disponible »
+  notifyReminders  Boolean        @default(true) // case « Rappel avant la date » (limite, fin d'abonnement)
   createdAt        DateTime       @default(now())
 
   @@unique([userId, serviceAccountId])

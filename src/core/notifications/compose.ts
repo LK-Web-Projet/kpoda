@@ -22,12 +22,16 @@ import type { DueType } from "../providers/contract";
 /** Au-delà, le message renvoie vers le site. */
 export const MAX_LINES_PER_MESSAGE = 8;
 
-/** Type de message (réglages de la personne) dont dépend un événement ; null = jamais envoyé. */
+/**
+ * Type de message (réglages de la personne) dont dépend un événement ; null = jamais envoyé.
+ * Un abonnement n'a pas de « facture disponible » : sa nouvelle période est annoncée par
+ * « renouvelé jusqu'au … » (renewed), puis rappelée avant la date de fin.
+ */
 export function preferenceFor(type: DueEventType, dueType: DueType): NotificationType | null {
   switch (type) {
     case "appeared":
     case "created":
-      return "new_due";
+      return dueType === "RENEWAL" ? null : "new_due";
     case "due_soon":
     case "due_today":
     case "overdue":
@@ -39,6 +43,28 @@ export function preferenceFor(type: DueEventType, dueType: DueType): Notificatio
     case "partially_paid":
     case "renewed":
       return "settled";
+  }
+}
+
+/**
+ * Case cochée sur le service (Follow) dont dépend un événement :
+ * - notifyNew : « Nouvelle facture disponible » ;
+ * - notifyReminders : « Rappel avant la date » (bientôt, aujourd'hui, en retard, expiré) ;
+ * - null : toujours envoyé si le type de message est activé (réglée, renouvelé).
+ */
+export function followSwitchFor(type: DueEventType): "notifyNew" | "notifyReminders" | null {
+  switch (type) {
+    case "appeared":
+    case "created":
+      return "notifyNew";
+    case "due_soon":
+    case "due_today":
+    case "overdue":
+    case "reopened":
+    case "expired":
+      return "notifyReminders";
+    default:
+      return null;
   }
 }
 
@@ -78,6 +104,8 @@ export type MessageLine = {
   readonly dueDate: Date | null;
   /** Lien /p/… vers la page de paiement (services automatiques, échéance ouverte). */
   readonly payUrl: string | null;
+  /** Abonnement renouvelé : nouvelle date de fin. */
+  readonly renewedUntil?: Date | null;
 };
 
 export type SummaryBlock = {
@@ -115,9 +143,9 @@ export function eventLine(line: MessageLine, now: Date, timeZone = DEFAULT_TIMEZ
     case "settled":
       return `✅ ${name} : facture${line.amount !== null ? ` de ${formatFcfa(line.amount)}` : ""} réglée. Merci !`;
     case "renewed":
-      return `✅ ${name} : abonnement renouvelé.`;
+      return `✅ ${name} : abonnement renouvelé${line.renewedUntil ? ` jusqu'au ${formatFullDate(line.renewedUntil, timeZone)}` : ""}. Merci !`;
     case "expired":
-      return `⛔ ${name} : abonnement expiré${date ? ` le ${date}` : ""}.`;
+      return `⛔ ${name} : abonnement expiré${date ? ` le ${date}` : ""}. Renouvelez-le pour retrouver le service.`;
   }
 }
 

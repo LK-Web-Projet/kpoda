@@ -18,10 +18,12 @@ import {
   securityAlerts,
 } from "@/core/automation";
 import { createMemoryAutomationStore } from "@/core/automation/memory-store";
+import { diffSubscription, type LocalDue, readSubscriptionState, reminderFor } from "@/core/engines";
 import { localParts } from "@/core/format";
 import {
   dispatchNotifications,
   eventLine,
+  followSwitchFor,
   isSummaryDue,
   type MessageSender,
   preferenceFor,
@@ -424,5 +426,163 @@ describe("tâches quotidiennes et surveillance", () => {
     ]);
     expect(providerAlerts([{ providerCode: "SBEE", total: 4, failed: 4 }])).toEqual([]);
     expect(providerAlerts([{ providerCode: "SBEE", total: 10, failed: 3 }]).map((a) => a.key)).toEqual(["provider:SBEE"]);
+  });
+});
+
+// ───────────────────────────── Étape 7 bis : abonnements (CanalBox) et cases par service ─────────────────────────────
+
+const BOX = "AB12cd34";
+/** Page de réabonnement CanalBox (structure réelle, données fictives). */
+const canalBoxPage = (endDate: string, status = "Active"): HttpResult => ({
+  status: 200,
+  contentType: "text/html",
+  body: `<!DOCTYPE html><html><head><script>var globalData = ${JSON.stringify({
+    user: { status, previousOffer: "Start", name: "Awa Koff****", endDate, currentCurrency: "XOF", boxNumber: "ZTEG:AB12CD34" },
+    offers: [{ price: 15000, name: "Start", description: "50Mb/s", currentCurrency: "XOF" }],
+    currentAmount: { success: true, amount: "15000", accountName: "Awa KOFFI EXEMPLE" },
+    language: "fr",
+  })}</script></head><body></body></html>`,
+});
+
+describe("abonnement CanalBox : rappels avant la date de fin, coupure, renouvellement", () => {
+  async function oneBox() {
+    const t = setup("2026-12-20T10:00:00Z");
+    // Résumé du mois le 15 : en dehors des jours simulés.
+    t.notifications.addUser("u1", { phone: U1_PHONE, displayName: "Awa", reminderHour: 8, reminderDay: 15 });
+    t.respond(canalBoxPage("2027-01-01"));
+    const added = await addService(t.deps, { userId: "u1", providerCode: "CANALBOX", fields: { reference: BOX }, label: "Internet maison", via: "web" });
+    return { t, added };
+  }
+
+  /** Une journée : rappels de 7 h 30, puis les tâches à 8 h (heure du Bénin). */
+  async function day(t: Awaited<ReturnType<typeof oneBox>>["t"], date: string) {
+    t.at(`${date}T06:30:00Z`);
+    await produceDailyReminders(t.automation);
+    t.at(`${date}T07:00:00Z`);
+    await t.tick();
+    await t.tick(); // relancée : rien en double
+  }
+
+  it("J-7, J-3, J-1, le jour J, puis « coupé » ; jamais « en retard » ni « nouvelle facture »", async () => {
+    const { t } = await oneBox();
+    const days = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28",
+      "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03", "2027-01-09"];
+    for (const d of days) await day(t, d);
+
+    expect(t.sent.map((m) => stamp(m.at))).toEqual(["12-25 08:00", "12-29 08:00", "12-31 08:00", "01-01 08:00", "01-02 08:00"]);
+    const bodies = t.sent.map((m) => plain(m.body));
+    expect(bodies[0]).toContain("🔔 *Internet maison* : 15 000 FCFA à renouveler avant le 01/01/2027 (dans 7 jours).");
+    expect(bodies[1]).toContain("(dans 3 jours)");
+    expect(bodies[2]).toContain("(demain)");
+    expect(bodies[3]).toContain("⏰ *Internet maison* : 15 000 FCFA à renouveler aujourd'hui.");
+    expect(bodies[4]).toContain("⛔ *Internet maison* : abonnement expiré le 01/01/2027. Renouvelez-le pour retrouver le service.");
+    for (const body of bodies) {
+      expect(body).not.toContain("en retard");
+      expect(body).not.toContain("nouvelle facture");
+      // Le code de réabonnement donne accès à la page de paiement : jamais dans un message.
+      expect(body.toUpperCase()).not.toContain(BOX.toUpperCase());
+    }
+  });
+
+  it("renouvellement constaté : « renouvelé jusqu'au … », sans « nouvelle facture »", async () => {
+    const { t } = await oneBox();
+    await day(t, "2026-12-21");
+    t.respond(canalBoxPage("2027-02-01"));
+    await day(t, "2026-12-22");
+    expect(t.sent).toHaveLength(1);
+    expect(plain(t.sent[0]!.body)).toContain("✅ *Internet maison* : abonnement renouvelé jusqu'au 01/02/2027. Merci !");
+    expect(plain(t.sent[0]!.body)).not.toContain("🧾");
+    const outcomes = [...t.notifications.deliveries.values()].map((d) => d.outcome).sort();
+    expect(outcomes).toEqual(["preference", "sent"]); // « appeared » de la nouvelle période : jamais envoyé
+  });
+
+  it("case « Rappel avant la fin » décochée : aucun rappel pour ce service", async () => {
+    const { t, added } = await oneBox();
+    await updateFollow(t.deps, { userId: "u1", followId: added.followId, notifyReminders: false, via: "web" });
+    for (const d of ["2026-12-25", "2026-12-29"]) await day(t, d);
+    expect(t.sent).toEqual([]);
+    expect([...t.notifications.deliveries.values()].map((d) => d.outcome)).toEqual(["preference", "preference"]);
+  });
+});
+
+describe("cases par service : « Nouvelle facture disponible » et « Rappel avant la date »", () => {
+  it("chaque case ne coupe que ses messages", async () => {
+    const t = setup("2026-12-06T10:00:00Z");
+    t.notifications.addUser("u1", { phone: U1_PHONE, reminderHour: 8 });
+    t.respond(ok(bill("FE800000000001", 6354, 20261210)));
+    const added = await addService(t.deps, { userId: "u1", providerCode: "SONEB", fields: { reference: REF }, label: null, via: "web" });
+    await updateFollow(t.deps, { userId: "u1", followId: added.followId, notifyNew: false, via: "web" });
+
+    // Nouvelle facture : case décochée → rien.
+    t.at("2026-12-07T09:00:00Z");
+    t.respond(ok(bill("FE800000000001", 6354, 20261210), bill("FE800000000002", 4000, 20261220)));
+    await syncAccount(t.deps, { accountId: added.accountId, trigger: "user_web" });
+    await t.tick();
+    expect(t.sent).toEqual([]);
+
+    // Rappel avant la date limite : case cochée → envoyé.
+    t.at("2026-12-08T06:30:00Z");
+    await produceDailyReminders(t.automation);
+    t.at("2026-12-08T07:00:00Z");
+    await t.tick();
+    expect(t.sent).toHaveLength(1);
+    expect(plain(t.sent[0]!.body)).toContain("🔔");
+  });
+
+  it("chaque événement dépend d'une case (ou d'aucune)", () => {
+    expect(followSwitchFor("appeared")).toBe("notifyNew");
+    expect(followSwitchFor("created")).toBe("notifyNew");
+    expect(followSwitchFor("due_soon")).toBe("notifyReminders");
+    expect(followSwitchFor("overdue")).toBe("notifyReminders");
+    expect(followSwitchFor("expired")).toBe("notifyReminders");
+    expect(followSwitchFor("settled")).toBeNull();
+    expect(followSwitchFor("renewed")).toBeNull();
+    expect(preferenceFor("appeared", "RENEWAL")).toBeNull();
+  });
+});
+
+describe("moteur d'abonnement", () => {
+  const due = (over: Partial<LocalDue> = {}): LocalDue => ({
+    id: "d1",
+    externalId: "renew-2027-01-01",
+    type: "RENEWAL",
+    source: "api",
+    status: "OPEN",
+    title: "Réabonnement Start (1 mois)",
+    amount: 15000,
+    balance: 15000,
+    dueDate: new Date("2027-01-01T00:00:00Z"),
+    periodStart: null,
+    settledAt: null,
+    settledBy: null,
+    firstSeenAt: new Date("2026-12-01T00:00:00Z"),
+    lastSeenAt: new Date("2026-12-01T00:00:00Z"),
+    ...over,
+  });
+
+  it("pas de « en retard » pour un abonnement", () => {
+    expect(reminderFor(due(), new Date("2027-01-03T08:00:00Z"), { daysBefore: [7, 3, 1, 0] })).toBeNull();
+    expect(reminderFor(due({ type: "BILL" }), new Date("2027-01-03T08:00:00Z"))?.type).toBe("overdue");
+  });
+
+  it("formule changée avant paiement : le montant suit", () => {
+    const result = diffSubscription([due()], { expiresAt: new Date("2027-01-01T00:00:00Z"), amount: 30000, title: "Réabonnement Premium (1 mois)" }, new Date("2026-12-20T08:00:00Z"));
+    expect(result.updates[0]?.patch).toMatchObject({ amount: 30000, balance: 30000, title: "Réabonnement Premium (1 mois)" });
+    expect(result.events).toEqual([]);
+  });
+
+  it("lit l'état enregistré (date en texte) comme l'état tout juste lu (Date)", () => {
+    const saved = { expiresAt: "2027-01-01T00:00:00.000Z", amount: 15000, formula: "Start", speed: "50Mb/s", active: false };
+    expect(readSubscriptionState(saved)).toEqual({
+      expiresAt: new Date("2027-01-01T00:00:00Z"),
+      active: false,
+      formula: "Start",
+      speed: "50Mb/s",
+      amount: 15000,
+      freeDays: null,
+    });
+    expect(readSubscriptionState({ ...saved, expiresAt: new Date("2027-01-01T00:00:00Z") })?.expiresAt.toISOString()).toBe("2027-01-01T00:00:00.000Z");
+    expect(readSubscriptionState({ expiresAt: "pas une date" })).toBeNull();
+    expect(readSubscriptionState(null)).toBeNull();
   });
 });

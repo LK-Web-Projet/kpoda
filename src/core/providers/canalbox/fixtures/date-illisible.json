@@ -1,0 +1,13 @@
+{
+  "description": "Date de fin dans un format inconnu : rien n'est modifié.",
+  "source": "Réponse fabriquée",
+  "reference": "AB12cd34",
+  "response": {
+    "status": 200,
+    "contentType": "text/html",
+    "body": "<!DOCTYPE html>\n<html lan g=\" en \">\n  <head>\n    <meta charset=\"utf-8\" />\n    <link href=\"/assets/css/bootstrap5.css\" rel=\"stylesheet\" />\n    <title></title>\n     <script>var globalData = {\"user\":{\"status\":\"Active\",\"previousOffer\":\"Start\",\"name\":\"Awa Koff****\",\"inMoveProcess\":false,\"endDate\":\"01/01/2027\",\"currentCurrency\":\"XOF\",\"countrycodeValue\":\"BJ\",\"boxNumber\":\"ZTEG:AB12CD34\"},\"offers\":[{\"price\":30000,\"name\":\"Premium\",\"description\":\"200Mb/s\",\"currentCurrency\":\"XOF\"},{\"price\":15000,\"name\":\"Start\",\"description\":\"50Mb/s\",\"currentCurrency\":\"XOF\"}],\"currentAmount\":{\"success\":true,\"previewDateTime\":\"2026-12-05 10:41:11\",\"oldOffer\":\"Start\",\"newOffer\":\"Start\",\"currentCurrency\":\"XOF\",\"currentCountryCode\":\"BJ\",\"currentBoxNumber\":\"ZTEG:AB12CD34\",\"amount\":\"15000\",\"accountName\":\"Awa KOFFI EXEMPLE\"},\"language\":\"fr\"}</script>\n  </head>\n  <body>\n    <div class=\"CenterContainer\"><img src=\"/assets/images/canalbox.svg\" id=\"canalBoxLogo\" /></div>\n    <script src=\"/assets/js/app.js\"></script>\n  </body>\n</html>\n"
+  },
+  "expect": {
+    "error": "PROVIDER_FORMAT"
+  }
+}

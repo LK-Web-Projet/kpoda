@@ -1,0 +1,20 @@
+{
+  "description": "La personne colle le lien complet : seul le code est gardé ; montant absent, prix de l'offre utilisé.",
+  "source": "Réponse fabriquée sur le modèle de la page réelle",
+  "reference": "https://canalbox.ppay.link/AB12cd34",
+  "response": {
+    "status": 200,
+    "contentType": "text/html",
+    "body": "<!DOCTYPE html>\n<html lan g=\" en \">\n  <head>\n    <meta charset=\"utf-8\" />\n    <link href=\"/assets/css/bootstrap5.css\" rel=\"stylesheet\" />\n    <title></title>\n     <script>var globalData = {\"user\":{\"status\":\"Active\",\"previousOffer\":\"Start\",\"name\":\"Awa Koff****\",\"inMoveProcess\":false,\"endDate\":\"2027-01-01\",\"currentCurrency\":\"XOF\",\"countrycodeValue\":\"BJ\",\"boxNumber\":\"ZTEG:AB12CD34\"},\"offers\":[{\"price\":30000,\"name\":\"Premium\",\"description\":\"200Mb/s\",\"currentCurrency\":\"XOF\"},{\"price\":15000,\"name\":\"Start\",\"description\":\"50Mb/s\",\"currentCurrency\":\"XOF\"}],\"currentAmount\":{\"success\":true},\"language\":\"fr\"}</script>\n  </head>\n  <body>\n    <div class=\"CenterContainer\"><img src=\"/assets/images/canalbox.svg\" id=\"canalBoxLogo\" /></div>\n    <script src=\"/assets/js/app.js\"></script>\n  </body>\n</html>\n"
+  },
+  "expect": {
+    "state": {
+      "expiresAt": "2027-01-01",
+      "amount": 15000,
+      "title": "Réabonnement Start (1 mois)",
+      "formula": "Start",
+      "speed": "50Mb/s",
+      "active": true
+    }
+  }
+}

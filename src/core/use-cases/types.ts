@@ -52,8 +52,21 @@ export type FollowRecord = {
   /** « Maison Calavi », « Chez maman ». */
   readonly label: string | null;
   readonly role: "owner" | "viewer";
+  /** Tous les messages de ce service coupés. */
   readonly muted: boolean;
+  /** Case « Nouvelle facture disponible ». */
+  readonly notifyNew: boolean;
+  /** Case « Rappel avant la date » (date limite, fin d'abonnement). */
+  readonly notifyReminders: boolean;
   readonly createdAt: Date;
+};
+
+/** Ce qui peut changer sur un suivi. */
+export type FollowPatch = {
+  label?: string | null;
+  muted?: boolean;
+  notifyNew?: boolean;
+  notifyReminders?: boolean;
 };
 
 export type ScheduleRecord = ManualScheduleInput & { readonly serviceAccountId: string };
@@ -127,7 +140,7 @@ export interface ServiceStore {
     data: Pick<FollowRecord, "userId" | "serviceAccountId" | "label" | "role">,
     now: Date,
   ): Promise<FollowRecord>;
-  updateFollow(id: string, patch: { label?: string | null; muted?: boolean }): Promise<FollowRecord>;
+  updateFollow(id: string, patch: FollowPatch): Promise<FollowRecord>;
   deleteFollow(id: string): Promise<void>;
   countFollowers(accountId: string): Promise<number>;
 

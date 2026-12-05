@@ -30,8 +30,9 @@ const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 
 /** Valeur JSON pour Prisma : null devient une vraie valeur NULL en base. */
+/** Valeur JSON pour PostgreSQL ; les dates deviennent des chaînes ISO (ex. state.expiresAt d'un abonnement). */
 const json = (value: unknown) =>
-  value === null || value === undefined ? Prisma.DbNull : (value as Prisma.InputJsonValue);
+  value === null || value === undefined ? Prisma.DbNull : (JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue);
 
 export function oneOf<T extends string>(value: string | null, allowed: readonly T[], fallback: T): T {
   return value !== null && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
@@ -151,7 +152,7 @@ function toDue(row: DueRow): LocalDue & { serviceAccountId: string; periodEnd: D
   };
 }
 
-export const FOLLOW_SELECT = { id: true, userId: true, serviceAccountId: true, label: true, role: true, muted: true, createdAt: true } as const;
+export const FOLLOW_SELECT = { id: true, userId: true, serviceAccountId: true, label: true, role: true, muted: true, notifyNew: true, notifyReminders: true, createdAt: true } as const;
 export const toFollow = (row: Omit<FollowRecord, "role"> & { role: string }): FollowRecord => ({
   ...row,
   role: oneOf(row.role, ["owner", "viewer"] as const, "viewer"),

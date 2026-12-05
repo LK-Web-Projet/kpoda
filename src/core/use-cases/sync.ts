@@ -69,7 +69,8 @@ function engineFor(provider: ProviderDefinition, local: readonly LocalDue[], fet
       const expiresAt = fetched.state?.expiresAt;
       if (!(expiresAt instanceof Date)) throw new ProviderFormatError(provider.code, "expiresAt manquant");
       const amount = typeof fetched.state?.amount === "number" ? fetched.state.amount : undefined;
-      return diffSubscription(local, { expiresAt, amount }, now);
+      const title = typeof fetched.state?.title === "string" ? fetched.state.title : undefined;
+      return diffSubscription(local, { expiresAt, amount, title }, now);
     }
     default:
       return EMPTY_RESULT;

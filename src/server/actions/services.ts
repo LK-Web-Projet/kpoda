@@ -35,6 +35,8 @@ export type PreviewView = {
   readonly total: string;
   readonly count: number;
   readonly dues: ReadonlyArray<{ title: string; balance: string | null; dueDate: string | null }>;
+  /** Abonnement : « 1er janvier 2027 », « Start · 50Mb/s », connexion active ou non. */
+  readonly subscription: { readonly endDate: string; readonly formula: string | null; readonly active: boolean | null; readonly price: string | null } | null;
 };
 
 export type AddServiceState =
@@ -96,6 +98,14 @@ export async function addServiceFlowAction(_prev: AddServiceState, formData: For
               balance: d.balance === null ? null : formatFcfa(d.balance),
               dueDate: d.dueDate ? formatFullDate(d.dueDate) : null,
             })),
+            subscription: preview.subscription
+              ? {
+                  endDate: formatFullDate(preview.subscription.expiresAt),
+                  formula: [preview.subscription.formula, preview.subscription.speed].filter(Boolean).join(" · ") || null,
+                  active: preview.subscription.active,
+                  price: preview.subscription.amount === null ? null : formatFcfa(preview.subscription.amount),
+                }
+              : null,
           },
         };
       } catch (error) {
@@ -195,6 +205,29 @@ export async function muteServiceAction(_prev: ActionState, formData: FormData):
     return { ok: muted ? "Rappels coupés pour ce service." : "Rappels réactivés pour ce service." };
   } catch (error) {
     return toActionState(error, "sourdine");
+  }
+}
+
+const SERVICE_SWITCHES = ["notifyNew", "notifyReminders"] as const;
+
+/**
+ * Cases « Nouvelle facture disponible » et « Rappel avant la date » d'un service.
+ * Seules les cases affichées (champ caché « switches ») sont modifiées : un abonnement,
+ * qui n'a pas de facture, ne montre que la seconde.
+ */
+export async function serviceAlertsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const followId = idFrom(formData, "followId");
+  if (!followId) return { error: "Service introuvable." };
+  const shown = (text(formData, "switches", 40) ?? "").split(",");
+  const patch: { notifyNew?: boolean; notifyReminders?: boolean } = {};
+  for (const key of SERVICE_SWITCHES) if (shown.includes(key)) patch[key] = formData.get(key) === "1";
+  try {
+    const session = await memberSession();
+    await updateFollow(serviceDeps(), { userId: session.userId, followId, ...patch, via: "web" });
+    refresh();
+    return { ok: "Choix enregistrés." };
+  } catch (error) {
+    return toActionState(error, "messages du service");
   }
 }
 

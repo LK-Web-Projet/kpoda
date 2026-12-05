@@ -140,7 +140,7 @@ export function createMemoryServiceStore(): MemoryServiceStore {
     },
     async createFollow(data, now) {
       if (await this.findFollowOf(data.userId, data.serviceAccountId)) throw new DuplicateFollowError("Déjà suivi");
-      const follow: FollowRecord = { id: nextId("fol"), ...data, muted: false, createdAt: now };
+      const follow: FollowRecord = { id: nextId("fol"), ...data, muted: false, notifyNew: true, notifyReminders: true, createdAt: now };
       follows.set(follow.id, follow);
       return follow;
     },

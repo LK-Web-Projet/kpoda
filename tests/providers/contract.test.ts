@@ -5,7 +5,8 @@
  * Pour chaque fournisseur automatique, les réponses enregistrées de
  * src/core/providers/<code>/fixtures/*.json sont rejouées avec un faux `http` :
  * - "expect.error" : le code d'erreur attendu (INVALID_REFERENCE, PROVIDER_FORMAT…) ;
- * - "expect.dues" : les échéances normalisées attendues (dates au format AAAA-MM-JJ).
+ * - "expect.dues" : les échéances normalisées attendues (dates au format AAAA-MM-JJ) ;
+ * - "expect.state" (famille SUBSCRIPTION) : l'état du compte attendu (dates au format AAAA-MM-JJ).
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,6 +22,7 @@ import {
 } from "@/core/providers/contract";
 import { billTitle, cleanHolderName } from "@/core/providers";
 import { interpretResponse } from "@/core/providers/_service-public-bj";
+import { interpretCanalBoxPage } from "@/core/providers/canalbox";
 import { findProvider, getProvider, providers } from "@/core/providers/registry";
 
 const PROVIDERS_DIR = join(process.cwd(), "src", "core", "providers");
@@ -33,6 +35,7 @@ type Fixture = {
   response: { status: number; contentType?: string; body: unknown };
   expect:
     | { error: string }
+    | { holderName?: string; state: Record<string, unknown> }
     | {
         holderName?: string;
         dues: { externalId: string; title?: string; periodStart?: string; amount?: number; balance?: number; dueDate?: string }[];
@@ -84,6 +87,11 @@ function summarize(due: NormalizedDue) {
     balance: due.balance,
     dueDate: day(due.dueDate),
   };
+}
+
+/** État d'un abonnement, dates ramenées à AAAA-MM-JJ. */
+function summarizeState(state: Readonly<Record<string, unknown>> | undefined) {
+  return Object.fromEntries(Object.entries(state ?? {}).map(([k, v]) => [k, v instanceof Date ? day(v) : v]));
 }
 
 /** Règles communes à toute échéance renvoyée par un fournisseur. */
@@ -168,8 +176,12 @@ describe.each(providers.map((p) => [p.code, p] as const))("contrat : %s", (code,
   const fixtures = loadFixtures(code);
 
   it("a des réponses enregistrées : nominale, vide, référence inconnue, format inattendu", () => {
-    const outcomes = fixtures.map((f) => ("error" in f.expect ? f.expect.error : f.expect.dues.length > 0 ? "dues" : "empty"));
-    expect(outcomes).toEqual(expect.arrayContaining(["dues", "empty", "INVALID_REFERENCE", "PROVIDER_FORMAT"]));
+    const outcomes = fixtures.map((f) =>
+      "error" in f.expect ? f.expect.error : "state" in f.expect ? "state" : f.expect.dues.length > 0 ? "dues" : "empty",
+    );
+    // Un abonnement n'a pas de factures : une date de fin (état du compte).
+    const required = provider.kind === "SUBSCRIPTION" ? ["state"] : ["dues", "empty"];
+    expect(outcomes).toEqual(expect.arrayContaining([...required, "INVALID_REFERENCE", "PROVIDER_FORMAT"]));
   });
 
   it("la clé de compte est stable pour une même référence", () => {
@@ -196,7 +208,12 @@ describe.each(providers.map((p) => [p.code, p] as const))("contrat : %s", (code,
     } else {
       const result = await run;
       assertDueInvariants(provider, result.dues);
-      expect(result.dues.map(summarize)).toEqual(fixture.expect.dues);
+      if ("state" in fixture.expect) {
+        expect(result.dues).toEqual([]);
+        expect(summarizeState(result.state)).toEqual(fixture.expect.state);
+      } else {
+        expect(result.dues.map(summarize)).toEqual(fixture.expect.dues);
+      }
       if (fixture.expect.holderName !== undefined) expect(result.holderName).toBe(fixture.expect.holderName);
     }
     expect(calls).toHaveLength(1);
@@ -269,5 +286,45 @@ describe("service-public.bj : détails de normalisation", () => {
     expect(err(400, { message: "Bad Request" })).toBe("PROVIDER_FORMAT");
     expect(err(429, {})).toBe("PROVIDER_UNAVAILABLE");
     expect(err(200, { result: [], error: null })).toBe("aucune erreur");
+  });
+});
+
+describe("CanalBox : détails", () => {
+  const box = getProvider("CANALBOX");
+  const page = (data: unknown): HttpResult => ({
+    status: 200,
+    contentType: "text/html",
+    body: `<html><head><script>var globalData = ${JSON.stringify(data)}</script></head></html>`,
+  });
+
+  it("accepte le code seul ou le lien collé ; garde la casse, clé de compte sans casse", () => {
+    expect(parseIdentifiers(box, { reference: " AB12cd34 " })).toEqual({ reference: "AB12cd34" });
+    expect(parseIdentifiers(box, { reference: "https://canalbox.ppay.link/AB12cd34" })).toEqual({ reference: "AB12cd34" });
+    expect(parseIdentifiers(box, { reference: "canalbox.ppay.link/AB12cd34/?lang=fr" })).toEqual({ reference: "AB12cd34" });
+    expect(() => parseIdentifiers(box, { reference: "AB12" })).toThrow(/format incorrect/);
+    expect(() => parseIdentifiers(box, { reference: "AB12<cd>34" })).toThrow(/format incorrect/);
+    const key = (reference: string) => box.referenceKey(parseIdentifiers(box, { reference }));
+    expect(key("ab12cd34")).toBe(key("AB12cd34"));
+    expect(box.paymentLink?.({ reference: "AB12cd34" })).toBe("https://canalbox.ppay.link/AB12cd34");
+  });
+
+  it("ne garde jamais le nom complet du titulaire (seulement le nom masqué)", () => {
+    const result = interpretCanalBoxPage("AB12cd34", page({
+      user: { status: "Active", previousOffer: "Start", name: "Awa Koff****", endDate: "2027-01-01", boxNumber: "ZTEG:AB12CD34" },
+      currentAmount: { amount: "15000", accountName: "Awa KOFFI EXEMPLE" },
+    }));
+    expect(result.holderName).toBe("Awa Koff****");
+    expect(JSON.stringify(result)).not.toContain("EXEMPLE");
+  });
+
+  it("statut inconnu : connexion « inconnue » ; montant absent : pas de montant", () => {
+    const result = interpretCanalBoxPage("AB12cd34", page({ user: { endDate: "2027-01-01" } }));
+    expect(result.state).toMatchObject({ active: null, title: "Réabonnement (1 mois)" });
+    expect(result.state).not.toHaveProperty("amount");
+  });
+
+  it("date impossible ou devise inattendue : format inattendu", () => {
+    expect(() => interpretCanalBoxPage("AB12cd34", page({ user: { endDate: "2027-02-30" } }))).toThrow(/endDate/);
+    expect(() => interpretCanalBoxPage("AB12cd34", page({ user: { endDate: "2027-01-01", currentCurrency: "EUR" } }))).toThrow(/devise/);
   });
 });

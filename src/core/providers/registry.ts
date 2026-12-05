@@ -7,6 +7,7 @@
  */
 import { NotFoundError } from "@/core/errors";
 import type { ProviderDefinition } from "./contract";
+import { canalBox } from "./canalbox";
 import { manualProviders } from "./manual";
 import { sbee } from "./sbee";
 import { soneb } from "./soneb";
@@ -26,6 +27,7 @@ function buildRegistry(list: readonly ProviderDefinition[]): readonly ProviderDe
 export const providers = buildRegistry([
   sbee,
   soneb,
+  canalBox, // 🌐 abonnement : date de fin
   ...manualProviders, // LOYER 🏠, SCOLARITE 🎒, TONTINE 🤝, ABONNEMENT 🔁, AUTRE 📌
   // canalPlus,       // ← futur : une ligne
 ]);

@@ -139,9 +139,11 @@ export class InvalidReferenceError extends DomainError {
     readonly providerCode: string,
     providerLabel: string,
     readonly reason: "not_found" | "rejected",
+    /** Où la personne peut retrouver sa référence (« sur votre facture » par défaut). */
+    where = "sur votre facture",
   ) {
     super(`Référence ${reason === "not_found" ? "inconnue" : "refusée"} par ${providerCode}`);
-    this.userMessage = `Cette référence est introuvable chez ${providerLabel}. Vérifiez-la sur votre facture.`;
+    this.userMessage = `Cette référence est introuvable chez ${providerLabel}. Vérifiez-la ${where}.`;
   }
 }
 

@@ -9,6 +9,7 @@
 import { track } from "../analytics";
 import { DUE_STATUS_LABELS, type DueDisplayStatus, dueDisplayStatus } from "../due-display";
 import { dayUtc, MANUAL_FREQUENCIES, MAX_RECURRING_DAY, type ManualFrequency } from "../engines/manual";
+import { readSubscriptionState, type SubscriptionInfo } from "../engines/subscription";
 import { isOpen, type LocalDue } from "../engines/types";
 import { ConflictError, InvalidReferenceError, NotFoundError, ProviderFormatError, ProviderUnavailableError, ValidationError } from "../errors";
 import { calendarDaysFrom } from "../format/date";
@@ -20,6 +21,7 @@ import {
   type AccountRecord,
   DEFAULT_LIMITS,
   DuplicateFollowError,
+  type FollowPatch,
   type FollowRecord,
   type ServiceDeps,
   type SyncStatus,
@@ -213,6 +215,8 @@ export type PreviewResult = {
   readonly holderNameMasked: string | null;
   readonly dues: ReadonlyArray<{ title: string | null; amount: number | null; balance: number | null; dueDate: Date | null }>;
   readonly total: number;
+  /** Abonnement (famille SUBSCRIPTION) : date de fin, formule, état. */
+  readonly subscription: SubscriptionInfo | null;
 };
 
 export async function previewService(
@@ -238,6 +242,7 @@ export async function previewService(
     holderNameMasked: fetched.holderName ? maskName(fetched.holderName) : null,
     dues: fetched.dues.map((d) => ({ title: d.title ?? null, amount: d.amount ?? null, balance: d.balance ?? null, dueDate: d.dueDate ?? null })),
     total: fetched.dues.reduce((sum, d) => sum + (d.balance ?? 0), 0),
+    subscription: provider.kind === "SUBSCRIPTION" ? readSubscriptionState(fetched.state) : null,
   };
 }
 
@@ -274,12 +279,23 @@ export async function refreshAccount(
 
 export async function updateFollow(
   deps: ServiceDeps,
-  input: { userId: string; followId: string; label?: string | null; muted?: boolean; via: Via },
+  input: {
+    userId: string;
+    followId: string;
+    label?: string | null;
+    muted?: boolean;
+    /** Cases « Nouvelle facture disponible » et « Rappel avant la date ». */
+    notifyNew?: boolean;
+    notifyReminders?: boolean;
+    via: Via;
+  },
 ): Promise<FollowRecord> {
   const { follow: current, provider } = await requireFollow(deps, input.userId, input.followId);
-  const patch: { label?: string | null; muted?: boolean } = {};
+  const patch: FollowPatch = {};
   if (input.label !== undefined) patch.label = cleanLabel(input.label);
   if (input.muted !== undefined) patch.muted = Boolean(input.muted);
+  if (input.notifyNew !== undefined) patch.notifyNew = Boolean(input.notifyNew);
+  if (input.notifyReminders !== undefined) patch.notifyReminders = Boolean(input.notifyReminders);
   const updated = await deps.store.updateFollow(current.id, patch);
   await track(
     deps.analytics,
@@ -335,8 +351,15 @@ export type ServiceView = {
   readonly name: string;
   /** Référence abonné (services automatiques), à afficher avec un bouton « Copier ». */
   readonly reference: string | null;
+  /** Nom de cette référence chez le fournisseur : « Référence abonné », « Code de réabonnement ». */
+  readonly referenceLabel: string;
   readonly holderNameMasked: string | null;
   readonly muted: boolean;
+  /** Cases du service : « Nouvelle facture disponible », « Rappel avant la date ». */
+  readonly notifyNew: boolean;
+  readonly notifyReminders: boolean;
+  /** Abonnement (famille SUBSCRIPTION) : date de fin, formule, état ; null sinon. */
+  readonly subscription: SubscriptionInfo | null;
   readonly lastSyncedAt: Date | null;
   readonly providerUnavailable: boolean;
   readonly paymentUrl: string | null;
@@ -375,8 +398,12 @@ export function serviceView(follow: FollowRecord, account: AccountRecord, provid
     kind: provider.kind,
     name: follow.label ?? account.identifiers.name ?? provider.shortLabel,
     reference: isAutomatic(provider) ? (account.identifiers.reference ?? null) : null,
+    referenceLabel: provider.fields.find((f) => f.key === "reference")?.label ?? "Référence abonné",
     holderNameMasked: account.holderName ? maskName(account.holderName) : null,
     muted: follow.muted,
+    notifyNew: follow.notifyNew,
+    notifyReminders: follow.notifyReminders,
+    subscription: provider.kind === "SUBSCRIPTION" ? readSubscriptionState(account.state) : null,
     lastSyncedAt: account.lastSyncedAt,
     providerUnavailable,
     paymentUrl: provider.paymentLink?.(account.identifiers) ?? null,

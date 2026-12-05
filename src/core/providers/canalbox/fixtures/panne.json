@@ -1,0 +1,13 @@
+{
+  "description": "Serveur indisponible (passerelle CloudFront).",
+  "source": "Réponse fabriquée",
+  "reference": "AB12cd34",
+  "response": {
+    "status": 503,
+    "contentType": "text/html",
+    "body": "<html><body>Service Unavailable</body></html>"
+  },
+  "expect": {
+    "error": "PROVIDER_UNAVAILABLE"
+  }
+}
