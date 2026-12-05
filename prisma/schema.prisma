@@ -67,6 +67,7 @@ model Contact {
   label       String? // « Moi », « Mon épouse »
   status      ContactStatus @default(PENDING)
   consentAt   DateTime?
+  invitedAt   DateTime? // invitation WhatsApp envoyée par le worker (une seule fois)
   createdAt   DateTime      @default(now())
 
   @@unique([userId, channel, addressHash])
@@ -217,9 +218,26 @@ model DueEvent {
   after      Json?
   dedupeKey  String?   @unique // ex. "<dueId>:due_soon:3"
   occurredAt DateTime  @default(now())
-  notifiedAt DateTime?
+  notifiedAt DateTime? // tous les suiveurs concernés ont été traités (envoyé ou écarté)
+
+  deliveries EventDelivery[]
 
   @@index([notifiedAt])
+}
+
+/// Qui a été prévenu de quel événement : un même événement n'est jamais envoyé deux fois à une personne.
+model EventDelivery {
+  dueEventId     String
+  dueEvent       DueEvent      @relation(fields: [dueEventId], references: [id], onDelete: Cascade)
+  userId         String
+  notificationId String?
+  notification   Notification? @relation(fields: [notificationId], references: [id], onDelete: SetNull)
+  outcome        String // sent, muted, preference, no_channel, stale, self
+  createdAt      DateTime      @default(now())
+
+  @@id([dueEventId, userId])
+  @@index([userId])
+  @@index([notificationId])
 }
 
 model SyncRun {
@@ -259,12 +277,20 @@ model Notification {
   channel           String
   kind              String // template, freeform, interactive
   template          String?
-  payload           Json?
+  payload           Json? // métadonnées sans donnée personnelle (identifiants d'événements, boutons)
+  messageText       String? // 🔒 texte envoyé (effacé après 12 mois)
+  dedupeKey         String?   @unique // ex. « monthly_summary:<userId>:2026-12 »
   status            String    @default("queued") // queued, sent, delivered, read, failed
+  attempts          Int       @default(0)
   providerMessageId String?   @unique
   error             String?
   createdAt         DateTime  @default(now())
   sentAt            DateTime?
+
+  deliveries EventDelivery[]
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
 }
 
 model PaymentLink {
@@ -458,6 +484,7 @@ model AuditLog {
 
   @@index([targetType, targetId])
   @@index([actorType, actorId, createdAt])
+  @@index([action, createdAt]) // surveillance (security-watch)
 }
 
 model SupportTicket {

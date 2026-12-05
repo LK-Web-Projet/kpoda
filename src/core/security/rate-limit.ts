@@ -46,6 +46,8 @@ export const RATE_LIMITS = {
   manualRefreshPerAccount: { limit: 1, windowMs: 10 * MINUTE },
   botMessagesPerPhoneMinute: { limit: 30, windowMs: MINUTE },
   serverActionsPerSessionMinute: { limit: 60, windowMs: MINUTE },
+  // Alertes à l'équipe (worker) : une par heure et par sujet, pas de rafale.
+  adminAlertPerKeyHour: { limit: 1, windowMs: HOUR },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

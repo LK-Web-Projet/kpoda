@@ -33,7 +33,7 @@ const isUniqueViolation = (error: unknown) =>
 const json = (value: unknown) =>
   value === null || value === undefined ? Prisma.DbNull : (value as Prisma.InputJsonValue);
 
-function oneOf<T extends string>(value: string | null, allowed: readonly T[], fallback: T): T {
+export function oneOf<T extends string>(value: string | null, allowed: readonly T[], fallback: T): T {
   return value !== null && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
 }
 
@@ -45,7 +45,7 @@ function parseIdentifiers(value: string): Identifiers {
 
 const SYNC_STATUSES: readonly SyncStatus[] = ["ok", "unavailable", "format_error", "invalid"];
 
-const DUE_EVENT_TYPES: readonly DueEventType[] = [
+export const DUE_EVENT_TYPES: readonly DueEventType[] = [
   "appeared",
   "created",
   "partially_paid",
@@ -59,7 +59,7 @@ const DUE_EVENT_TYPES: readonly DueEventType[] = [
 ];
 
 /** Instantané d'événement : seules les valeurs simples sont gardées. */
-function toSnapshot(value: Prisma.JsonValue | null): EventSnapshot | null {
+export function toSnapshot(value: Prisma.JsonValue | null): EventSnapshot | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   return Object.fromEntries(
     Object.entries(value).filter(
@@ -151,8 +151,8 @@ function toDue(row: DueRow): LocalDue & { serviceAccountId: string; periodEnd: D
   };
 }
 
-const FOLLOW_SELECT = { id: true, userId: true, serviceAccountId: true, label: true, role: true, muted: true, createdAt: true } as const;
-const toFollow = (row: Omit<FollowRecord, "role"> & { role: string }): FollowRecord => ({
+export const FOLLOW_SELECT = { id: true, userId: true, serviceAccountId: true, label: true, role: true, muted: true, createdAt: true } as const;
+export const toFollow = (row: Omit<FollowRecord, "role"> & { role: string }): FollowRecord => ({
   ...row,
   role: oneOf(row.role, ["owner", "viewer"] as const, "viewer"),
 });

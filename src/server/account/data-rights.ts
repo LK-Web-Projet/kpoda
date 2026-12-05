@@ -147,6 +147,7 @@ export async function deleteUserAccount(userId: string, now: Date): Promise<{ se
     }
     await tx.message.deleteMany({ where: { userId } });
     await tx.supportTicket.updateMany({ where: { userId }, data: { userId: null, firstMessage: null } });
+    await tx.eventDelivery.deleteMany({ where: { userId } });
     await tx.notification.deleteMany({ where: { userId } });
     // Les statistiques passées ne sont plus rattachables à la personne.
     await tx.analyticsEvent.updateMany({ where: { subjectId: analyticsSubject(userId) }, data: { subjectId: null } });

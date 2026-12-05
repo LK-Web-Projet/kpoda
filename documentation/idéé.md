@@ -1058,6 +1058,32 @@ Code : `src/core/engines/` (moteurs purs), `src/core/use-cases/` (cas d'usage), 
 
 **Heures silencieuses** : aucun message entre 20:00 et 08:00 (heure du Bénin), sauf une réponse directe à un message du client.
 
+> **Mise en œuvre (étape 7, 2026-12-04)** : code dans `src/core/automation`, `src/core/notifications` et `src/jobs` ; lancement par `pnpm worker`.
+> - **Une seule tâche d'envoi** : `dispatch-events` et `send-summary` sont réunis dans `dispatch-notifications`, lancée toutes les 15 min.
+>   - Chaque personne reçoit ses messages à partir de l'**heure des messages** choisie dans ses réglages, et jusqu'à 20 h. Ce qui arrive après 20 h attend le lendemain, à son heure.
+>   - Si la personne a choisi 20 h ou 21 h, elle a une seule heure d'envoi : celle-là. Les heures silencieuses ne s'appliquent donc qu'aux messages sans heure choisie (invitations : de 8 h à 20 h).
+>   - Le **résumé du mois** part le jour choisi, dans le même message que les rappels du moment (regroupement). S'il n'a pas pu partir, il est rattrapé les 2 jours suivants, pas au-delà.
+> - **« Une seule fois »** :
+>   - la table `EventDelivery` (clé primaire événement + personne) garde une trace de chaque décision : envoyé, service coupé, type de message désactivé, aucun numéro, périmé, « J'ai payé » déclaré par la personne elle-même ;
+>   - le résumé est dédupliqué par `Notification.dedupeKey` (`monthly_summary:<personne>:<AAAA-MM>`).
+> - **Aucun message pour** :
+>   - un événement antérieur au suivi (ce que la personne vient de voir en ajoutant le service) ;
+>   - un « J'ai payé » déclaré par la personne ;
+>   - un rappel vieux de plus de 3 jours (après une panne), ou portant sur une facture réglée entre-temps.
+>
+>   Les messages « réglée » sont retenus tant que le disjoncteur du fournisseur est déclenché (section 9.5).
+> - **Synchronisation** : `plan-sync` tourne toutes les 15 min. Elle met en file `sync-account` pour chaque compte dont `nextSyncAt` est passé, avec au plus une tâche en attente par compte et une synchronisation à la fois par fournisseur (groupe pg-boss).
+> - **Invitations des destinataires** (`send-invitations`) : envoyées une seule fois, de 8 h à 20 h. Le bot traite les réponses [Accepter] / [Refuser] et le mot STOP.
+> - **Surveillance** :
+>   - `security-watch` (toutes les 5 min) et `provider-health` (chaque heure) écrivent les alertes dans le journal et dans l'audit (`security.alert`) ;
+>   - une alerte part aussi sur WhatsApp au numéro `ADMIN_ALERT_PHONE`, au plus une par heure et par sujet.
+> - **Pas encore codé** :
+>   - `handle-inbound` et `send-welcome` : étape 8 ;
+>   - `support-sla` : étape 9 ;
+>   - `analytics-refresh` : étape 10 ;
+>   - `nps-survey`.
+> - **Avant l'étape 8**, les messages partent en texte libre. Avec la vraie API, Meta exige des modèles approuvés hors de la fenêtre de 24 h ; les textes de `src/core/notifications/compose.ts` servent de base aux modèles de la section 11.5.
+
 ---
 
 ## 11. WhatsApp : notifications et bot

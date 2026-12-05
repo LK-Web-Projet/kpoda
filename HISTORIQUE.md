@@ -37,9 +37,83 @@
 
 ## Journal
 
+### 2026-12-04 · Tester l'application depuis un téléphone (tunnel)
+**Type** : Configuration
+**Commit** : non commité (branche `etape-7-automatisation`)
+
+**Quoi** :
+- `next.config.ts` : si `APP_URL` n'est pas `localhost`, son hôte est ajouté à `allowedDevOrigins` et à `experimental.serverActions.allowedOrigins`.
+- `.env.example` : mode d'emploi du tunnel.
+
+**Pourquoi** : l'utilisateur voulait ouvrir le site sur son téléphone. Le transfert de port de l'éditeur Antigravity échoue (`spawn …\code-tunnel.exe ENOENT` : l'outil de tunnel n'est pas installé avec l'éditeur). On passe donc par un tunnel ngrok à adresse fixe, qui servira aussi au webhook WhatsApp de Meta (étape 8).
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `Unable to forward localhost:3000. spawn …\code-tunnel.exe ENOENT` | Le transfert de port de l'éditeur s'appuie sur `code-tunnel.exe`, absent de l'installation | Tunnel ngrok indépendant de l'éditeur |
+| Risque : formulaires refusés et fichiers de développement bloqués depuis l'adresse du tunnel | Next.js ne fait confiance qu'à `localhost` (protection CSRF des Server Actions, `allowedDevOrigins`) | Hôte d'`APP_URL` autorisé, et lui seul |
+
+---
+
+### 2026-12-04 · Étape 7 – Automatisation (worker pg-boss, rappels WhatsApp, purge, surveillance)
+**Type** : Fonctionnalité · Données · Sécurité
+**Commit** : non commité (branche `etape-7-automatisation`, créée depuis `develop` à `ec425ef`)
+
+**Quoi**
+- **Noyau des notifications** (`src/core/notifications/`) :
+  - `schedule.ts` : créneau d'envoi de chaque personne, de l'heure choisie jusqu'à 20 h ; résumé du mois le jour choisi, rattrapé 2 jours au plus.
+  - `compose.ts` : textes simples, une ligne par échéance, avec un lien « Payer » (`/p/…`). Jamais de référence abonné ni de nom de titulaire.
+  - `dispatch.ts` : chaque événement est envoyé, écarté ou mis en attente. Ce qui part pour une personne est regroupé en un seul message, résumé du mois compris. Les proches ont leur propre message (avec STOP). Un envoi en échec est réessayé 3 fois au plus.
+  - `invitations.ts` : invitation des destinataires avec les boutons [Accepter] / [Refuser], une seule fois, de 8 h à 20 h.
+  - Stockage mémoire de référence.
+- **Tâches du noyau** (`src/core/automation/`) :
+  - comptes à synchroniser ;
+  - échéances manuelles et rappels du jour ;
+  - durées de conservation ;
+  - seuils de la surveillance (sécurité et fournisseurs).
+- **Stockage PostgreSQL** : `src/lib/stores/notifications.ts` et `src/lib/stores/automation.ts` (sélections, purge, comptages).
+- **Worker** (`worker.ts`, `src/jobs/`) : 9 tâches pg-boss à l'heure du Bénin.
+  - Toutes les 15 min : `plan-sync` (qui met en file `sync-account`, une à la fois par fournisseur), `dispatch-notifications` et `send-invitations`.
+  - Chaque jour : `generate-manual-dues` (4 h), `daily-reminders` (7 h 30), `retention-purge` (2 h 30).
+  - `security-watch` toutes les 5 min, `provider-health` chaque heure.
+  - Alertes : journal, audit `security.alert`, et WhatsApp au numéro `ADMIN_ALERT_PHONE`, au plus une par heure et par sujet.
+  - Commandes : `pnpm worker` et `pnpm worker:start`.
+- **Bot** : réponses aux invitations et mot STOP (aussi « Arrêt »).
+- **Simulateur WhatsApp** : la boîte d'envoi est un fichier du dossier temporaire du système, pour voir aussi les messages envoyés par le worker.
+- **Données** : migration `20261204210000_automatisation`, **non appliquée** (`pnpm db:deploy`).
+  - Nouvelle table `EventDelivery` : une trace par événement et par personne, qui empêche tout doublon.
+  - `Notification` : `messageText` 🔒 (chiffré, avec une contrainte CHECK), `dedupeKey`, `attempts`.
+  - `Contact.invitedAt`, et un index `AuditLog(action, createdAt)`.
+- **Suppression de compte** : efface aussi les traces `EventDelivery`.
+- **Tests** : `tests/core/notifications.test.ts` (15 tests, dont la simulation de 7 jours). Total : 259 tests ; types, lint et `pnpm build` sans erreur.
+
+**Pourquoi** : étape 7 du pipeline. L'utilisateur voulait aussi que les messages partent automatiquement au jour et à l'heure choisis, sans passer par le bot.
+
+**Décisions**
+- L'« heure des messages » des réglages s'applique à tous les messages, pas seulement au résumé du mois. Les heures silencieuses (20 h – 8 h) ne concernent que les messages sans heure choisie, et `QUIET_HOURS` est retiré de `.env.example`.
+- Une personne qui commence à suivre un compte ne reçoit pas les événements d'avant : sinon, elle recevrait « nouvelle facture » juste après l'avoir ajoutée.
+- Un « J'ai payé » déclaré par la personne ne déclenche pas de message « réglée ».
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `This module cannot be imported from a Client Component module` en lançant un module serveur avec `tsx` | Le paquet `server-only` lève une erreur hors de Next.js | Worker lancé avec `--conditions=react-server`, qui charge la version vide de `server-only` |
+| Le simulateur n'aurait pas vu les messages du worker | Boîte d'envoi en mémoire, propre à chaque processus | Boîte d'envoi dans un fichier partagé (développement seulement) |
+| Textes du bot coupés et expression régulière STOP cassée (`\s` devenu `s`) | Les barres obliques inverses étaient perdues dans un script d'édition passé par la console | Corrigé directement dans le fichier ; plus de scripts de ce type pour du code contenant `\` |
+| Tests : montants différents alors que le texte semblait identique | Espaces insécables de `formatFcfa` | Comparaison après normalisation des espaces |
+| Simulation de 7 jours : `Test timed out in 5000ms` avec toute la suite | 672 quarts d'heure, plus longs que le délai par défaut quand les tests tournent en parallèle | Délai du test porté à 60 s |
+| Lint : `security/detect-non-literal-fs-filename` | Chemin de la boîte d'envoi calculé | Exception commentée (chemin fixe, développement seulement) |
+
+**Reste à faire / points d'attention**
+- Appliquer la migration (`pnpm db:deploy`), puis lancer `pnpm worker` sur une base qui accepte plusieurs connexions : la base locale `prisma dev` n'en accepte qu'une.
+- Étape 8 : avec la vraie API Meta, il faudra des modèles approuvés pour écrire en premier ; les textes de `compose.ts` servent de base.
+- Le numéro d'astreinte `ADMIN_ALERT_PHONE` est à renseigner pour recevoir les alertes sur WhatsApp.
+
+---
+
 ### 2026-12-04 · Configuration locale : emails (Brevo) et connexion Google
 **Type** : Configuration
-**Commit** : aucun (seul le fichier `.env` local change ; il n'est jamais commité)
+**Commit** : `ec425ef` – add: Configuration locale : emails (Brevo) et connexion Google (seule cette entrée est commitée ; le fichier `.env` ne l'est jamais)
 
 **Quoi** :
 - Ajout dans `.env` des variables Google, Brevo, WhatsApp et Turnstile, laissées vides au départ.
@@ -57,7 +131,7 @@
 
 ### 2026-12-04 · Étape 6 – Application web (inscription, services, réglages, mes données, pages publiques)
 **Type** : Fonctionnalité · Sécurité · Données
-**Commit** : non commité (branche `etape-6-web`, créée depuis `develop` à `57b8b22`)
+**Commit** : `6d05974` – add: Étape 6 – Application web (inscription, services, réglages, mes données, pages publiques) (branche `etape-6-web`, créée depuis `develop` à `57b8b22`)
 
 **Quoi**
 - **Inscription en 3 étapes** (`src/app/(auth)/bienvenue/`) :

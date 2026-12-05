@@ -57,7 +57,7 @@ Branches, messages de commit et vérifications avant une pull request : [CONTRIB
 |---|---|
 | `pnpm dev` / `build` / `start` | Application Next.js |
 | `pnpm lint` · `pnpm typecheck` · `pnpm test` | Qualité |
-| `pnpm worker` | Worker (tâches planifiées, files) |
+| `pnpm worker` · `pnpm worker:start` | Worker pg-boss : synchronisations, rappels WhatsApp, résumé du mois, invitations, purge, surveillance (`worker` se relance à chaque modification) |
 | `pnpm db:dev` | Base PostgreSQL locale |
 | `pnpm db:migrate` · `db:deploy` · `db:generate` · `db:seed` · `db:studio` | Prisma |
 | `pnpm secrets:init` | Génère les clés manquantes dans `.env` (ne remplace jamais une clé existante) |

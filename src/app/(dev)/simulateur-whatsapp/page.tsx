@@ -45,7 +45,7 @@ async function Conversation({ searchParams }: Pick<PageProps<"/simulateur-whatsa
   const text = typeof params.texte === "string" ? params.texte.slice(0, 1000) : "";
   const replies = devOutbox()
     .filter((m) => m.to === phone)
-    .slice(-6);
+    .slice(-10);
 
   return (
     <>

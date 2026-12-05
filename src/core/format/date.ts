@@ -6,7 +6,7 @@
 
 export const DEFAULT_TIMEZONE = "Africa/Porto-Novo";
 
-type LocalParts = { year: number; month: number; day: number; hour: number; minute: number };
+export type LocalParts = { year: number; month: number; day: number; hour: number; minute: number };
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
@@ -27,7 +27,8 @@ function formatterFor(timeZone: string): Intl.DateTimeFormat {
   return formatter;
 }
 
-function localParts(date: Date, timeZone: string): LocalParts {
+/** Date, heure et minute dans le fuseau donné. */
+export function localParts(date: Date, timeZone: string = DEFAULT_TIMEZONE): LocalParts {
   const parts: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {};
   for (const part of formatterFor(timeZone).formatToParts(date)) parts[part.type] = part.value;
   return {

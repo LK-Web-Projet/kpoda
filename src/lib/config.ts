@@ -7,6 +7,7 @@
  */
 import "server-only";
 import { z } from "zod";
+import { normalizePhone } from "@/core/format/phone";
 
 const optional = z
   .string()
@@ -30,6 +31,7 @@ const schema = z.object({
   WA_APP_SECRET: optional,
   WA_AUTH_TEMPLATE: z.string().trim().default("kpoda_code_connexion"),
   ALLOWED_PHONE_COUNTRIES: z.string().trim().default("229"),
+  ADMIN_ALERT_PHONE: optional,
 });
 
 export class ConfigError extends Error {
@@ -49,6 +51,8 @@ export type AppConfig = {
     readonly authTemplate: string;
   };
   readonly allowedCallingCodes: readonly string[];
+  /** Numéro d'astreinte : alertes de sécurité et pannes de fournisseurs (worker). */
+  readonly adminAlertPhone: string | null;
 };
 
 function parseFrom(raw: string): { name: string; email: string } {
@@ -85,6 +89,7 @@ export function loadConfig(source: Readonly<Record<string, string | undefined>> 
       authTemplate: env.WA_AUTH_TEMPLATE,
     },
     allowedCallingCodes: env.ALLOWED_PHONE_COUNTRIES.split(/[,\s]+/).filter((c) => /^\d{1,4}$/.test(c)),
+    adminAlertPhone: env.ADMIN_ALERT_PHONE ? normalizePhone(env.ADMIN_ALERT_PHONE) : null,
   };
 
   if (production) {

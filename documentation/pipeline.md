@@ -130,10 +130,12 @@
 
 ### Étape 7 – Automatisation
 `worker.ts` · `src/jobs/`
-- [ ] pg-boss : synchronisation quotidienne, échéances manuelles, rappels (avec heures silencieuses), regroupement, résumé mensuel
-- [ ] Purge selon les durées de conservation, surveillance de sécurité
+- [x] pg-boss : synchronisation quotidienne, échéances manuelles, rappels (avec heures silencieuses), regroupement, résumé mensuel
+- [x] Purge selon les durées de conservation, surveillance de sécurité
 
 **Fini quand** : sur 7 jours simulés, chaque échéance déclenche le bon rappel, une seule fois.
+
+> ✅ Critère vérifié le 2026-12-04 par `tests/core/notifications.test.ts` : 7 jours simulés au quart d'heure, avec deux personnes qui suivent le même compteur à des heures différentes, un proche et un loyer. Chaque tâche passe deux fois par quart d'heure, sans aucun doublon. Migration `20261204210000_automatisation` à appliquer (`pnpm db:deploy`), puis lancer `pnpm worker`, qui demande une base acceptant plusieurs connexions (Prisma Postgres en ligne).
 
 ### Étape 8 – WhatsApp
 `src/channels/whatsapp/` · `src/bot/` · `src/app/api/webhooks/whatsapp/`

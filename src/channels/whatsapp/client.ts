@@ -2,10 +2,13 @@
  * Envoi de messages WhatsApp (Cloud API de Meta).
  *
  * - Avec WA_PHONE_NUMBER_ID / WA_TOKEN / WA_APP_SECRET : envoi réel.
- * - Sinon, en développement seulement : les messages sont gardés en mémoire et affichés
+ * - Sinon, en développement seulement : les messages sont gardés dans une boîte d'envoi locale et affichés
  *   par le simulateur (/simulateur-whatsapp). Aucun envoi, aucun coût.
  */
 import "server-only";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { getConfig } from "@/lib/config";
 
 const GRAPH_VERSION = "v23.0";
@@ -64,7 +67,9 @@ function cloudApiSender(config: { phoneNumberId: string; token: string }, authTe
   };
 }
 
-// ─── Mode développement : boîte d'envoi en mémoire, lue par le simulateur ───
+// ─── Mode développement : boîte d'envoi lue par le simulateur ───
+// Un petit fichier dans le dossier temporaire du système : le site (réponses du bot) et le
+// worker (rappels planifiés) sont deux processus, ils doivent voir la même boîte.
 
 export type DevOutboxMessage = {
   readonly at: Date;
@@ -73,18 +78,31 @@ export type DevOutboxMessage = {
   readonly buttons: readonly WaButton[];
 };
 
-const devStore = globalThis as unknown as { kpodaWaOutbox?: DevOutboxMessage[] };
+const OUTBOX_FILE = join(tmpdir(), "kpoda-simulateur-whatsapp.jsonl");
+const OUTBOX_MAX = 100;
 
 export function devOutbox(): DevOutboxMessage[] {
-  devStore.kpodaWaOutbox ??= [];
-  return devStore.kpodaWaOutbox;
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- chemin fixe, développement seulement
+  if (!existsSync(OUTBOX_FILE)) return [];
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- chemin fixe, développement seulement
+  return readFileSync(OUTBOX_FILE, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .flatMap((line) => {
+      try {
+        const m = JSON.parse(line) as Omit<DevOutboxMessage, "at"> & { at: string };
+        return [{ ...m, at: new Date(m.at) }];
+      } catch {
+        return [];
+      }
+    });
 }
 
 function devSender(): WhatsAppSender {
   const push = (to: string, body: string, buttons: readonly WaButton[] = []) => {
-    const box = devOutbox();
-    box.push({ at: new Date(), to, body, buttons });
-    if (box.length > 50) box.splice(0, box.length - 50);
+    const box = [...devOutbox(), { at: new Date(), to, body, buttons }].slice(-OUTBOX_MAX);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- chemin fixe, développement seulement
+    writeFileSync(OUTBOX_FILE, `${box.map((m) => JSON.stringify(m)).join("\n")}\n`);
   };
   return {
     async sendText(to, body) {
