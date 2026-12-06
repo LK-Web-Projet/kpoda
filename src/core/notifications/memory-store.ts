@@ -21,6 +21,8 @@ export type MemoryUser = {
   phone: string | null;
   /** Adresse email vérifiée, ou null. */
   email: string | null;
+  notifyByEmail: boolean;
+  notifyByWhatsapp: boolean;
   reminderDay: number;
   reminderHour: number;
   timezone: string;
@@ -60,13 +62,15 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
     displayName: user.displayName,
     phone: user.phone,
     email: user.email,
+    notifyByEmail: user.notifyByEmail,
+    notifyByWhatsapp: user.notifyByWhatsapp,
     reminderDay: user.reminderDay,
     reminderHour: user.reminderHour,
     timezone: user.timezone,
     notifications: { ...user.notifications },
     contacts: [...services.contacts.values()]
       .filter((c) => c.userId === userId && c.status === "ACTIVE")
-      .map((c) => ({ id: c.id, address: c.address })),
+      .map((c) => ({ id: c.id, channel: c.channel, address: c.address })),
   });
 
   return {
@@ -82,6 +86,8 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
         displayName: null,
         phone: null,
         email: null,
+        notifyByEmail: true,
+        notifyByWhatsapp: true,
         reminderDay: DEFAULT_REMINDER_DAY,
         reminderHour: DEFAULT_REMINDER_HOUR,
         timezone: DEFAULT_TIMEZONE,
@@ -138,7 +144,8 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
     async listSummaryCandidates({ days, monthKey }) {
       return [...users.entries()]
         .filter(([, u]) => u.active && (u.phone !== null || u.email !== null) && days.includes(u.reminderDay))
-        .filter(([id]) => !notifications.some((n) => n.dedupeKey === `monthly_summary:${id}:${monthKey}`))
+        // Clé « monthly_summary:<personne>:<canal>:<mois> » : déjà reçu ce mois-ci, sur un canal au moins.
+        .filter(([id]) => !notifications.some((n) => n.dedupeKey?.startsWith(`monthly_summary:${id}:`) && n.dedupeKey.endsWith(`:${monthKey}`)))
         .map(([id]) => id);
     },
 
@@ -179,6 +186,7 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
             eventType: n.eventType,
             template: n.template,
             to,
+            ownerName: user?.displayName ?? null,
             messageText: n.messageText,
             attempts: n.attempts,
             createdAt: n.createdAt,
@@ -195,15 +203,18 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
       n.sentAt = result.status === "sent" ? now : n.sentAt;
     },
 
-    async listInvitationsToSend({ limit, createdAfter }) {
+    async listInvitationsToSend({ limit, createdAfter, channels }) {
       return [...services.contacts.values()]
-        .filter((c) => c.status === "PENDING" && !invited.has(c.id) && c.createdAt >= createdAfter)
+        .filter((c) => c.status === "PENDING" && !invited.has(c.id) && channels.includes(c.channel) && c.createdAt >= createdAfter)
         .slice(0, limit)
-        .map((c) => ({ contactId: c.id, address: c.address, inviterName: users.get(c.userId)?.displayName ?? null }));
+        .map((c) => ({ contactId: c.id, channel: c.channel, address: c.address, inviterName: users.get(c.userId)?.displayName ?? null }));
     },
 
-    async markInvited(contactId, now) {
+    async markInvited(contactId, now, options) {
+      if (invited.has(contactId)) return;
       invited.set(contactId, now);
+      const contact = services.contacts.get(contactId);
+      if (options?.activate && contact?.status === "PENDING") services.contacts.set(contactId, { ...contact, status: "ACTIVE" });
     },
   };
 }

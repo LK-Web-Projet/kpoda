@@ -7,11 +7,13 @@ import { ValidationError } from "@/core/errors";
 import {
   COMMUNES,
   completeOnboarding,
+  effectiveChannels,
   getConsents,
   getProfile,
   type ProfileDeps,
   updateConsents,
   updateProfile,
+  updateReceptionChannels,
   updateReminderSettings,
 } from "@/core/profile";
 import { createMemoryConsentStore, createMemoryProfileStore } from "@/core/profile/memory-store";
@@ -64,6 +66,38 @@ describe("profil et réglages", () => {
     expect((await getProfile(deps, "u1")).commune).toBeNull();
     await expect(updateProfile(deps, { userId: "u1", via: "web", commune: "Paris" })).rejects.toBeInstanceOf(ValidationError);
     await expect(updateProfile(deps, { userId: "u1", via: "web", householdType: "roi" })).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("nom de famille : nettoyé, vide = effacé, trop long refusé", async () => {
+    const { deps } = setup();
+    await updateProfile(deps, { userId: "u1", via: "web", displayName: "Awa", lastName: "  Dossou\u0000 <i> " });
+    expect(await getProfile(deps, "u1")).toMatchObject({ displayName: "Awa", lastName: "Dossou i" });
+    await updateProfile(deps, { userId: "u1", via: "web", lastName: "" });
+    expect((await getProfile(deps, "u1")).lastName).toBeNull();
+    await expect(updateProfile(deps, { userId: "u1", via: "web", lastName: "x".repeat(61) })).rejects.toBeInstanceOf(ValidationError);
+  });
+});
+
+describe("où recevoir les rappels (Mon profil)", () => {
+  it("par défaut les deux cases sont cochées ; on peut décocher l'une, l'autre ou les deux", async () => {
+    const { deps, records } = setup();
+    expect(await getProfile(deps, "u1")).toMatchObject({ notifyByEmail: true, notifyByWhatsapp: true });
+    await updateReceptionChannels(deps, { userId: "u1", email: true, whatsapp: false, via: "web" });
+    expect(await getProfile(deps, "u1")).toMatchObject({ notifyByEmail: true, notifyByWhatsapp: false });
+    expect(records.at(-1)).toMatchObject({ name: "settings.updated", properties: { section: "channels", via: "web" } });
+    await updateReceptionChannels(deps, { userId: "u1", email: false, whatsapp: false, via: "web" });
+    expect(await getProfile(deps, "u1")).toMatchObject({ notifyByEmail: false, notifyByWhatsapp: false });
+  });
+
+  it("canaux effectifs : cochés, vérifiés et disponibles (même règle que l'envoi)", () => {
+    const base = { email: "awa@example.test", phoneVerified: true, notifyByEmail: true, notifyByWhatsapp: true };
+    expect(effectiveChannels(base, true)).toEqual(["whatsapp", "email"]);
+    // WhatsApp en pause : l'email seul.
+    expect(effectiveChannels(base, false)).toEqual(["email"]);
+    // Case cochée mais numéro non vérifié, ou pas d'adresse : rien de ce côté.
+    expect(effectiveChannels({ ...base, phoneVerified: false }, true)).toEqual(["email"]);
+    expect(effectiveChannels({ ...base, email: null }, true)).toEqual(["whatsapp"]);
+    expect(effectiveChannels({ ...base, notifyByEmail: false, notifyByWhatsapp: false }, true)).toEqual([]);
   });
 });
 

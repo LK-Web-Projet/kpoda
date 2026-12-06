@@ -33,8 +33,8 @@ export type PendingEvent = {
 };
 
 /**
- * Canal d'un message à la personne : WhatsApp si possible, sinon email.
- * Les proches (destinataires) ne sont joignables que sur WhatsApp.
+ * Canal d'un message : WhatsApp ou email (la personne coche l'un, l'autre ou les deux ;
+ * un proche a un numéro, une adresse, ou les deux).
  */
 export type Channel = "whatsapp" | "email";
 
@@ -48,13 +48,16 @@ export type RecipientRecord = {
   readonly phone: string | null;
   /** Adresse email VÉRIFIÉE, en clair une fois lue ; null sinon. */
   readonly email: string | null;
+  /** Cases « Recevoir mes rappels par » (Mon profil). */
+  readonly notifyByEmail: boolean;
+  readonly notifyByWhatsapp: boolean;
   readonly reminderDay: number;
   readonly reminderHour: number;
   readonly timezone: string;
   /** Choix enregistrés ; un type absent vaut « activé ». */
   readonly notifications: Readonly<Partial<Record<string, boolean>>>;
-  /** Destinataires ayant accepté l'invitation (Contact ACTIVE). */
-  readonly contacts: readonly { readonly id: string; readonly address: string }[];
+  /** Proches joignables (Contact ACTIVE) : invitation WhatsApp acceptée, ou premier email envoyé. */
+  readonly contacts: readonly { readonly id: string; readonly channel: Channel; readonly address: string }[];
 };
 
 /**
@@ -105,6 +108,8 @@ export type UnsentNotification = {
   readonly template: string | null;
   /** Numéro (WhatsApp) ou adresse (email) ; null s'il n'est plus joignable (compte supprimé, STOP…). */
   readonly to: string | null;
+  /** Prénom de la personne : objet de l'email envoyé à un proche (« Rappel des factures de … »). */
+  readonly ownerName: string | null;
   readonly messageText: string;
   readonly attempts: number;
   readonly createdAt: Date;
@@ -112,6 +117,8 @@ export type UnsentNotification = {
 
 export type InvitationToSend = {
   readonly contactId: string;
+  /** WhatsApp : message [Accepter] [Refuser] ; email : premier email (qui vous a ajouté, lien « Ne plus recevoir »). */
+  readonly channel: Channel;
   readonly address: string;
   readonly inviterName: string | null;
 };
@@ -148,8 +155,9 @@ export interface NotificationStore {
   markNotification(id: string, result: { status: "sent" | "failed"; error: string | null }, now: Date): Promise<void>;
 
   /** Destinataires invités (PENDING) depuis `createdAfter`, à qui l'invitation n'a pas encore été envoyée. */
-  listInvitationsToSend(input: { limit: number; createdAfter: Date }): Promise<InvitationToSend[]>;
-  markInvited(contactId: string, now: Date): Promise<void>;
+  listInvitationsToSend(input: { limit: number; createdAfter: Date; channels: readonly Channel[] }): Promise<InvitationToSend[]>;
+  /** Invitation envoyée. `activate` (email) : le proche est joignable dès ce premier email. */
+  markInvited(contactId: string, now: Date, options?: { activate?: boolean }): Promise<void>;
 }
 
 /** Envoi d'un message ; une erreur = échec (réessayé plus tard). */
@@ -161,7 +169,15 @@ export interface MessageSender {
 /** Envoi d'un rappel par email ; une erreur = échec (réessayé plus tard). */
 export interface EmailNotificationSender {
   /** `text` est le texte du message WhatsApp (*gras*, liens) : l'adaptateur le met en forme. */
-  sendNotification(to: string, message: { readonly subject: string; readonly text: string }): Promise<void>;
+  sendNotification(
+    to: string,
+    message: {
+      readonly subject: string;
+      readonly text: string;
+      /** Emails aux proches : lien « Ne plus recevoir » (en-têtes List-Unsubscribe, désinscription en un clic). */
+      readonly unsubscribeUrl?: string;
+    },
+  ): Promise<void>;
 }
 
 export type NotificationDeps = {
@@ -172,7 +188,7 @@ export type NotificationDeps = {
   readonly sender: MessageSender;
   /** false : WhatsApp mis en pause (WHATSAPP_ENABLED=false) ; rien ne part sur WhatsApp. Par défaut : true. */
   readonly whatsappEnabled?: boolean;
-  /** Email : canal de la personne quand WhatsApp n'est pas possible. Absent : pas d'email. */
+  /** Email (personne et proches). Absent : pas d'email. */
   readonly emailSender?: EmailNotificationSender | null;
   /** Adresse du site, sans « / » final (liens dans les messages). */
   readonly appUrl: string;

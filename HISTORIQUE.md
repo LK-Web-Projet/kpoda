@@ -37,9 +37,62 @@
 
 ## Journal
 
+### 2026-12-06 · Proches par email et/ou WhatsApp (partie 2)
+**Type** : Fonctionnalité · Données · Sécurité
+**Commit** : non commité (même branche `profil-et-canaux`, à la suite de la partie 1)
+
+**Quoi** :
+- **Un proche = un email, un numéro WhatsApp, ou les deux** : une ligne `Contact` par moyen (`channel` « email » ou « whatsapp »), reliées par la nouvelle colonne `Contact.personId` (l'id de la première ligne). Il compte pour **un** proche (2 au plus). Retirer un proche retire ses deux moyens. Ajout dans la même migration `20261206120000_profil_et_canaux`.
+- **Page « Proches »** (`/destinataires`, composant `ContactWays`) : nom, puis cases « Par email » / « Sur WhatsApp » qui font apparaître leur champ. Statut affiché pour chaque moyen. Pendant la pause WhatsApp, seule la case email est utilisable.
+- **Par email, sans page accepter/refuser** (décision de l'utilisateur) : le worker (`sendContactInvitations`) envoie d'abord un premier email « Awa vous a ajouté sur Kpoda » ; le proche devient alors joignable et reçoit le résumé des rappels (« Rappel des factures de Awa »). Les emails partent même pendant la pause WhatsApp.
+- **Chaque message à un proche** finit par une invitation à découvrir Kpoda (« Vous aussi, suivez vos factures… » + lien) et par le moyen d'arrêter : « Répondez STOP » sur WhatsApp, lien **« Ne plus recevoir »** par email.
+- **« Ne plus recevoir »** : jeton = id de la ligne + signature HMAC (`contactUnsubscribeToken`, rien de stocké, comparaison à temps constant). Page publique `/arret/<jeton>` avec un bouton ; en-têtes `List-Unsubscribe` et `List-Unsubscribe-Post` (Brevo) pour le bouton « Se désabonner » de Gmail/Outlook, qui appelle `POST /api/arret/<jeton>`. Vaut pour tout le monde : plus aucun email à cette adresse, plus de réinvitation.
+- Textes : « Destinataires » devient « Proches » (Réglages, Aide, inscription) ; Confidentialité mentionne les adresses email des proches. L'export de mes données inclut le moyen (`channel`) et la date du premier message.
+- Tests : 6 nouveaux (email + numéro = un proche, limite de 2, jeton signé et « Ne plus recevoir », premier email puis résumé, proche désinscrit, envoi d'emails absent). 310 tests passent ; typecheck, lint et build OK.
+
+**Pourquoi** : l'utilisateur veut que les proches puissent être prévenus par email (WhatsApp est en pause), avec juste un résumé et un message qui donne envie d'essayer Kpoda. Le premier email et le lien « Ne plus recevoir » ont été acceptés pour respecter les personnes ajoutées et éviter que les emails de Kpoda soient classés comme indésirables.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Script Node de remplacement : `absent: export type ContactRecord…` | Les fichiers sont en CRLF, le texte cherché en LF | Le script convertit en LF, remplace, puis remet en CRLF |
+| Le remplacement dans `compose.ts` ne trouvait pas son texte | Heredoc : les `\n` du texte cherché sont mal transmis | Modification faite avec l'outil d'édition |
+
+**Reste à faire / points d'attention** :
+- `pnpm db:deploy` (la migration contient aussi `personId`), puis relancer `pnpm dev` et `pnpm worker`.
+- Avant le lancement : domaine d'envoi à soi (SPF, DKIM, DMARC) ; la désinscription en un clic de Gmail ne s'affiche qu'avec un domaine authentifié.
+
+### 2026-12-06 · Profil et canaux de réception (partie 1)
+**Type** : Fonctionnalité · Données · Sécurité
+**Commit** : non commité (branche `profil-et-canaux`, créée depuis `rappels-par-email` à `7e62f99`)
+
+**Quoi** :
+- **Choix des canaux** : `User.notifyByEmail` et `User.notifyByWhatsapp` (cochés par défaut). Composant `ChannelChoices` (« Recevoir mes rappels par » ☑ Email ☑ WhatsApp) dans les Réglages et à l'inscription. Une case grisée (pas d'adresse, WhatsApp en pause) ne change pas le choix enregistré : seules les cases utilisables sont envoyées (champ caché `channels`). Tout décocher est enregistré, avec un avertissement.
+- **Envoi** (`src/core/notifications/dispatch.ts`) : `userChannelFor` (un seul canal) devient `userChannelsFor` (tous les canaux cochés, vérifiés et disponibles). **Les deux cochés → le même rappel part des deux côtés** : une notification par canal, et le résumé du mois une fois par canal (`monthly_summary:<user>:<canal>:<mois>`). L'affichage suit la même règle (`effectiveChannels`, accueil et Réglages).
+- **Profil** : nom de famille `User.lastName` (chiffré, contrainte CHECK `enc:v…`, `LAST_NAME_MAX = 60`), en plus du prénom. Section « Mon profil » remise en tête des Réglages.
+- **Ajouter ou changer son email** (`src/core/auth/email-verify.ts`, page `/parametres/email`, composant `EmailChange`) : code de 6 chiffres envoyé à la nouvelle adresse (jeton `email_verify` lié au compte, limites par adresse et par IP, essais comptés). À la confirmation, l'adresse remplace l'ancienne et l'ancienne ne permet plus de se connecter. Une adresse déjà prise par un autre compte est refusée. Audit `email.change`. L'email du code a un objet propre (« Confirmez votre adresse email sur Kpoda »).
+- **Inscription** : nouvelle étape 1 « Vous » (`/bienvenue/vous` : prénom obligatoire, nom, canaux). WhatsApp coché sans numéro → étape « Votre numéro » ; sinon « Votre premier service ».
+- **Proches** : au plus **2** par compte (`DEFAULT_LIMITS.maxContactsPerUser`, c'était 5).
+- « Télécharger mes données » inclut le nom et les canaux ; la suppression efface le nom.
+- Migration `20261206120000_profil_et_canaux`.
+- Tests : 11 nouveaux (les deux canaux, une case ou aucune, résumé du mois par canal, changement d'email ×5, nom de famille, canaux du profil, canaux effectifs). 304 tests passent ; typecheck, lint et build OK.
+
+**Pourquoi** : l'utilisateur veut que chacun choisisse où recevoir ses rappels (email, WhatsApp, ou les deux, « le même rappel des deux côtés »), puisse renseigner nom et prénom, et ajouter un email même s'il s'est inscrit autrement. Proches limités à 2 pour l'instant.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Test « faux codes » : `expected to throw error matching /Code incorrect/ but got 'Connexion refusée : invalid_code'` | `AuthError.message` est technique ; le texte pour la personne est dans `userMessage` | Le test vérifie `userMessage` (`toMatchObject({ userMessage: … })`) |
+| Une commande Node écrite par heredoc n'avait rien modifié | Le heredoc de Git Bash mange les barres obliques inverses des expressions régulières | Lignes concernées modifiées avec l'outil d'édition |
+| Vérification des fins de ligne : `ENOENT … "documentation\id\303\251\303\251.md"` | `git diff --name-only` met entre guillemets les noms avec accents | `git -c core.quotepath=off` |
+
+**Reste à faire / points d'attention** :
+- Appliquer la migration : `pnpm db:deploy`, puis relancer `pnpm dev` et `pnpm worker`.
+- Partie 2 : proches par email et/ou WhatsApp (résumé + invitation à découvrir Kpoda, sans page accepter/refuser). Recommandé : un lien « Ne plus recevoir » en un clic dans chaque email, et un premier email qui dit qui a ajouté la personne.
+
 ### 2026-12-06 · Rappels par email et WhatsApp « en pause » (en attendant le branchement Meta)
 **Type** : Fonctionnalité · Configuration
-**Commit** : non commité (branche `rappels-par-email`, créée depuis `etape-7bis-canalbox` à `3e83214`)
+**Commit** : `7e62f99` – add:  Rappels par email et WhatsApp « en pause » (en attendant le branchement Meta) (branche `rappels-par-email`, créée depuis `etape-7bis-canalbox` à `3e83214`)
 
 **Quoi** :
 - **Interrupteur `WHATSAPP_ENABLED`** (`src/lib/config.ts`, `.env.example`, `true` par défaut ; mis à `false` dans le `.env` local). Quand il vaut `false`, tout ce qui passe par WhatsApp est fermé proprement (`src/lib/whatsapp-pause.ts`, textes au même endroit) :

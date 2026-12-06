@@ -1,7 +1,7 @@
 /**
  * Envoi des emails (documentation/idéé.md, section 5 : Brevo, derrière une interface).
  * - le code de connexion ;
- * - les rappels, quand la personne n'est pas joignable sur WhatsApp (ou que WhatsApp est en pause).
+ * - les rappels (à la personne, et à ses proches : avec « Ne plus recevoir »).
  *
  * - Brevo (API transactionnelle) dès que BREVO_API_KEY est renseignée ;
  * - sinon, en développement seulement : le message est affiché dans le terminal.
@@ -13,19 +13,25 @@ import { logger } from "@/lib/logger";
 import { notificationHtml, notificationPlainText } from "./render";
 
 export interface EmailSender extends EmailNotificationSender {
-  sendLoginCode(to: string, code: string): Promise<void>;
+  /** login : code de connexion ; verify : confirmer une nouvelle adresse (page « Mon profil »). */
+  sendLoginCode(to: string, code: string, purpose?: CodePurpose): Promise<void>;
 }
 
 /** L'objet de chaque email commence par « Kpoda · » : on reconnaît l'expéditeur d'un coup d'œil. */
 const subjectOf = (subject: string) => `Kpoda · ${subject}`;
 
-const SUBJECT = "Votre code de connexion Kpoda";
+export type CodePurpose = "login" | "verify";
 
-function loginCodeText(code: string): string {
+const CODE_WORDING = {
+  login: { subject: "Votre code de connexion Kpoda", lead: "Votre code de connexion" },
+  verify: { subject: "Confirmez votre adresse email sur Kpoda", lead: "Votre code pour confirmer cette adresse" },
+} as const satisfies Record<CodePurpose, { subject: string; lead: string }>;
+
+function loginCodeText(code: string, purpose: CodePurpose): string {
   return [
     "Bonjour,",
     "",
-    `Votre code de connexion Kpoda : ${code}`,
+    `${CODE_WORDING[purpose].lead} : ${code}`,
     "",
     "Il est valable 10 minutes. Ne le donnez à personne : l'équipe Kpoda ne vous le demandera jamais.",
     "Si vous n'avez pas demandé ce code, ignorez simplement ce message.",
@@ -35,12 +41,12 @@ function loginCodeText(code: string): string {
 }
 
 /** Le code n'est fait que de chiffres : aucune donnée extérieure n'est insérée dans le HTML. */
-function loginCodeHtml(code: string): string {
+function loginCodeHtml(code: string, purpose: CodePurpose): string {
   const safeCode = code.replace(/\D/g, "");
   return `<!doctype html><html lang="fr"><body style="margin:0;padding:24px;background:#FBF8F3;font-family:Arial,Helvetica,sans-serif;color:#1C1917">
 <div style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:16px;padding:28px;border:1px solid #E7E5E4">
 <p style="font-size:22px;font-weight:800;margin:0 0 20px">Kpoda<span style="color:#4338CA">.</span></p>
-<p style="font-size:16px;margin:0 0 12px">Votre code de connexion :</p>
+<p style="font-size:16px;margin:0 0 12px">${CODE_WORDING[purpose].lead} :</p>
 <p style="font-size:34px;font-weight:800;letter-spacing:8px;margin:0 0 16px;color:#312E81">${safeCode}</p>
 <p style="font-size:15px;line-height:1.5;margin:0 0 8px">Il est valable <strong>10 minutes</strong>. Ne le donnez à personne : l'équipe Kpoda ne vous le demandera jamais.</p>
 <p style="font-size:14px;color:#57534E;margin:0">Si vous n'avez pas demandé ce code, ignorez simplement ce message.</p>
@@ -51,8 +57,20 @@ function loginCodeHtml(code: string): string {
 
 const maskAddress = (to: string) => to.replace(/^(.).*@/, "$1•••@");
 
+/**
+ * En-têtes de désinscription (RFC 2369 et RFC 8058) : Gmail, Outlook… affichent leur propre
+ * bouton « Se désabonner », qui appelle en POST la route /api/arret/<jeton> (un seul clic).
+ * Le lien du texte, lui, ouvre une page avec un bouton (les antivirus de messagerie
+ * « visitent » les liens : un simple affichage ne doit rien désinscrire).
+ */
+function unsubscribeHeaders(unsubscribeUrl: string | undefined): Record<string, string> | undefined {
+  if (!unsubscribeUrl) return undefined;
+  const oneClick = unsubscribeUrl.replace("/arret/", "/api/arret/");
+  return { "List-Unsubscribe": `<${oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
+}
+
 function brevoSender(apiKey: string, from: { name: string; email: string }, appUrl: string): EmailSender {
-  async function send(to: string, mail: { subject: string; text: string; html: string; tag: string }) {
+  async function send(to: string, mail: { subject: string; text: string; html: string; tag: string; headers?: Record<string, string> }) {
     const response = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: { "api-key": apiKey, "content-type": "application/json", accept: "application/json" },
@@ -63,6 +81,7 @@ function brevoSender(apiKey: string, from: { name: string; email: string }, appU
         textContent: mail.text,
         htmlContent: mail.html,
         tags: [mail.tag],
+        ...(mail.headers ? { headers: mail.headers } : {}),
       }),
       signal: AbortSignal.timeout(10_000),
     });
@@ -73,13 +92,20 @@ function brevoSender(apiKey: string, from: { name: string; email: string }, appU
   }
 
   return {
-    sendLoginCode: (to, code) => send(to, { subject: SUBJECT, text: loginCodeText(code), html: loginCodeHtml(code), tag: "connexion" }),
+    sendLoginCode: (to, code, purpose = "login") =>
+      send(to, {
+        subject: CODE_WORDING[purpose].subject,
+        text: loginCodeText(code, purpose),
+        html: loginCodeHtml(code, purpose),
+        tag: purpose === "login" ? "connexion" : "verification",
+      }),
     sendNotification: (to, message) =>
       send(to, {
         subject: subjectOf(message.subject),
         text: notificationPlainText(message.text),
         html: notificationHtml(message.text, appUrl),
-        tag: "rappel",
+        tag: message.unsubscribeUrl ? "proche" : "rappel",
+        headers: unsubscribeHeaders(message.unsubscribeUrl),
       }),
   };
 }
@@ -87,9 +113,9 @@ function brevoSender(apiKey: string, from: { name: string; email: string }, appU
 function devConsoleSender(): EmailSender {
   // Développement uniquement (getEmailSender refuse ce mode en production).
   return {
-    async sendLoginCode(to, code) {
+    async sendLoginCode(to, code, purpose = "login") {
       logger.warn("Email non envoyé (BREVO_API_KEY absente) : code affiché ici pour le développement", { destinataire: maskAddress(to) });
-      console.info(`\n  ✉️  Code de connexion Kpoda : ${code}\n`);
+      console.info(`\n  ✉️  ${CODE_WORDING[purpose].lead} : ${code}\n`);
     },
     async sendNotification(to, message) {
       logger.warn("Email non envoyé (BREVO_API_KEY absente) : rappel affiché ici pour le développement", { destinataire: maskAddress(to) });

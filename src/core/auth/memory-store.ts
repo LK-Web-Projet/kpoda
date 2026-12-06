@@ -194,6 +194,20 @@ export function createMemoryAuthStore(): MemoryAuthStore {
       const u = users.get(userId);
       if (u && !u.phoneVerifiedAt) users.set(userId, { ...u, phoneVerifiedAt: now });
     },
+    async setVerifiedEmail(userId, email, now) {
+      for (const u of users.values()) {
+        if (u.id !== userId && u.emailHash === email.hash) throw new DuplicateAccountError("Adresse déjà rattachée");
+      }
+      const u = users.get(userId);
+      if (u) users.set(userId, { ...u, email: email.value, emailHash: email.hash, emailVerifiedAt: now });
+      // L'ancienne adresse ne permet plus de se connecter à ce compte (Google, lui, reste).
+      for (let i = identities.length - 1; i >= 0; i--) {
+        const identity = identities[i];
+        if (identity && identity.userId === userId && identity.method === "email" && identity.subjectHash !== email.hash) {
+          identities.splice(i, 1);
+        }
+      }
+    },
     async setVerifiedPhone(userId, phone, now) {
       for (const u of users.values()) {
         if (u.id !== userId && u.phoneHash === phone.hash) throw new DuplicateAccountError("Numéro déjà rattaché");

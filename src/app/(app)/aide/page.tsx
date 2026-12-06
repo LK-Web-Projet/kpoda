@@ -38,7 +38,7 @@ const FAQ: ReadonlyArray<{ q: string; a: string }> = [
   },
   {
     q: "Puis-je suivre la facture de mes parents ?",
-    a: "Oui : ajoutez leur référence comme la vôtre et donnez-lui un nom (« Chez maman »). Vous pouvez aussi ajouter un proche dans « Destinataires » pour qu'il reçoive les rappels.",
+    a: "Oui : ajoutez leur référence comme la vôtre et donnez-lui un nom (« Chez maman »). Vous pouvez aussi ajouter un proche (par email ou WhatsApp) dans « Proches » pour qu'il reçoive un résumé des rappels.",
   },
   {
     q: "Comment arrêter les messages WhatsApp ?",

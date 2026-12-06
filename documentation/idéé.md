@@ -1134,7 +1134,13 @@ Le modèle `invitation_destinataire` (« Jean vous a ajouté pour recevoir les r
 - Seul le numéro invité peut répondre à son invitation.
 - Un refus reste enregistré : la même personne ne peut pas réinviter ce numéro, même après l'avoir retiré.
 - Un STOP vaut pour **tout le monde** : plus aucune invitation vers ce numéro.
-- Au plus 5 destinataires par compte et 5 invitations par jour.
+- Au plus **2** proches par compte (décision du 2026-12-06 ; c'était 5) et 5 ajouts par jour.
+
+**Proches par email (2026-12-06).** Un proche a un email, un numéro WhatsApp, ou les deux (cases « Par email » / « Sur WhatsApp » ; une ligne `Contact` par moyen, reliées par `personId` ; il compte pour un seul proche).
+- Pas de page accepter/refuser par email (décision de l'utilisateur) : le worker envoie d'abord un **premier email** qui dit qui l'a ajouté (« Awa vous a ajouté sur Kpoda »), puis le proche reçoit le **résumé des rappels** (« Rappel des factures de Awa »).
+- Chaque message à un proche se termine par une **invitation à découvrir Kpoda** (« Vous aussi, suivez vos factures… » + lien) et par le moyen d'arrêter : « Répondez STOP » (WhatsApp) ou le lien **« Ne plus recevoir »** (email).
+- Le lien ouvre `/arret/<jeton>` : une page avec un seul bouton (l'afficher ne désinscrit pas : les antivirus de messagerie ouvrent les liens). Les en-têtes `List-Unsubscribe` / `List-Unsubscribe-Post` donnent en plus le bouton « Se désabonner » de Gmail, Outlook… (POST `/api/arret/<jeton>`, un clic). Le jeton est l'id de la ligne signé par HMAC : rien n'est stocké.
+- « Ne plus recevoir » vaut, comme STOP, pour **tout le monde** : plus aucun email de Kpoda à cette adresse, plus aucune réinvitation.
 
 ### 11.4 Le bot
 
@@ -1235,9 +1241,14 @@ Plusieurs événements pour un même utilisateur lors d'un passage de `dispatch-
 
 Un message part seulement si le type est activé dans les Réglages **et** la case du service cochée. « Réglée » et « renouvelé » ne dépendent que des Réglages. « Couper les rappels de ce service » (`Follow.muted`) coupe tout.
 
-#### Canal : WhatsApp, sinon email (ajouté le 2026-12-06)
-- Le message regroupé part **sur WhatsApp** si la personne a un numéro vérifié et que WhatsApp est actif, **sinon par email** (adresse vérifiée), sinon nulle part (`no_channel`). Même texte ; l'email reçoit un objet selon le type (« Rappel : une date limite approche », « Votre point factures du mois »…), le gras et les liens vers Kpoda.
-- Les proches (11.3) ne reçoivent que sur WhatsApp.
+#### Canaux : email, WhatsApp, ou les deux (ajouté le 2026-12-06, précisé le même jour)
+- Chaque personne choisit dans **Mon profil** (et à l'inscription, étape « Vous ») : ☑ Email ☑ WhatsApp (`User.notifyByEmail`, `User.notifyByWhatsapp`, cochés par défaut).
+- Le message regroupé part sur **chaque canal coché, vérifié et disponible** : WhatsApp si numéro vérifié et WhatsApp actif ; email si adresse vérifiée. **Les deux cochés → le même rappel part des deux côtés** (une notification par canal ; le résumé du mois une fois par canal). Aucun canal utilisable → rien (`no_channel`), et l'accueil le signale.
+- Même texte ; l'email reçoit un objet selon le type (« Rappel : une date limite approche », « Votre point factures du mois »…), le gras et les liens vers Kpoda.
+- L'affichage (accueil, Réglages) et l'envoi suivent la même règle (`effectiveChannels` / `userChannelsFor`).
+- **Ajouter ou changer son email** depuis les Réglages (`/parametres/email`) : un code de 6 chiffres est envoyé à la nouvelle adresse ; l'ancienne adresse ne permet plus de se connecter. Une adresse déjà utilisée par un autre compte est refusée.
+- **Profil** : prénom (pour saluer, rempli par Google) et nom de famille (chiffré, `User.lastName`).
+- Les proches (11.3) reçoivent par email et/ou sur WhatsApp, selon ce qui a été renseigné ; pendant la pause WhatsApp, par email seulement.
 - **WhatsApp en pause** : `WHATSAPP_ENABLED=false` ferme la connexion, le numéro, les destinataires et les envois WhatsApp ; les rappels partent par email. Mode utilisé en attendant le branchement complet sur Meta (étape 8). Remettre `true` rouvre tout.
 
 ### 11.7 Lien de paiement

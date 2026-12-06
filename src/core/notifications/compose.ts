@@ -186,20 +186,56 @@ export function userMessage(input: {
   return parts.join("\n\n");
 }
 
-/** Message à un proche (destinataire ayant accepté l'invitation). */
+/** Invitation à découvrir Kpoda, à la fin des messages aux proches. */
+const discoverKpoda = (appUrl: string) =>
+  `Vous aussi, suivez vos factures (électricité, eau, abonnements…) et recevez vos rappels à temps : ${appUrl}`;
+
+/** Fin d'un message à un proche : comment ne plus rien recevoir. */
+const stopLine = (unsubscribeUrl: string | null) =>
+  unsubscribeUrl ? `Ne plus recevoir ces emails : ${unsubscribeUrl}` : "Répondez STOP pour ne plus recevoir ces rappels.";
+
+/**
+ * Message à un proche : le résumé des rappels, une invitation à découvrir Kpoda, et comment
+ * arrêter (STOP sur WhatsApp ; lien « Ne plus recevoir » par email).
+ */
 export function contactMessage(input: {
   displayName: string | null;
   lines: readonly MessageLine[];
   now: Date;
   timeZone?: string;
   appUrl: string;
+  /** Email : lien « Ne plus recevoir » ; absent : WhatsApp (STOP). */
+  unsubscribeUrl?: string | null;
 }): string {
   const timeZone = input.timeZone ?? DEFAULT_TIMEZONE;
   return [
     `Bonjour 👋 Rappel Kpoda pour *${input.displayName ?? "votre proche"}* :`,
     linesText(input.lines, input.now, timeZone, input.appUrl).join("\n\n"),
-    "Répondez STOP pour ne plus recevoir ces rappels.",
+    discoverKpoda(input.appUrl),
+    stopLine(input.unsubscribeUrl ?? null),
   ].join("\n\n");
+}
+
+/** Objet de l'email envoyé à un proche. */
+export const contactEmailSubject = (ownerName: string | null) =>
+  ownerName ? `Rappel des factures de ${ownerName}` : "Rappel des factures d'un proche";
+
+/** Premier email à un proche : qui l'a ajouté, ce qu'il va recevoir, comment arrêter. */
+export function contactWelcomeEmail(input: { inviterName: string | null; appUrl: string; unsubscribeUrl: string }): {
+  subject: string;
+  text: string;
+} {
+  const who = input.inviterName ? `*${input.inviterName}*` : "Un de vos proches";
+  return {
+    subject: input.inviterName ? `${input.inviterName} vous a ajouté sur Kpoda` : "Un proche vous a ajouté sur Kpoda",
+    text: [
+      "Bonjour 👋",
+      `${who} vous a ajouté sur Kpoda pour recevoir un résumé des rappels de ses factures (électricité, eau, abonnements…).`,
+      "Vous recevrez un court email quand une facture arrive ou qu'une date limite approche. Kpoda ne vous demandera jamais d'argent ni de code.",
+      discoverKpoda(input.appUrl),
+      stopLine(input.unsubscribeUrl),
+    ].join("\n\n"),
+  };
 }
 
 /** Objet de l'email, selon le type principal du message (le même texte que sur WhatsApp suit). */

@@ -63,12 +63,20 @@ export const DEFAULT_REMINDER_HOUR = 8;
 export const REMINDER_HOURS = { min: 6, max: 21 } as const;
 export const REMINDER_DAY_MAX = 28;
 const DISPLAY_NAME_MAX = 40;
+const LAST_NAME_MAX = 60;
 
 // ───────────────────────────── Stockage ─────────────────────────────
 
 export type ProfileRecord = {
   readonly userId: string;
+  /** Prénom (pour saluer). */
   readonly displayName: string | null;
+  /** Nom de famille, en clair une fois lu (chiffré en base). */
+  readonly lastName: string | null;
+  /** Recevoir ses rappels par email (si l'adresse est vérifiée). */
+  readonly notifyByEmail: boolean;
+  /** Recevoir ses rappels sur WhatsApp (si le numéro est vérifié et WhatsApp actif). */
+  readonly notifyByWhatsapp: boolean;
   /** En clair une fois lus (chiffrés en base). */
   readonly email: string | null;
   readonly phone: string | null;
@@ -84,7 +92,19 @@ export type ProfileRecord = {
 };
 
 export type ProfilePatch = Partial<
-  Pick<ProfileRecord, "displayName" | "commune" | "householdType" | "acquisitionSource" | "reminderDay" | "reminderHour" | "onboardedAt">
+  Pick<
+    ProfileRecord,
+    | "displayName"
+    | "lastName"
+    | "notifyByEmail"
+    | "notifyByWhatsapp"
+    | "commune"
+    | "householdType"
+    | "acquisitionSource"
+    | "reminderDay"
+    | "reminderHour"
+    | "onboardedAt"
+  >
 >;
 
 export interface ProfileStore {
@@ -122,6 +142,20 @@ export async function getProfile(deps: Pick<ProfileDeps, "store">, userId: strin
   return { ...record, phoneVerified: record.phone !== null && record.phoneVerifiedAt !== null, notifications };
 }
 
+/**
+ * Moyens qui reçoivent VRAIMENT les rappels : cochés, vérifiés, et (WhatsApp) pas en pause.
+ * Même règle que l'envoi (src/core/notifications/dispatch.ts, userChannelsFor), pour l'affichage.
+ */
+export function effectiveChannels(
+  profile: Pick<Profile, "email" | "phoneVerified" | "notifyByEmail" | "notifyByWhatsapp">,
+  whatsappEnabled: boolean,
+): ReadonlyArray<"whatsapp" | "email"> {
+  const channels: Array<"whatsapp" | "email"> = [];
+  if (whatsappEnabled && profile.notifyByWhatsapp && profile.phoneVerified) channels.push("whatsapp");
+  if (profile.notifyByEmail && profile.email) channels.push("email");
+  return channels;
+}
+
 // ───────────────────────────── Validation ─────────────────────────────
 
 function intIn(value: unknown, min: number, max: number, field: string, message: string): number {
@@ -137,13 +171,17 @@ function choice(value: unknown, allowed: readonly string[], field: string): stri
   return value;
 }
 
-export function cleanDisplayName(value: unknown): string | null {
+/** Prénom ou nom : caractères de contrôle et chevrons retirés, espaces resserrés, longueur bornée. */
+function cleanName(value: unknown, field: string, label: string, max: number): string | null {
   if (value === undefined || value === null) return null;
-  if (typeof value !== "string") throw new ValidationError("Prénom invalide.", "displayName");
+  if (typeof value !== "string") throw new ValidationError(`${label} invalide.`, field);
   const cleaned = value.replace(/[\p{Cc}\p{Cf}<>]/gu, " ").replace(/\s+/g, " ").trim();
-  if (cleaned.length > DISPLAY_NAME_MAX) throw new ValidationError(`Prénom : ${DISPLAY_NAME_MAX} caractères au plus.`, "displayName");
+  if (cleaned.length > max) throw new ValidationError(`${label} : ${max} caractères au plus.`, field);
   return cleaned === "" ? null : cleaned;
 }
+
+export const cleanDisplayName = (value: unknown): string | null => cleanName(value, "displayName", "Prénom", DISPLAY_NAME_MAX);
+export const cleanLastName = (value: unknown): string | null => cleanName(value, "lastName", "Nom", LAST_NAME_MAX);
 
 export type ReminderSettingsInput = {
   readonly reminderDay: unknown;
@@ -171,6 +209,7 @@ function parseReminders(input: ReminderSettingsInput) {
 
 export type ProfileInput = {
   readonly displayName?: unknown;
+  readonly lastName?: unknown;
   readonly commune?: unknown;
   readonly householdType?: unknown;
   readonly acquisitionSource?: unknown;
@@ -179,6 +218,7 @@ export type ProfileInput = {
 function parseProfile(input: ProfileInput): ProfilePatch {
   const patch: { -readonly [K in keyof ProfilePatch]: ProfilePatch[K] } = {};
   if (input.displayName !== undefined) patch.displayName = cleanDisplayName(input.displayName);
+  if (input.lastName !== undefined) patch.lastName = cleanLastName(input.lastName);
   if (input.commune !== undefined) patch.commune = choice(input.commune, [...COMMUNES, COMMUNE_ABROAD], "commune");
   if (input.householdType !== undefined) patch.householdType = choice(input.householdType, Object.keys(HOUSEHOLD_TYPES), "householdType");
   if (input.acquisitionSource !== undefined) {
@@ -202,6 +242,19 @@ export async function updateReminderSettings(
 export async function updateProfile(deps: ProfileDeps, input: ProfileInput & { userId: string; via: Via }): Promise<void> {
   await deps.store.updateProfile(input.userId, parseProfile(input));
   await track(deps.analytics, "settings.updated", { section: "profile", via: input.via }, { source: input.via, userId: input.userId, now: deps.now() });
+}
+
+/**
+ * « Recevoir mes rappels par » : email, WhatsApp, ou les deux (le même rappel part des deux côtés).
+ * Chaque case ne vaut que pour un moyen vérifié ; tout décocher est permis (plus aucun rappel),
+ * l'écran prévient avant.
+ */
+export async function updateReceptionChannels(
+  deps: ProfileDeps,
+  input: { userId: string; email: boolean; whatsapp: boolean; via: Via },
+): Promise<void> {
+  await deps.store.updateProfile(input.userId, { notifyByEmail: input.email, notifyByWhatsapp: input.whatsapp });
+  await track(deps.analytics, "settings.updated", { section: "channels", via: input.via }, { source: input.via, userId: input.userId, now: deps.now() });
 }
 
 /**

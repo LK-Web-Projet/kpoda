@@ -22,7 +22,7 @@ import { isEncrypted } from "./aead";
 // ce nom ne doit exister dans aucun autre modèle du schéma (d'où StaffUser.workEmail).
 // Vérifié par tests/lib/crypto.test.ts.
 export const ENCRYPTED_FIELDS = {
-  User: ["phone", "email"],
+  User: ["phone", "email", "lastName"],
   AuthToken: ["target"],
   Contact: ["address"],
   ServiceAccount: ["identifiers", "holderName"],

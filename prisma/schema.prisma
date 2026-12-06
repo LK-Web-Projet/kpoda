@@ -28,7 +28,12 @@ model User {
   email             String? // 🔒 adresse normalisée (minuscules)
   emailHash         String?   @unique // HMAC de l'adresse, pour la recherche
   emailVerifiedAt   DateTime?
-  displayName       String?
+  displayName       String? // prénom, pour saluer (Google le remplit)
+  lastName          String? // 🔒 nom de famille (service client)
+  // Où recevoir ses rappels : chaque case vaut pour un moyen VÉRIFIÉ (sinon elle n'a pas d'effet).
+  // Les deux cochées : le même rappel part des deux côtés.
+  notifyByEmail     Boolean   @default(true)
+  notifyByWhatsapp  Boolean   @default(true)
   commune           String? // liste fermée (analytics géographiques)
   householdType     String? // single, family, owner, manager
   acquisitionSource String? // utm, parrainage, « comment nous avez-vous connu »
@@ -61,13 +66,14 @@ model Contact {
   id          String        @id @default(cuid())
   userId      String
   user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  channel     String        @default("whatsapp") // whatsapp, sms, email
+  channel     String        @default("whatsapp") // whatsapp, email
+  personId    String? // un proche = une ligne par moyen (email, WhatsApp), reliées par l'id de la première
   address     String // 🔒 +229…, email…
   addressHash String // HMAC, pour la recherche et l'unicité
   label       String? // « Moi », « Mon épouse »
   status      ContactStatus @default(PENDING)
   consentAt   DateTime?
-  invitedAt   DateTime? // invitation WhatsApp envoyée par le worker (une seule fois)
+  invitedAt   DateTime? // invitation WhatsApp, ou premier email, envoyé par le worker (une seule fois)
   createdAt   DateTime      @default(now())
 
   @@unique([userId, channel, addressHash])

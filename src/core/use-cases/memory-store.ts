@@ -257,11 +257,11 @@ export function createMemoryServiceStore(): MemoryServiceStore {
     async getContact(id) {
       return contacts.get(id) ?? null;
     },
-    async findContact(userId, addressHash) {
-      return [...contacts.values()].find((c) => c.userId === userId && c.addressHash === addressHash) ?? null;
+    async findContact(userId, channel, addressHash) {
+      return [...contacts.values()].find((c) => c.userId === userId && c.channel === channel && c.addressHash === addressHash) ?? null;
     },
     async createContact(data, now) {
-      const contact: ContactRecord = { id: nextId("con"), channel: "whatsapp", status: "PENDING", consentAt: null, createdAt: now, ...data };
+      const contact: ContactRecord = { id: nextId("con"), status: "PENDING", consentAt: null, createdAt: now, ...data };
       contacts.set(contact.id, contact);
       return contact;
     },

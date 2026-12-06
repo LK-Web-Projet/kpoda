@@ -85,11 +85,18 @@ export type SyncRunInput = {
   readonly error: string | null;
 };
 
+export type ContactChannel = "whatsapp" | "email";
+
 export type ContactRecord = {
   readonly id: string;
   readonly userId: string;
-  readonly channel: "whatsapp";
-  /** Numéro E.164, en clair une fois lu (chiffré en base). */
+  readonly channel: ContactChannel;
+  /**
+   * Un proche peut avoir un email ET un numéro : une ligne par moyen, reliées par personId
+   * (l'id de la première ligne). null : la ligne est seule (son id sert de clé).
+   */
+  readonly personId: string | null;
+  /** Numéro E.164 ou adresse email normalisée, en clair une fois lu (chiffré en base). */
   readonly address: string;
   readonly addressHash: string;
   readonly label: string | null;
@@ -178,9 +185,12 @@ export interface ServiceStore {
   // ── Destinataires ──
   listContacts(userId: string): Promise<ContactRecord[]>;
   getContact(id: string): Promise<ContactRecord | null>;
-  findContact(userId: string, addressHash: string): Promise<ContactRecord | null>;
-  createContact(data: Pick<ContactRecord, "userId" | "address" | "addressHash" | "label">, now: Date): Promise<ContactRecord>;
-  /** Toutes les invitations adressées à ce numéro (tous comptes confondus). */
+  findContact(userId: string, channel: ContactChannel, addressHash: string): Promise<ContactRecord | null>;
+  createContact(
+    data: Pick<ContactRecord, "userId" | "channel" | "personId" | "address" | "addressHash" | "label">,
+    now: Date,
+  ): Promise<ContactRecord>;
+  /** Toutes les lignes adressées à ce numéro ou à cette adresse (tous comptes confondus ; l'empreinte dépend du moyen). */
   listContactsByAddress(addressHash: string): Promise<ContactRecord[]>;
   setContactStatus(ids: readonly string[], status: ContactStatus, consentAt: Date | null): Promise<void>;
   deleteContact(id: string): Promise<void>;
@@ -191,7 +201,8 @@ export type ServiceLimits = {
   readonly maxContactsPerUser: number;
 };
 
-export const DEFAULT_LIMITS: ServiceLimits = { maxServicesPerUser: 20, maxContactsPerUser: 5 };
+// Proches : 2 pour l'instant (décision du 2026-12-06).
+export const DEFAULT_LIMITS: ServiceLimits = { maxServicesPerUser: 20, maxContactsPerUser: 2 };
 
 export type ServiceDeps = {
   readonly store: ServiceStore;

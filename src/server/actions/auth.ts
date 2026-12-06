@@ -193,5 +193,5 @@ export async function acceptTermsAction(_prev: FormState, formData: FormData): P
   } catch (error) {
     return toFormState(error, "consentements");
   }
-  redirect("/bienvenue/numero");
+  redirect("/bienvenue/vous");
 }

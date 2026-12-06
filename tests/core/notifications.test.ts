@@ -32,14 +32,23 @@ import {
   preferenceFor,
   sendContactInvitations,
   STALE_AFTER_MS,
-  userChannelFor,
+  userChannelsFor,
   windowFor,
 } from "@/core/notifications";
 import { createMemoryNotificationStore } from "@/core/notifications/memory-store";
 import type { HttpResult } from "@/core/providers";
 import { findProvider } from "@/core/providers/registry";
 import { createMemoryRateLimitStore } from "@/core/security";
-import { addService, answerContactInvitation, inviteContact, markDuePaid, type ServiceDeps, syncAccount, updateFollow } from "@/core/use-cases";
+import {
+  addService,
+  answerContactInvitation,
+  inviteContact,
+  markDuePaid,
+  type ServiceDeps,
+  syncAccount,
+  unsubscribeContact,
+  updateFollow,
+} from "@/core/use-cases";
 import { createMemoryServiceStore } from "@/core/use-cases/memory-store";
 
 const REF = "123456789012AB";
@@ -97,7 +106,7 @@ function setup(start: string) {
       sent.push({ to, body, at: now, buttons });
     },
   };
-  const emails: Array<{ to: string; subject: string; text: string; at: Date }> = [];
+  const emails: Array<{ to: string; subject: string; text: string; unsubscribeUrl?: string; at: Date }> = [];
   let failEmails = 0;
   const emailSender: EmailNotificationSender = {
     async sendNotification(to, message) {
@@ -188,7 +197,7 @@ describe("7 jours simulés : chaque échéance déclenche le bon rappel, une seu
     t.at("2026-12-06T23:00:00Z");
     const end = new Date("2026-12-13T23:00:00Z").getTime();
     while (t.now().getTime() < end) {
-      if (stamp(t.now()) === "12-07 09:00") await answerContactInvitation(t.deps, { contactId: contact.id, senderPhone: PROCHE, accept: true });
+      if (stamp(t.now()) === "12-07 09:00") await answerContactInvitation(t.deps, { contactId: contact.whatsapp!.id, senderPhone: PROCHE, accept: true });
       // La facture SONEB est payée en agence le 12 : elle disparaît chez le fournisseur.
       if (stamp(t.now()) === "12-12 00:00") t.respond(ok());
       await t.tick();
@@ -620,10 +629,10 @@ describe("rappels par email (WhatsApp en pause, ou personne sans numéro)", () =
   const U2_EMAIL = "koffi@exemple.bj";
 
   /** u1 suit un compteur SONEB (6 354 FCFA avant le 10/12) ; rappel J-3 produit le 7 à 7 h 30. */
-  async function soneb(user: { phone?: string | null; email?: string | null }, options: { paused?: boolean } = {}) {
+  async function soneb(user: { phone?: string | null; email?: string | null; displayName?: string }, options: { paused?: boolean } = {}) {
     const t = setup("2026-12-06T10:00:00Z");
     if (options.paused) t.pauseWhatsApp();
-    t.notifications.addUser("u1", { phone: user.phone ?? null, email: user.email ?? null, reminderHour: 8 });
+    t.notifications.addUser("u1", { phone: user.phone ?? null, email: user.email ?? null, displayName: user.displayName ?? null, reminderHour: 8 });
     t.respond(ok(bill("FE800000000001", 6354, 20261210)));
     await addService(t.deps, { userId: "u1", providerCode: "SONEB", fields: { reference: REF }, label: null, via: "web" });
     return t;
@@ -648,13 +657,49 @@ describe("rappels par email (WhatsApp en pause, ou personne sans numéro)", () =
     expect(t.records.filter((r) => r.name === "reminder.sent").map((r) => r.properties)).toEqual([{ type: "due_soon", channel: "email" }]);
   });
 
-  it("WhatsApp actif : WhatsApp d'abord ; l'email seulement pour qui n'a pas de numéro", async () => {
+  it("les deux cases cochées : le même rappel part des deux côtés, une seule fois chacun", async () => {
     const t = await soneb({ phone: U1_PHONE, email: U1_EMAIL });
     t.notifications.addUser("u2", { phone: null, email: U2_EMAIL, reminderHour: 8 });
     await addService(t.deps, { userId: "u2", providerCode: "SONEB", fields: { reference: REF }, label: null, via: "web" });
     await dueSoonAt8(t);
     expect(t.sent.map((m) => m.to)).toEqual([U1_PHONE]);
-    expect(t.emails.map((m) => m.to)).toEqual([U2_EMAIL]);
+    expect(t.emails.map((m) => m.to).sort()).toEqual([U1_EMAIL, U2_EMAIL]);
+    const sameText = t.emails.find((m) => m.to === U1_EMAIL)!.text;
+    expect(t.sent[0]!.body).toBe(sameText);
+    // Une seule trace par (événement, personne), même avec deux messages.
+    expect([...t.notifications.deliveries.values()].map((d) => d.outcome)).toEqual(["sent", "sent"]);
+  });
+
+  it("une case décochée : plus rien de ce côté-là ; les deux décochées : rien du tout", async () => {
+    const t = await soneb({ phone: U1_PHONE, email: U1_EMAIL });
+    t.notifications.users.get("u1")!.notifyByWhatsapp = false;
+    await dueSoonAt8(t);
+    expect(t.sent).toEqual([]);
+    expect(t.emails.map((m) => m.to)).toEqual([U1_EMAIL]);
+
+    const t2 = await soneb({ phone: U1_PHONE, email: U1_EMAIL });
+    Object.assign(t2.notifications.users.get("u1")!, { notifyByWhatsapp: false, notifyByEmail: false });
+    await dueSoonAt8(t2);
+    expect(t2.sent).toEqual([]);
+    expect(t2.emails).toEqual([]);
+    expect([...t2.notifications.deliveries.values()].map((d) => d.outcome)).toEqual(["no_channel"]);
+  });
+
+  it("résumé du mois sur les deux canaux : un par canal, jamais deux fois", async () => {
+    const t = setup("2026-12-20T07:00:00Z"); // 8 h
+    t.notifications.addUser("u1", { phone: U1_PHONE, email: U1_EMAIL, reminderHour: 8, reminderDay: 20 });
+    t.respond(ok(bill("FE800000000001", 6354, 20261230)));
+    await addService(t.deps, { userId: "u1", providerCode: "SONEB", fields: { reference: REF }, label: null, via: "web" });
+    await t.tick();
+    await t.tick();
+    t.at("2026-12-21T07:00:00Z");
+    await t.tick();
+    expect(t.sent).toHaveLength(1);
+    expect(t.emails).toHaveLength(1);
+    expect(t.notifications.notifications.map((n) => n.dedupeKey).sort()).toEqual([
+      "monthly_summary:u1:email:2026-12",
+      "monthly_summary:u1:whatsapp:2026-12",
+    ]);
   });
 
   it("WhatsApp en pause et numéro seulement : rien ne part, l'événement est traité", async () => {
@@ -669,7 +714,7 @@ describe("rappels par email (WhatsApp en pause, ou personne sans numéro)", () =
   it("WhatsApp en pause : ni invitation ni rappel aux proches (WhatsApp seulement), la personne reçoit son email", async () => {
     const t = await soneb({ phone: U1_PHONE, email: U1_EMAIL });
     const contact = await inviteContact(t.deps, { userId: "u1", phone: PROCHE, label: null, via: "web" });
-    await answerContactInvitation(t.deps, { contactId: contact.id, senderPhone: PROCHE, accept: true });
+    await answerContactInvitation(t.deps, { contactId: contact.whatsapp!.id, senderPhone: PROCHE, accept: true });
     t.pauseWhatsApp();
     t.at("2026-12-07T07:00:00Z");
     expect(await sendContactInvitations(t.notificationDeps)).toEqual({ sent: 0, failed: 0 });
@@ -677,6 +722,59 @@ describe("rappels par email (WhatsApp en pause, ou personne sans numéro)", () =
     expect(t.sent).toEqual([]);
     expect(t.emails.map((m) => m.to)).toEqual([U1_EMAIL]);
     expect(t.notifications.notifications.map((n) => n.contactId)).toEqual([null]);
+  });
+
+  describe("proches par email", () => {
+    const PROCHE_EMAIL = "proche@exemple.bj";
+
+    it("premier email (qui l'a ajouté), puis le résumé, l'invitation à découvrir Kpoda et « Ne plus recevoir » — même WhatsApp en pause", async () => {
+      const t = await soneb({ email: U1_EMAIL, displayName: "Awa" }, { paused: true });
+      await inviteContact(t.deps, { userId: "u1", email: PROCHE_EMAIL, label: "Maman", via: "web" });
+      await dueSoonAt8(t);
+
+      // Dans l'ordre : premier email au proche, rappel à Awa, résumé au proche. Rien en double.
+      expect(t.emails.map((m) => [m.to, m.subject])).toEqual([
+        [PROCHE_EMAIL, "Awa vous a ajouté sur Kpoda"],
+        [U1_EMAIL, "Rappel : une date limite approche"],
+        [PROCHE_EMAIL, "Rappel des factures de Awa"],
+      ]);
+      const [welcome, , summary] = t.emails;
+      expect(welcome!.text).toContain("*Awa* vous a ajouté sur Kpoda");
+      expect(welcome!.text).toContain("Vous aussi, suivez vos factures");
+      expect(welcome!.unsubscribeUrl).toMatch(/^https:\/\/kpoda\.test\/arret\/\S+$/);
+      expect(welcome!.text).toContain(`Ne plus recevoir ces emails : ${welcome!.unsubscribeUrl}`);
+
+      expect(summary!.text).toContain("Rappel Kpoda pour *Awa*");
+      expect(plain(summary!.text)).toMatch(/🔔 \*SONEB\* : 6 354 FCFA à payer avant le 10\/12\/2026/u);
+      expect(summary!.text).toContain("Vous aussi, suivez vos factures (électricité, eau, abonnements…) et recevez vos rappels à temps : https://kpoda.test");
+      expect(summary!.text).toContain(`Ne plus recevoir ces emails : ${summary!.unsubscribeUrl}`);
+      expect(summary!.text).not.toContain("STOP");
+      expect(t.sent).toEqual([]);
+      expect(t.notifications.notifications.map((n) => [n.contactId === null ? "personne" : "proche", n.channel])).toEqual([
+        ["personne", "email"],
+        ["proche", "email"],
+      ]);
+    });
+
+    it("« Ne plus recevoir » : le proche ne reçoit plus rien, la personne si", async () => {
+      const t = await soneb({ email: U1_EMAIL, displayName: "Awa" });
+      await inviteContact(t.deps, { userId: "u1", email: PROCHE_EMAIL, label: null, via: "web" });
+      t.at("2026-12-07T07:00:00Z");
+      await sendContactInvitations(t.notificationDeps);
+      const url = t.emails[0]!.unsubscribeUrl!;
+      expect(await unsubscribeContact(t.deps, { token: url.split("/arret/")[1]! })).toEqual({ stopped: 1 });
+
+      await dueSoonAt8(t);
+      expect(t.emails.map((m) => m.to)).toEqual([PROCHE_EMAIL, U1_EMAIL]);
+    });
+
+    it("sans envoi d'emails branché : le premier email attend, le proche n'est pas encore joignable", async () => {
+      const t = await soneb({ phone: U1_PHONE });
+      await inviteContact(t.deps, { userId: "u1", email: PROCHE_EMAIL, label: null, via: "web" });
+      t.at("2026-12-07T07:00:00Z");
+      expect(await sendContactInvitations({ ...t.notificationDeps, emailSender: null })).toEqual({ sent: 0, failed: 0 });
+      expect(t.emails).toEqual([]);
+    });
   });
 
   it("un email en échec est réessayé par email au passage suivant", async () => {
@@ -705,13 +803,18 @@ describe("rappels par email (WhatsApp en pause, ou personne sans numéro)", () =
     expect(plain(t.emails[0]!.text)).toContain("Total à payer : *6 354 FCFA* (1 facture)");
   });
 
-  it("choix du canal et objets des emails", () => {
-    const both = { phone: U1_PHONE, email: U1_EMAIL };
+  it("choix des canaux et objets des emails", () => {
+    const both = { phone: U1_PHONE, email: U1_EMAIL, notifyByEmail: true, notifyByWhatsapp: true };
     const email = { sendNotification: async () => undefined };
-    expect(userChannelFor(both, { emailSender: email })).toEqual({ channel: "whatsapp", to: U1_PHONE });
-    expect(userChannelFor(both, { emailSender: email, whatsappEnabled: false })).toEqual({ channel: "email", to: U1_EMAIL });
-    expect(userChannelFor(both, { whatsappEnabled: false })).toBeNull();
-    expect(userChannelFor({ phone: null, email: null }, { emailSender: email })).toBeNull();
+    const wa = { channel: "whatsapp", to: U1_PHONE };
+    const mail = { channel: "email", to: U1_EMAIL };
+    expect(userChannelsFor(both, { emailSender: email })).toEqual([wa, mail]);
+    expect(userChannelsFor(both, { emailSender: email, whatsappEnabled: false })).toEqual([mail]);
+    expect(userChannelsFor({ ...both, notifyByEmail: false }, { emailSender: email })).toEqual([wa]);
+    expect(userChannelsFor({ ...both, notifyByWhatsapp: false }, { emailSender: email })).toEqual([mail]);
+    // Une case cochée ne vaut que pour un moyen vérifié et disponible.
+    expect(userChannelsFor(both, { whatsappEnabled: false })).toEqual([]);
+    expect(userChannelsFor({ ...both, phone: null, email: null }, { emailSender: email })).toEqual([]);
     expect(emailSubject("new_due")).toBe("Nouvelle facture disponible");
     expect(emailSubject("expiring")).toBe("Rappel : fin de votre abonnement");
     expect(emailSubject("settled")).toBe("Paiement confirmé");

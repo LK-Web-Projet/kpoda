@@ -49,7 +49,7 @@ function normalizeTarget(request: LoginCodeRequest): { target: string; masked: s
   return { target: phone, masked: maskPhone(phone) };
 }
 
-async function enforceWithAudit(
+export async function enforceWithAudit(
   deps: AuthDeps,
   checks: ReadonlyArray<readonly [RateLimitName, string]>,
   ipHash: string | null,
@@ -120,7 +120,7 @@ export async function requestLoginCode(
 const EXPIRED_MESSAGE = "Ce code n'est plus valable. Demandez-en un nouveau.";
 
 /** Après un échec : compte l'échec, et bloque temporairement si le plafond est dépassé. */
-async function registerFailure(
+export async function registerFailure(
   deps: AuthDeps,
   blockType: "email" | "phone",
   targetHash: string,

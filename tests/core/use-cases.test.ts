@@ -12,6 +12,7 @@ import { createMemoryRateLimitStore } from "@/core/security";
 import {
   addService,
   answerContactInvitation,
+  contactUnsubscribeToken,
   createPaymentLink,
   describeDueEvent,
   getDueDetail,
@@ -22,6 +23,7 @@ import {
   markDuePaid,
   openPaymentLink,
   previewService,
+  readContactUnsubscribe,
   refreshAccount,
   removeContact,
   revealHolderName,
@@ -32,6 +34,7 @@ import {
   stopContact,
   syncAccount,
   unfollowService,
+  unsubscribeContact,
   updateFollow,
 } from "@/core/use-cases";
 import { createMemoryServiceStore } from "@/core/use-cases/memory-store";
@@ -420,26 +423,27 @@ describe("destinataires", () => {
   it("invitation, réponse, STOP, et respect du refus", async () => {
     const t = setup();
     const contact = await inviteContact(t.deps, { userId: "u1", phone: PHONE, label: "Mon épouse", via: "web" });
-    expect(contact).toMatchObject({ status: "PENDING", label: "Mon épouse" });
-    expect(contact.phoneMasked).not.toContain("97 00 00");
+    expect(contact).toMatchObject({ label: "Mon épouse", email: null, whatsapp: { status: "PENDING" } });
+    expect(contact.whatsapp?.masked).not.toContain("97 00 00");
     expect(t.audits).toHaveLength(1);
     await expect(inviteContact(t.deps, { userId: "u1", phone: PHONE, via: "web" })).rejects.toBeInstanceOf(ConflictError);
+    const wa = contact.whatsapp!.id;
 
     // Seul le numéro invité peut répondre.
-    await expect(answerContactInvitation(t.deps, { contactId: contact.id, senderPhone: OTHER, accept: true })).rejects.toBeInstanceOf(NotFoundError);
-    expect(await answerContactInvitation(t.deps, { contactId: contact.id, senderPhone: PHONE, accept: true })).toEqual({ status: "ACTIVE" });
+    await expect(answerContactInvitation(t.deps, { contactId: wa, senderPhone: OTHER, accept: true })).rejects.toBeInstanceOf(NotFoundError);
+    expect(await answerContactInvitation(t.deps, { contactId: wa, senderPhone: PHONE, accept: true })).toEqual({ status: "ACTIVE" });
 
     // STOP : plus personne ne peut l'inviter, et le refus reste visible.
     expect(await stopContact(t.deps, { senderPhone: PHONE })).toEqual({ stopped: 1 });
     await expect(inviteContact(t.deps, { userId: "u2", phone: PHONE, via: "web" })).rejects.toMatchObject({ userMessage: expect.stringMatching(/choisi de ne pas recevoir/) });
-    await expect(removeContact(t.deps, { userId: "u1", contactId: contact.id, via: "web" })).rejects.toBeInstanceOf(ConflictError);
-    expect((await listContacts(t.deps, { userId: "u1" }))[0]?.status).toBe("STOPPED");
+    await expect(removeContact(t.deps, { userId: "u1", personId: contact.id, via: "web" })).rejects.toBeInstanceOf(ConflictError);
+    expect((await listContacts(t.deps, { userId: "u1" }))[0]?.whatsapp?.status).toBe("STOPPED");
   });
 
   it("refus : pas de réinvitation par la même personne", async () => {
     const t = setup();
     const contact = await inviteContact(t.deps, { userId: "u1", phone: PHONE, via: "web" });
-    await answerContactInvitation(t.deps, { contactId: contact.id, senderPhone: PHONE, accept: false });
+    await answerContactInvitation(t.deps, { contactId: contact.whatsapp!.id, senderPhone: PHONE, accept: false });
     await expect(inviteContact(t.deps, { userId: "u1", phone: PHONE, via: "web" })).rejects.toBeInstanceOf(ConflictError);
   });
 
@@ -448,9 +452,72 @@ describe("destinataires", () => {
     await expect(inviteContact(t.deps, { userId: "u1", phone: "12", via: "web" })).rejects.toBeInstanceOf(ValidationError);
     await expect(inviteContact(t.deps, { userId: "u1", phone: "+33 6 12 34 56 78", via: "web" })).rejects.toBeInstanceOf(ValidationError);
     const contact = await inviteContact(t.deps, { userId: "u1", phone: PHONE, via: "web" });
-    await expect(removeContact(t.deps, { userId: "u2", contactId: contact.id, via: "web" })).rejects.toBeInstanceOf(NotFoundError);
-    await removeContact(t.deps, { userId: "u1", contactId: contact.id, via: "web" });
+    await expect(removeContact(t.deps, { userId: "u2", personId: contact.id, via: "web" })).rejects.toBeInstanceOf(NotFoundError);
+    await removeContact(t.deps, { userId: "u1", personId: contact.id, via: "web" });
     expect(await listContacts(t.deps, { userId: "u1" })).toEqual([]);
+  });
+});
+
+describe("proches par email", () => {
+  const EMAIL = "Proche.Un@Exemple.test";
+  const PHONE = "+229 01 97 00 00 01";
+
+  it("email et numéro : un seul proche, deux moyens ; rien sans l'un ou l'autre", async () => {
+    const t = setup();
+    await expect(inviteContact(t.deps, { userId: "u1", via: "web" })).rejects.toBeInstanceOf(ValidationError);
+    await expect(inviteContact(t.deps, { userId: "u1", email: "pas-une-adresse", via: "web" })).rejects.toBeInstanceOf(ValidationError);
+    // Un moyen refusé : rien n'est créé.
+    await expect(inviteContact(t.deps, { userId: "u1", email: EMAIL, phone: "12", via: "web" })).rejects.toBeInstanceOf(ValidationError);
+    expect(await listContacts(t.deps, { userId: "u1" })).toEqual([]);
+
+    const contact = await inviteContact(t.deps, { userId: "u1", email: EMAIL, phone: PHONE, label: "Maman", via: "web" });
+    expect(contact).toMatchObject({ label: "Maman", email: { status: "PENDING" }, whatsapp: { status: "PENDING" } });
+    expect(contact.email?.masked).not.toContain("proche.un");
+    expect(await listContacts(t.deps, { userId: "u1" })).toHaveLength(1);
+    expect(t.records.at(-1)).toMatchObject({ name: "contact.invited", properties: { channels: ["email", "whatsapp"] } });
+    // Adresse normalisée : la même en majuscules est un doublon.
+    await expect(inviteContact(t.deps, { userId: "u1", email: EMAIL.toUpperCase(), via: "web" })).rejects.toMatchObject({
+      userMessage: expect.stringMatching(/déjà dans vos proches/),
+    });
+
+    // Retirer le proche retire ses deux moyens.
+    await removeContact(t.deps, { userId: "u1", personId: contact.id, via: "web" });
+    expect(await listContacts(t.deps, { userId: "u1" })).toEqual([]);
+  });
+
+  it("2 proches au plus (un proche avec email et numéro compte pour un)", async () => {
+    const t = setup();
+    await inviteContact(t.deps, { userId: "u1", email: "a@exemple.test", phone: PHONE, via: "web" });
+    await inviteContact(t.deps, { userId: "u1", email: "b@exemple.test", via: "web" });
+    await expect(inviteContact(t.deps, { userId: "u1", email: "c@exemple.test", via: "web" })).rejects.toMatchObject({
+      userMessage: expect.stringMatching(/2 proches au plus/),
+    });
+  });
+
+  it("« Ne plus recevoir » : jeton signé, plus aucun email à cette adresse, de la part de personne", async () => {
+    const t = setup();
+    const mine = await inviteContact(t.deps, { userId: "u1", email: EMAIL, via: "web" });
+    const other = await inviteContact(t.deps, { userId: "u2", email: EMAIL, via: "web" });
+    const token = contactUnsubscribeToken(t.deps.crypto, mine.email!.id);
+
+    // Jeton modifié, ou celui d'une autre ligne : refusé.
+    expect(await readContactUnsubscribe(t.deps, { token: `${token}x` })).toBeNull();
+    expect(await readContactUnsubscribe(t.deps, { token: `${other.email!.id}.${token.split(".").slice(1).join(".")}` })).toBeNull();
+    await expect(unsubscribeContact(t.deps, { token: "abc" })).rejects.toBeInstanceOf(NotFoundError);
+
+    expect(await readContactUnsubscribe(t.deps, { token })).toEqual({ emailMasked: expect.stringContaining("@exemple.test"), stopped: false });
+    expect(await unsubscribeContact(t.deps, { token })).toEqual({ stopped: 2 });
+    expect(await readContactUnsubscribe(t.deps, { token })).toMatchObject({ stopped: true });
+    expect((await listContacts(t.deps, { userId: "u2" }))[0]?.email?.status).toBe("STOPPED");
+
+    // Plus personne ne peut réinviter cette adresse ; le refus reste affiché.
+    await expect(inviteContact(t.deps, { userId: "u3", email: EMAIL, via: "web" })).rejects.toMatchObject({
+      userMessage: expect.stringMatching(/ne plus recevoir/),
+    });
+    await expect(removeContact(t.deps, { userId: "u1", personId: mine.id, via: "web" })).rejects.toBeInstanceOf(ConflictError);
+    // Un jeton WhatsApp n'existe pas : le lien ne vaut que pour un email.
+    const wa = await inviteContact(t.deps, { userId: "u1", phone: PHONE, via: "web" });
+    expect(await readContactUnsubscribe(t.deps, { token: contactUnsubscribeToken(t.deps.crypto, wa.whatsapp!.id) })).toBeNull();
   });
 });
 

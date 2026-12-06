@@ -14,5 +14,5 @@ export const isWhatsAppEnabled = (): boolean => getConfig().whatsapp.enabled;
 export const WHATSAPP_PAUSED = {
   login: "La connexion avec WhatsApp est temporairement indisponible. Utilisez votre email ou Google.",
   phone: "Relier un numéro WhatsApp est temporairement indisponible. En attendant, vos rappels arrivent par email.",
-  contacts: "Les destinataires sur WhatsApp sont temporairement indisponibles. Vous pourrez en ajouter bientôt.",
+  contacts: "WhatsApp est temporairement indisponible pour les proches : ajoutez son email en attendant.",
 } as const;

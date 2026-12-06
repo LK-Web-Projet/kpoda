@@ -2,6 +2,7 @@ import { ChevronRight, CircleCheck, CircleHelp, LogOut, MessageCircle, MonitorSm
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { ChannelChoices } from "@/components/kpoda/channel-choices";
 import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
 import { CommuneSelect, HouseholdSelect, ReminderFields } from "@/components/kpoda/settings-fields";
 import { ThemeSwitcher } from "@/components/kpoda/theme-switcher";
@@ -11,9 +12,9 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { maskEmail } from "@/core/auth";
 import { maskPhone } from "@/core/format";
-import { getProfile } from "@/core/profile";
+import { effectiveChannels, getProfile } from "@/core/profile";
 import { isWhatsAppEnabled } from "@/lib/whatsapp-pause";
-import { updateProfileAction, updateRemindersAction } from "@/server/actions/account";
+import { updateChannelsAction, updateProfileAction, updateRemindersAction } from "@/server/actions/account";
 import { logoutAction } from "@/server/actions/auth";
 import { requireMember } from "@/server/auth/session";
 import { profileDeps } from "@/server/services/deps";
@@ -21,7 +22,7 @@ import { profileDeps } from "@/server/services/deps";
 export const metadata: Metadata = { title: "Réglages" };
 
 const rows = [
-  { href: "/destinataires", label: "Destinataires", hint: "Des proches qui reçoivent aussi vos rappels", icon: MessageCircle },
+  { href: "/destinataires", label: "Mes proches", hint: "Ils reçoivent aussi un résumé de vos rappels (email ou WhatsApp)", icon: MessageCircle },
   { href: "/parametres/appareils", label: "Mes appareils", hint: "Où votre compte est connecté", icon: MonitorSmartphone },
   { href: "/parametres/donnees", label: "Mes données", hint: "Consentements, export, suppression", icon: ShieldCheck },
   { href: "/aide", label: "Aide", hint: "Questions fréquentes, nous contacter", icon: CircleHelp },
@@ -72,50 +73,103 @@ async function Settings() {
   const session = await requireMember();
   const profile = await getProfile(profileDeps(), session.userId);
   const whatsappOn = isWhatsAppEnabled();
-  // Même règle que l'envoi (src/core/notifications/dispatch.ts) : WhatsApp si possible, sinon email.
-  const channel = whatsappOn && profile.phoneVerified ? "WhatsApp" : profile.email ? "email" : null;
+  const channels = effectiveChannels(profile, whatsappOn);
+  const phoneMasked = profile.phoneVerified && profile.phone ? maskPhone(profile.phone) : null;
+  const emailMasked = profile.email ? maskEmail(profile.email) : null;
   return (
     <>
-      <section aria-labelledby="canal" className="flex flex-col gap-3 rounded-card bg-card p-4 ring-1 ring-border">
+      <section aria-labelledby="profil" className="flex flex-col gap-4 rounded-card bg-card p-4 ring-1 ring-border">
+        <h2 id="profil" className="font-heading text-lg font-bold">
+          Mon profil
+        </h2>
+        <ActionForm action={updateProfileAction}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="prenom" className="text-base font-semibold">
+                Prénom (pour vous saluer)
+              </Label>
+              <Input id="prenom" name="displayName" defaultValue={profile.displayName ?? ""} maxLength={40} autoComplete="given-name" />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="nom" className="text-base font-semibold">
+                Nom
+              </Label>
+              <Input id="nom" name="lastName" defaultValue={profile.lastName ?? ""} maxLength={60} autoComplete="family-name" />
+            </div>
+          </div>
+          <CommuneSelect value={profile.commune} />
+          <HouseholdSelect value={profile.householdType} />
+          <SubmitButton className="self-start" pendingLabel="Enregistrement…">
+            Enregistrer
+          </SubmitButton>
+        </ActionForm>
+      </section>
+
+      <section aria-labelledby="canal" className="flex flex-col gap-4 rounded-card bg-card p-4 ring-1 ring-border">
         <h2 id="canal" className="font-heading text-lg font-bold">
           Où recevoir vos rappels
         </h2>
-        <p className="text-base">
-          {channel ? (
+        <p className={channels.length > 0 ? "text-base" : "rounded-control bg-soon-bg px-3.5 py-3 text-base font-medium text-soon"}>
+          {channels.length === 2 ? (
             <>
-              Vos rappels arrivent <strong className="font-semibold">{channel === "email" ? "par email" : "sur WhatsApp"}</strong>.
+              Vos rappels arrivent <strong className="font-semibold">par email et sur WhatsApp</strong>.
+            </>
+          ) : channels.length === 1 ? (
+            <>
+              Vos rappels arrivent <strong className="font-semibold">{channels[0] === "email" ? "par email" : "sur WhatsApp"}</strong>.
             </>
           ) : (
-            "Aucun moyen de vous joindre pour le moment : vous ne recevez pas de rappels."
+            "Vous ne recevez aucun rappel pour le moment : cochez une case ci-dessous, et ajoutez votre email si besoin."
           )}
         </p>
+        <ActionForm action={updateChannelsAction}>
+          <ChannelChoices
+            emailMasked={emailMasked}
+            phoneMasked={phoneMasked}
+            whatsappEnabled={whatsappOn}
+            notifyByEmail={profile.notifyByEmail}
+            notifyByWhatsapp={profile.notifyByWhatsapp}
+          />
+          <SubmitButton className="self-start" pendingLabel="Enregistrement…">
+            Enregistrer mes choix
+          </SubmitButton>
+        </ActionForm>
 
-        <h3 className="mt-1 text-base font-semibold">Numéro WhatsApp</h3>
-        {profile.phoneVerified && profile.phone ? (
-          <p className="flex items-center gap-2 text-base">
-            <CircleCheck aria-hidden className="size-5 text-ok" />
-            <span className="font-heading tracking-wide">{maskPhone(profile.phone)}</span> · vérifié
-          </p>
-        ) : whatsappOn ? (
-          <p className="text-base text-muted-foreground">Aucun numéro relié.</p>
-        ) : null}
-        {whatsappOn ? (
-          <Link href="/parametres/whatsapp" className={buttonVariants({ variant: "outline", className: "self-start" })}>
-            {profile.phoneVerified ? "Changer de numéro" : "Relier mon numéro"}
+        <div className="flex flex-col gap-2 border-t border-border pt-4">
+          <h3 className="text-base font-semibold">Mon email</h3>
+          {emailMasked ? (
+            <p className="flex items-center gap-2 text-base">
+              <CircleCheck aria-hidden className="size-5 text-ok" />
+              {emailMasked} · vérifié
+            </p>
+          ) : (
+            <p className="text-base text-muted-foreground">Aucune adresse email.</p>
+          )}
+          <Link href="/parametres/email" className={buttonVariants({ variant: "outline", className: "self-start" })}>
+            {emailMasked ? "Changer d'email" : "Ajouter mon email"}
           </Link>
-        ) : (
-          <p className="text-base text-muted-foreground">WhatsApp est temporairement indisponible : bientôt de retour.</p>
-        )}
+        </div>
 
-        <h3 className="mt-1 text-base font-semibold">Email</h3>
-        {profile.email ? (
-          <p className="flex items-center gap-2 text-base">
-            <CircleCheck aria-hidden className="size-5 text-ok" />
-            {maskEmail(profile.email)} · vérifié
-          </p>
-        ) : (
-          <p className="text-base text-muted-foreground">Aucune adresse email.</p>
-        )}
+        {whatsappOn || phoneMasked ? (
+          <div className="flex flex-col gap-2 border-t border-border pt-4">
+            <h3 className="text-base font-semibold">Mon numéro WhatsApp</h3>
+            {phoneMasked ? (
+              <p className="flex items-center gap-2 text-base">
+                <CircleCheck aria-hidden className="size-5 text-ok" />
+                <span className="font-heading tracking-wide">{phoneMasked}</span> · vérifié
+              </p>
+            ) : (
+              <p className="text-base text-muted-foreground">Aucun numéro relié.</p>
+            )}
+            {whatsappOn ? (
+              <Link href="/parametres/whatsapp" className={buttonVariants({ variant: "outline", className: "self-start" })}>
+                {phoneMasked ? "Changer de numéro" : "Relier mon numéro"}
+              </Link>
+            ) : (
+              <p className="text-sm text-muted-foreground">WhatsApp est temporairement indisponible : bientôt de retour.</p>
+            )}
+          </div>
+        ) : null}
       </section>
 
       <section aria-labelledby="rappels" className="flex flex-col gap-4 rounded-card bg-card p-4 ring-1 ring-border">
@@ -130,24 +184,6 @@ async function Settings() {
         </ActionForm>
       </section>
 
-      <section aria-labelledby="profil" className="flex flex-col gap-4 rounded-card bg-card p-4 ring-1 ring-border">
-        <h2 id="profil" className="font-heading text-lg font-bold">
-          Mon profil
-        </h2>
-        <ActionForm action={updateProfileAction}>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="prenom" className="text-base font-semibold">
-              Votre prénom (pour vous saluer)
-            </Label>
-            <Input id="prenom" name="displayName" defaultValue={profile.displayName ?? ""} maxLength={40} autoComplete="given-name" />
-          </div>
-          <CommuneSelect value={profile.commune} />
-          <HouseholdSelect value={profile.householdType} />
-          <SubmitButton className="self-start" pendingLabel="Enregistrement…">
-            Enregistrer
-          </SubmitButton>
-        </ActionForm>
-      </section>
     </>
   );
 }

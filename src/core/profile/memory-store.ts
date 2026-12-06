@@ -31,6 +31,9 @@ export function createMemoryProfileStore(): MemoryProfileStore {
       const record: ProfileRecord = {
         userId,
         displayName: null,
+        lastName: null,
+        notifyByEmail: true,
+        notifyByWhatsapp: true,
         email: null,
         phone: null,
         phoneVerifiedAt: null,

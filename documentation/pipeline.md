@@ -155,6 +155,17 @@
 
 > ✅ Vérifié le 2026-12-06 par `tests/core/notifications.test.ts` (bloc « rappels par email ») : 293 tests passent. Pour l'activer : `WHATSAPP_ENABLED=false` dans `.env`, puis relancer `pnpm dev` et `pnpm worker`.
 
+### Profil et canaux de réception
+`src/core/profile/` · `src/core/auth/email-verify.ts` · `src/components/kpoda/channel-choices.tsx`
+- [x] Mon profil : prénom, nom (chiffré), commune, foyer
+- [x] « Recevoir mes rappels par » ☑ Email ☑ WhatsApp ; les deux cochés → le même rappel des deux côtés
+- [x] Ajouter ou changer son email (code de 6 chiffres envoyé à la nouvelle adresse)
+- [x] Inscription : nouvelle étape 1 « Vous » (prénom, nom, canaux)
+- [x] Au plus 2 proches par compte
+- [x] Proches par email et/ou WhatsApp : premier email (qui l'a ajouté), résumé + invitation à découvrir Kpoda, lien « Ne plus recevoir » (page `/arret/<jeton>` et désinscription en un clic de la messagerie)
+
+> ✅ Vérifié le 2026-12-06 : 310 tests passent, typecheck et lint OK. Migration `20261206120000_profil_et_canaux` à appliquer (`pnpm db:deploy`).
+
 ### Étape 8 – WhatsApp
 `src/channels/whatsapp/` · `src/bot/` · `src/app/api/webhooks/whatsapp/`
 - [ ] Webhook : signature vérifiée, idempotence, mise en file

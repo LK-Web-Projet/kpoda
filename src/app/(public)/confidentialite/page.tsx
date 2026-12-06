@@ -13,7 +13,7 @@ export default function Page() {
         <li>Votre email et/ou votre numéro WhatsApp, vérifiés, pour vous connecter et vous envoyer vos rappels.</li>
         <li>Les références de vos services (ex. référence abonné SBEE) et les factures lues chez le fournisseur, dont le nom du titulaire.</li>
         <li>Vos échéances saisies (loyer, scolarité…), vos réglages et, si vous le voulez bien, votre commune et votre situation.</li>
-        <li>Les numéros des destinataires que vous ajoutez, et leur accord.</li>
+        <li>Les numéros et adresses email des proches que vous ajoutez, leur accord (WhatsApp) ou leur demande d&apos;arrêt.</li>
         <li>Des mesures d&apos;usage sous pseudonyme (jamais votre nom ni votre numéro).</li>
       </ul>
       <h2>2. Pourquoi</h2>

@@ -162,6 +162,7 @@ const CONTACT_SELECT = {
   id: true,
   userId: true,
   channel: true,
+  personId: true,
   address: true,
   addressHash: true,
   label: true,
@@ -169,7 +170,10 @@ const CONTACT_SELECT = {
   consentAt: true,
   createdAt: true,
 } as const;
-const toContact = (row: Omit<ContactRecord, "channel"> & { channel: string }): ContactRecord => ({ ...row, channel: "whatsapp" });
+const toContact = (row: Omit<ContactRecord, "channel"> & { channel: string }): ContactRecord => ({
+  ...row,
+  channel: row.channel === "email" ? "email" : "whatsapp",
+});
 
 const FREQUENCIES: readonly ManualFrequency[] = ["once", "monthly", "quarterly", "yearly"];
 
@@ -423,15 +427,15 @@ export function prismaServiceStore(db: ServicesDb): ServiceStore {
       const row = await db.contact.findUnique({ where: { id }, select: CONTACT_SELECT });
       return row ? toContact(row) : null;
     },
-    async findContact(userId, addressHash) {
+    async findContact(userId, channel, addressHash) {
       const row = await db.contact.findUnique({
-        where: { userId_channel_addressHash: { userId, channel: "whatsapp", addressHash } },
+        where: { userId_channel_addressHash: { userId, channel, addressHash } },
         select: CONTACT_SELECT,
       });
       return row ? toContact(row) : null;
     },
     async createContact(data, now) {
-      const row = await db.contact.create({ data: { ...data, channel: "whatsapp", createdAt: now }, select: CONTACT_SELECT });
+      const row = await db.contact.create({ data: { ...data, createdAt: now }, select: CONTACT_SELECT });
       return toContact(row);
     },
     async listContactsByAddress(addressHash) {

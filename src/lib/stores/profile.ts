@@ -9,6 +9,9 @@ import type { Db } from "@/lib/db";
 const PROFILE_SELECT = {
   id: true,
   displayName: true,
+  lastName: true,
+  notifyByEmail: true,
+  notifyByWhatsapp: true,
   email: true,
   phone: true,
   phoneVerifiedAt: true,

@@ -7,6 +7,7 @@ import {
   type AuthCrypto,
   type AuthDeps,
   checkWhatsAppLogin,
+  confirmEmailVerification,
   describeDevice,
   extractWaLoginCode,
   LOGIN_CODE_MAX_ATTEMPTS,
@@ -20,6 +21,7 @@ import {
   requestLoginCode,
   revokeSession,
   SESSION_TTL_MS,
+  startEmailVerification,
   startPhoneVerification,
   startSession,
   startWhatsAppLogin,
@@ -580,5 +582,72 @@ describe("relier son numéro WhatsApp à un compte connecté", () => {
     expect(await receivePhoneVerificationMessage(deps, { phone: PHONE, text: started.message })).toEqual({ kind: "not_found" });
     for (let i = 0; i < 4; i++) await startPhoneVerification(deps, { userId, device: null });
     await expect(startPhoneVerification(deps, { userId, device: null })).rejects.toBeInstanceOf(RateLimitedError);
+  });
+});
+
+describe("ajouter ou changer son email (compte connecté)", () => {
+  /** Compte créé par WhatsApp : aucun email. */
+  async function whatsappAccount() {
+    return store.createUser({ signupChannel: "whatsapp", phone: { value: PHONE, hash: crypto.index("phone", PHONE), verifiedAt: now } });
+  }
+  const start = (userId: string, email: string) => startEmailVerification(deps, { userId, email }, { ipHash: IP, device: null }, send);
+  const confirm = (userId: string, tokenId: string, code: string) => confirmEmailVerification(deps, { userId, tokenId, code }, { ipHash: IP });
+
+  it("ajoute une adresse : enregistrée seulement après le code, elle sert ensuite à se connecter", async () => {
+    const userId = await whatsappAccount();
+    const started = await start(userId, " Awa.Kouassi@Gmail.com ");
+    expect(started.maskedTarget).toBe("aw••••••@gmail.com");
+    expect(store.users.get(userId)?.email).toBeNull();
+    const code = outbox.get("awa.kouassi@gmail.com")!;
+    await expect(confirm(userId, started.tokenId, code)).resolves.toEqual({ email: "awa.kouassi@gmail.com" });
+    expect(store.users.get(userId)).toMatchObject({ email: "awa.kouassi@gmail.com", emailVerifiedAt: now });
+    expect(audit.map((a) => a.action)).toContain("email.change");
+
+    const login = await requestEmail();
+    await expect(verify(login.tokenId, login.code)).resolves.toMatchObject({ userId, created: false });
+  });
+
+  it("refuse l'adresse d'un autre compte, ou la sienne, sans rien envoyer", async () => {
+    const other = await requestEmail();
+    const { userId: otherId } = await verify(other.tokenId, other.code);
+    outbox.clear();
+    const userId = await whatsappAccount();
+    await expect(start(userId, "awa.kouassi@gmail.com")).rejects.toThrow(/déjà utilisée par un autre compte/);
+    await expect(start(otherId, "awa.kouassi@gmail.com")).rejects.toThrow(/déjà votre adresse/);
+    await expect(start(userId, "pas-une-adresse")).rejects.toBeInstanceOf(ValidationError);
+    expect(outbox.size).toBe(0);
+  });
+
+  it("attaque : le code ne sert que pour le compte qui l'a demandé, une seule fois", async () => {
+    const userId = await whatsappAccount();
+    const intruder = await store.createUser({ signupChannel: "whatsapp", phone: { value: OTHER_PHONE, hash: crypto.index("phone", OTHER_PHONE), verifiedAt: now } });
+    const started = await start(userId, "awa@exemple.bj");
+    const code = outbox.get("awa@exemple.bj")!;
+    await expect(confirm(intruder, started.tokenId, code)).rejects.toBeInstanceOf(AuthError);
+    expect(store.users.get(intruder)?.email).toBeNull();
+    await confirm(userId, started.tokenId, code);
+    await expect(confirm(userId, started.tokenId, code)).rejects.toBeInstanceOf(AuthError);
+  });
+
+  it("faux codes : essais comptés, puis le code ne vaut plus rien", async () => {
+    const userId = await whatsappAccount();
+    const started = await start(userId, "awa@exemple.bj");
+    const code = outbox.get("awa@exemple.bj")!;
+    for (let i = 1; i < LOGIN_CODE_MAX_ATTEMPTS; i += 1) {
+      await expect(confirm(userId, started.tokenId, wrongCode(code))).rejects.toMatchObject({ userMessage: expect.stringMatching(/Code incorrect/) });
+    }
+    await expect(confirm(userId, started.tokenId, wrongCode(code))).rejects.toMatchObject({ userMessage: expect.stringMatching(/Demandez un nouveau code/) });
+    await expect(confirm(userId, started.tokenId, code)).rejects.toMatchObject({ userMessage: expect.stringMatching(/plus valable/) });
+    expect(store.users.get(userId)?.email).toBeNull();
+  });
+
+  it("changer d'adresse : l'ancienne ne permet plus d'ouvrir ce compte", async () => {
+    const first = await requestEmail();
+    const { userId } = await verify(first.tokenId, first.code);
+    const started = await start(userId, "awa.nouvelle@exemple.bj");
+    await confirm(userId, started.tokenId, outbox.get("awa.nouvelle@exemple.bj")!);
+    expect(store.identities.filter((i) => i.userId === userId && i.method === "email")).toHaveLength(1);
+    const again = await requestEmail();
+    await expect(verify(again.tokenId, again.code)).resolves.toMatchObject({ created: true });
   });
 });

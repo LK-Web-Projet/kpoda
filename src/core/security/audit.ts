@@ -25,6 +25,7 @@ export const AUDIT_ACTIONS = {
   "auth.logout": { actor: "user", reasonRequired: false },
   "auth.session_revoked": { actor: "user", reasonRequired: false },
   "phone.change": { actor: "user", reasonRequired: false },
+  "email.change": { actor: "user", reasonRequired: false },
   "contact.add": { actor: "user", reasonRequired: false },
   "account.delete": { actor: "user", reasonRequired: false },
   "consent.update": { actor: "user", reasonRequired: false },

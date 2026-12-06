@@ -1,5 +1,5 @@
 /** Indicateur « Étape 2 sur 3 » du parcours d'inscription (documentation/idéé.md, section 12.1). */
-const STEPS = ["Votre numéro", "Votre premier service", "Vos rappels"] as const;
+const STEPS = ["Vous", "Votre premier service", "Vos rappels"] as const;
 
 export function OnboardingSteps({ current }: { current: 1 | 2 | 3 }) {
   return (

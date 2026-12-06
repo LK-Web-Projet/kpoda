@@ -87,11 +87,13 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
           phoneVerifiedAt: true,
           email: true,
           emailVerifiedAt: true,
+          notifyByEmail: true,
+          notifyByWhatsapp: true,
           reminderDay: true,
           reminderHour: true,
           timezone: true,
           preferences: { select: { eventType: true, enabled: true } },
-          contacts: { where: { status: "ACTIVE" }, select: { id: true, address: true } },
+          contacts: { where: { status: "ACTIVE" }, select: { id: true, channel: true, address: true } },
         },
       });
       return rows.map(
@@ -101,11 +103,13 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
           displayName: u.displayName,
           phone: u.phone && u.phoneVerifiedAt ? u.phone : null,
           email: u.email && u.emailVerifiedAt ? u.email : null,
+          notifyByEmail: u.notifyByEmail,
+          notifyByWhatsapp: u.notifyByWhatsapp,
           reminderDay: u.reminderDay,
           reminderHour: u.reminderHour,
           timezone: u.timezone,
           notifications: Object.fromEntries(u.preferences.map((p) => [p.eventType, p.enabled])),
-          contacts: u.contacts,
+          contacts: u.contacts.map((c) => ({ id: c.id, channel: c.channel === "email" ? ("email" as const) : ("whatsapp" as const), address: c.address })),
         }),
       );
     },
@@ -184,7 +188,7 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
           messageText: true,
           attempts: true,
           createdAt: true,
-          user: { select: { phone: true, phoneVerifiedAt: true, email: true, emailVerifiedAt: true, status: true, deletedAt: true } },
+          user: { select: { displayName: true, phone: true, phoneVerifiedAt: true, email: true, emailVerifiedAt: true, status: true, deletedAt: true } },
         },
       });
       const contactIds = rows.flatMap((r) => (r.contactId ? [r.contactId] : []));
@@ -210,6 +214,7 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
           eventType: r.eventType,
           template: r.template,
           to,
+          ownerName: r.user.displayName,
           messageText: r.messageText ?? "",
           attempts: r.attempts,
           createdAt: r.createdAt,
@@ -229,18 +234,31 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
       });
     },
 
-    async listInvitationsToSend({ limit, createdAfter }) {
+    async listInvitationsToSend({ limit, createdAfter, channels }) {
       const rows = await db.contact.findMany({
-        where: { status: "PENDING", invitedAt: null, createdAt: { gte: createdAfter }, user: { deletedAt: null, status: "active" } },
+        where: {
+          status: "PENDING",
+          invitedAt: null,
+          channel: { in: [...channels] },
+          createdAt: { gte: createdAfter },
+          user: { deletedAt: null, status: "active" },
+        },
         orderBy: { createdAt: "asc" },
         take: limit,
-        select: { id: true, address: true, user: { select: { displayName: true } } },
+        select: { id: true, channel: true, address: true, user: { select: { displayName: true } } },
       });
-      return rows.map((r) => ({ contactId: r.id, address: r.address, inviterName: r.user.displayName }));
+      return rows.map((r) => ({
+        contactId: r.id,
+        channel: r.channel === "email" ? ("email" as const) : ("whatsapp" as const),
+        address: r.address,
+        inviterName: r.user.displayName,
+      }));
     },
 
-    async markInvited(contactId, now) {
+    async markInvited(contactId, now, options) {
       await db.contact.updateMany({ where: { id: contactId, invitedAt: null }, data: { invitedAt: now } });
+      // Email : joignable dès ce premier email (sauf s'il a cliqué « Ne plus recevoir » entre-temps).
+      if (options?.activate) await db.contact.updateMany({ where: { id: contactId, status: "PENDING" }, data: { status: "ACTIVE" } });
     },
   };
 }

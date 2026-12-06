@@ -25,7 +25,7 @@ import type { Db } from "@/lib/db";
 const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 
-const TOKEN_KINDS: readonly TokenKind[] = ["login_code", "wa_login", "phone_verify"];
+const TOKEN_KINDS: readonly TokenKind[] = ["login_code", "wa_login", "phone_verify", "email_verify"];
 const TOKEN_CHANNELS: readonly TokenChannel[] = ["email", "whatsapp"];
 
 type TokenRow = {
@@ -204,6 +204,18 @@ export function prismaAuthStore(db: AuthDb): AuthStore {
         ]);
       } catch (error) {
         if (isUniqueViolation(error)) throw new DuplicateAccountError("Numéro déjà rattaché");
+        throw error;
+      }
+    },
+    async setVerifiedEmail(userId, email, now) {
+      try {
+        await db.$transaction([
+          db.user.update({ where: { id: userId }, data: { email: email.value, emailHash: email.hash, emailVerifiedAt: now } }),
+          // L'ancienne adresse ne permet plus de se connecter à ce compte (Google, lui, reste).
+          db.authIdentity.deleteMany({ where: { userId, method: "email", subjectHash: { not: email.hash } } }),
+        ]);
+      } catch (error) {
+        if (isUniqueViolation(error)) throw new DuplicateAccountError("Adresse déjà rattachée");
         throw error;
       }
     },

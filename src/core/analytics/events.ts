@@ -27,7 +27,7 @@ export const ANALYTICS_EVENTS = {
     reminderHour: z.number().int().min(0).max(23),
     profileAnswers: z.number().int().min(0).max(3),
   }),
-  "settings.updated": z.strictObject({ section: z.enum(["reminders", "profile", "consents"]), via }),
+  "settings.updated": z.strictObject({ section: z.enum(["reminders", "profile", "consents", "channels", "email"]), via }),
   "support.contacted": z.strictObject({ category: z.string().max(40), via }),
   "account.deleted": z.strictObject({ services: z.number().int().min(0), days: z.number().int().min(0) }),
 
@@ -57,7 +57,7 @@ export const ANALYTICS_EVENTS = {
   "due.created": z.strictObject({ provider, amount, frequency: z.enum(["once", "monthly", "quarterly", "yearly"]) }),
 
   // Destinataires
-  "contact.invited": z.strictObject({ via }),
+  "contact.invited": z.strictObject({ via, channels: z.array(z.enum(["whatsapp", "email"])).min(1).max(2) }),
   "contact.answered": z.strictObject({ accepted: z.boolean() }),
   "contact.stopped": z.strictObject({}),
   "contact.removed": z.strictObject({ status: z.enum(["PENDING", "ACTIVE", "DECLINED", "STOPPED"]) }),

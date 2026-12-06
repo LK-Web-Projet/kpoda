@@ -8,7 +8,7 @@ import { SyncStamp } from "@/components/kpoda/sync-stamp";
 import { TotalCard } from "@/components/kpoda/total-card";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getProfile } from "@/core/profile";
+import { effectiveChannels, getProfile } from "@/core/profile";
 import { serviceStatus } from "@/core/service-status";
 import { getSummary } from "@/core/use-cases";
 import { isWhatsAppEnabled } from "@/lib/whatsapp-pause";
@@ -31,7 +31,7 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
   const session = await requireMember();
   const profile = await getProfile(profileDeps(), session.userId);
   // Inscription pas encore terminée : on reprend le parcours (une seule fois).
-  if (!profile.onboardedAt) redirect("/bienvenue/numero");
+  if (!profile.onboardedAt) redirect("/bienvenue/vous");
 
   const [summary, params] = await Promise.all([getSummary(serviceDeps(), { userId: session.userId, via: "web" }), searchParams]);
   const now = new Date();
@@ -42,8 +42,8 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
     .sort((a, b) => b.getTime() - a.getTime())[0];
   const whatsappOn = isWhatsAppEnabled();
   const whatsapp = whatsappOn && profile.phoneVerified ? whatsAppLink("Mes factures") : null;
-  // Même règle que l'envoi (src/core/notifications/dispatch.ts) : WhatsApp si possible, sinon email.
-  const channel = whatsapp ? "whatsapp" : profile.email ? "email" : null;
+  // Même règle que l'envoi : les moyens cochés, vérifiés et disponibles (Mon profil).
+  const channels = effectiveChannels(profile, whatsappOn);
 
   return (
     <div className="flex flex-col gap-5 py-2">
@@ -56,21 +56,17 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
         </p>
       ) : null}
 
-      {channel === null ? (
+      {channels.length === 0 ? (
         <div className="flex flex-col gap-3 rounded-card bg-soon-bg p-4 text-soon sm:flex-row sm:items-center sm:justify-between">
           <p className="flex items-start gap-2 text-base font-medium">
             <BellOff aria-hidden className="mt-0.5 size-5 shrink-0" />
-            {whatsappOn
-              ? "Les rappels sont désactivés : votre numéro WhatsApp n'est pas encore relié."
-              : "WhatsApp est temporairement indisponible : nous ne pouvons pas vous envoyer de rappels pour le moment."}
+            Vous ne recevez aucun rappel pour le moment : choisissez où les recevoir.
           </p>
-          {whatsappOn ? (
-            <Link href="/parametres/whatsapp" className={buttonVariants({ size: "sm", className: "shrink-0" })}>
-              Relier mon numéro
-            </Link>
-          ) : null}
+          <Link href="/parametres" className={buttonVariants({ size: "sm", className: "shrink-0" })}>
+            Choisir
+          </Link>
         </div>
-      ) : channel === "email" ? (
+      ) : channels.length === 1 && channels[0] === "email" ? (
         <p className="flex items-start gap-2 rounded-card bg-card px-4 py-3 text-base ring-1 ring-border">
           <Mail aria-hidden className="mt-0.5 size-5 shrink-0 text-primary" />
           <span>
@@ -78,8 +74,8 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
             {whatsappOn ? (
               <>
                 .{" "}
-                <Link href="/parametres/whatsapp" className="font-semibold text-primary underline-offset-4 hover:underline">
-                  Les recevoir sur WhatsApp
+                <Link href="/parametres" className="font-semibold text-primary underline-offset-4 hover:underline">
+                  Les recevoir aussi sur WhatsApp
                 </Link>
               </>
             ) : (

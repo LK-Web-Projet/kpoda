@@ -9,8 +9,9 @@
 import type { AuditStore, BlocklistStore, BlocklistWriter, RateLimitStore } from "../security";
 
 export type AuthMethod = "google" | "email" | "whatsapp";
-/** phone_verify : relier un numéro WhatsApp à un compte déjà connecté (message prérempli). */
-export type TokenKind = "login_code" | "wa_login" | "phone_verify";
+/** phone_verify : relier un numéro WhatsApp à un compte déjà connecté (message prérempli) ;
+ * email_verify : ajouter ou changer l'adresse email d'un compte déjà connecté (code à 6 chiffres). */
+export type TokenKind = "login_code" | "wa_login" | "phone_verify" | "email_verify";
 export type TokenChannel = "email" | "whatsapp";
 export type IndexDomain = "email" | "phone" | "google" | "ip";
 
@@ -134,6 +135,11 @@ export interface AuthStore {
    * connecter). DuplicateAccountError s'il appartient à un autre compte.
    */
   setVerifiedPhone(userId: string, phone: { value: string; hash: string }, now: Date): Promise<void>;
+  /**
+   * Adresse prouvée rattachée à un compte existant (remplace l'ancienne, qui ne permet plus de se
+   * connecter). DuplicateAccountError si elle appartient à un autre compte.
+   */
+  setVerifiedEmail(userId: string, email: { value: string; hash: string }, now: Date): Promise<void>;
   upsertIdentity(userId: string, method: AuthMethod, subjectHash: string, now: Date): Promise<void>;
 
   // ── Sessions ──

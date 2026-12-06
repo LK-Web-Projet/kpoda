@@ -39,7 +39,7 @@ async function Step() {
     <ActionForm action={completeOnboardingAction} className="gap-5">
       <ReminderFields day={profile.reminderDay} hour={profile.reminderHour} notifications={profile.notifications} />
       <p className="text-sm text-muted-foreground">
-        Vous pourrez ajouter un proche qui recevra aussi les rappels, dans « Destinataires ».
+        Vous pourrez ajouter un proche qui recevra aussi les rappels, dans « Proches ».
       </p>
 
       <details className="rounded-card bg-card p-4 ring-1 ring-border">
