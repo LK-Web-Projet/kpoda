@@ -22,7 +22,8 @@ export async function raiseAlerts(alerts: readonly Alert[], now: Date): Promise<
     raised += 1;
     log.error("Alerte à l'équipe", { sujet: alert.key, message: alert.message });
     await recordAudit(prismaAuditStore(db), { action: "security.alert", actorType: "system", metadata: { key: alert.key } });
-    const phone = getConfig().adminAlertPhone;
+    // WhatsApp en pause : l'alerte reste dans le journal et l'audit.
+    const phone = getConfig().whatsapp.enabled ? getConfig().adminAlertPhone : null;
     if (!phone) continue;
     try {
       await getWhatsAppSender().sendText(phone, `🚨 *Kpoda – alerte*\n\n${alert.message}`);

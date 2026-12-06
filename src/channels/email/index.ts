@@ -1,17 +1,23 @@
 /**
  * Envoi des emails (documentation/idéé.md, section 5 : Brevo, derrière une interface).
- * Seul usage pour l'instant : le code de connexion.
+ * - le code de connexion ;
+ * - les rappels, quand la personne n'est pas joignable sur WhatsApp (ou que WhatsApp est en pause).
  *
  * - Brevo (API transactionnelle) dès que BREVO_API_KEY est renseignée ;
- * - sinon, en développement seulement : le code est affiché dans le terminal.
+ * - sinon, en développement seulement : le message est affiché dans le terminal.
  */
 import "server-only";
+import type { EmailNotificationSender } from "@/core/notifications";
 import { getConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
+import { notificationHtml, notificationPlainText } from "./render";
 
-export interface EmailSender {
+export interface EmailSender extends EmailNotificationSender {
   sendLoginCode(to: string, code: string): Promise<void>;
 }
+
+/** L'objet de chaque email commence par « Kpoda · » : on reconnaît l'expéditeur d'un coup d'œil. */
+const subjectOf = (subject: string) => `Kpoda · ${subject}`;
 
 const SUBJECT = "Votre code de connexion Kpoda";
 
@@ -43,45 +49,58 @@ function loginCodeHtml(code: string): string {
 </body></html>`;
 }
 
-function brevoSender(apiKey: string, from: { name: string; email: string }): EmailSender {
+const maskAddress = (to: string) => to.replace(/^(.).*@/, "$1•••@");
+
+function brevoSender(apiKey: string, from: { name: string; email: string }, appUrl: string): EmailSender {
+  async function send(to: string, mail: { subject: string; text: string; html: string; tag: string }) {
+    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": apiKey, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({
+        sender: from,
+        to: [{ email: to }],
+        subject: mail.subject,
+        textContent: mail.text,
+        htmlContent: mail.html,
+        tags: [mail.tag],
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) {
+      // Le corps de la réponse peut citer l'adresse : on n'en garde que le statut.
+      throw new Error(`Brevo : envoi refusé (HTTP ${response.status}).`);
+    }
+  }
+
   return {
-    async sendLoginCode(to, code) {
-      const response = await fetch("https://api.brevo.com/v3/smtp/email", {
-        method: "POST",
-        headers: { "api-key": apiKey, "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({
-          sender: from,
-          to: [{ email: to }],
-          subject: SUBJECT,
-          textContent: loginCodeText(code),
-          htmlContent: loginCodeHtml(code),
-          tags: ["connexion"],
-        }),
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (!response.ok) {
-        // Le corps de la réponse peut citer l'adresse : on n'en garde que le statut.
-        throw new Error(`Brevo : envoi refusé (HTTP ${response.status}).`);
-      }
-    },
+    sendLoginCode: (to, code) => send(to, { subject: SUBJECT, text: loginCodeText(code), html: loginCodeHtml(code), tag: "connexion" }),
+    sendNotification: (to, message) =>
+      send(to, {
+        subject: subjectOf(message.subject),
+        text: notificationPlainText(message.text),
+        html: notificationHtml(message.text, appUrl),
+        tag: "rappel",
+      }),
   };
 }
 
 function devConsoleSender(): EmailSender {
+  // Développement uniquement (getEmailSender refuse ce mode en production).
   return {
     async sendLoginCode(to, code) {
-      // Développement uniquement (getEmailSender refuse ce mode en production).
-      logger.warn("Email non envoyé (BREVO_API_KEY absente) : code affiché ici pour le développement", {
-        destinataire: to.replace(/^(.).*@/, "$1•••@"),
-      });
+      logger.warn("Email non envoyé (BREVO_API_KEY absente) : code affiché ici pour le développement", { destinataire: maskAddress(to) });
       console.info(`\n  ✉️  Code de connexion Kpoda : ${code}\n`);
+    },
+    async sendNotification(to, message) {
+      logger.warn("Email non envoyé (BREVO_API_KEY absente) : rappel affiché ici pour le développement", { destinataire: maskAddress(to) });
+      console.info(`\n  ✉️  ${subjectOf(message.subject)}\n\n${notificationPlainText(message.text)}\n`);
     },
   };
 }
 
 export function getEmailSender(): EmailSender {
   const config = getConfig();
-  if (config.email) return brevoSender(config.email.brevoApiKey, config.email.from);
+  if (config.email) return brevoSender(config.email.brevoApiKey, config.email.from, config.appUrl);
   if (config.production) throw new Error("BREVO_API_KEY manquante en production.");
   return devConsoleSender();
 }

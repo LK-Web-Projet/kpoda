@@ -1,14 +1,16 @@
 import { BellRing, CircleCheck, MessageCircle, ShieldCheck, Users, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { CategoryIcon, type ServiceCategory } from "@/components/kpoda/category-icon";
 import { buttonVariants } from "@/components/ui/button";
+import { isWhatsAppEnabled } from "@/lib/whatsapp-pause";
 
 export const metadata: Metadata = { title: { absolute: "Kpoda – Ne ratez plus aucune facture" } };
 
 const FEATURES = [
-  { icon: BellRing, title: "Prévenu à temps", text: "Un message WhatsApp avant chaque date limite, et dès qu'une nouvelle facture arrive." },
+  { icon: BellRing, title: "Prévenu à temps", text: "Un message (WhatsApp ou email) avant chaque date limite, et dès qu'une nouvelle facture arrive." },
   { icon: Wallet, title: "Tout au même endroit", text: "Électricité, eau, loyer, scolarité, tontine : le total à payer en un coup d'œil." },
   { icon: Users, title: "Pour toute la famille", text: "Suivez aussi la facture de vos parents, et prévenez un proche qui paie pour vous." },
 ] as const;
@@ -32,16 +34,15 @@ export default function Page({ searchParams }: PageProps<"/">) {
       <section className="flex flex-col items-start gap-6">
         <h1 className="max-w-2xl font-heading text-4xl font-extrabold leading-tight sm:text-5xl">Ne ratez plus aucune facture.</h1>
         <p className="max-w-xl text-lg text-muted-foreground sm:text-xl">
-          Kpoda surveille vos factures SBEE, SONEB, votre loyer et vos autres échéances, et vous prévient sur WhatsApp avant la date limite.
+          Kpoda surveille vos factures SBEE, SONEB, votre loyer et vos autres échéances, et vous prévient avant la date limite, sur WhatsApp ou par email.
         </p>
         <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
           <Link href="/connexion" className={buttonVariants({ size: "lg", className: "w-full sm:w-auto" })}>
             Commencer gratuitement
           </Link>
-          <Link href="/connexion" className={buttonVariants({ variant: "outline", size: "lg", className: "w-full sm:w-auto" })}>
-            <MessageCircle aria-hidden />
-            Continuer avec WhatsApp
-          </Link>
+          <Suspense fallback={null}>
+            <WhatsAppButton />
+          </Suspense>
         </div>
         <ul className="flex flex-wrap gap-3" aria-label="Services suivis">
           {SERVICES.map((s) => (
@@ -76,7 +77,7 @@ export default function Page({ searchParams }: PageProps<"/">) {
           {[
             "Connectez-vous avec WhatsApp, Google ou votre email.",
             "Ajoutez votre référence SBEE ou SONEB : nous la vérifions tout de suite.",
-            "Recevez vos rappels sur WhatsApp, et payez sur le site officiel.",
+            "Recevez vos rappels sur WhatsApp ou par email, et payez sur le site officiel.",
           ].map((step, i) => (
             <li key={step} className="flex gap-3 rounded-card bg-card p-5 ring-1 ring-border">
               <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary font-bold text-primary-foreground">{i + 1}</span>
@@ -97,6 +98,18 @@ export default function Page({ searchParams }: PageProps<"/">) {
         </p>
       </section>
     </div>
+  );
+}
+
+/** « Continuer avec WhatsApp », seulement si WhatsApp n'est pas en pause (lu à la demande, jamais au build). */
+async function WhatsAppButton() {
+  await connection();
+  if (!isWhatsAppEnabled()) return null;
+  return (
+    <Link href="/connexion" className={buttonVariants({ variant: "outline", size: "lg", className: "w-full sm:w-auto" })}>
+      <MessageCircle aria-hidden />
+      Continuer avec WhatsApp
+    </Link>
   );
 }
 

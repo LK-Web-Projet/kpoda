@@ -8,6 +8,7 @@ import { AuthError, BlockedError, isDomainError, RateLimitedError } from "@/core
 export const LOGIN_ERRORS = {
   google_indisponible: "La connexion avec Google n'est pas encore disponible. Utilisez WhatsApp ou le code par email.",
   google_annule: "Connexion avec Google annulée.",
+  whatsapp_indisponible: "La connexion avec WhatsApp est temporairement indisponible. Utilisez votre email ou Google.",
   google_echec: "La connexion avec Google n'a pas abouti. Réessayez.",
   email_non_verifie: "Votre adresse Google n'est pas vérifiée. Utilisez plutôt le code par email ou WhatsApp.",
   compte_inactif: "Ce compte n'est pas accessible pour le moment. Contactez le service client.",

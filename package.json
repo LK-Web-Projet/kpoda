@@ -20,7 +20,7 @@
     "db:studio": "prisma studio",
     "db:check-security": "tsx scripts/check-security.ts",
     "secrets:init": "tsx scripts/secrets-init.ts",
-    "kpoda": "tsx scripts/kpoda.ts"
+    "kpoda": "tsx --conditions=react-server scripts/kpoda.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

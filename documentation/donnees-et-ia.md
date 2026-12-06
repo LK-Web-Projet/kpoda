@@ -116,7 +116,7 @@ export const events = {
   "service.added":         z.object({ provider: z.string(), kind: z.string(), via: z.enum(["web", "whatsapp"]) }),
   "due.appeared":          z.object({ provider: z.string(), amount: z.number().int(), daysToDue: z.number().int().nullable() }),
   "due.settled":           z.object({ provider: z.string(), amount: z.number().int(), daysLate: z.number().int(), by: z.enum(["api", "user"]) }),
-  "reminder.sent":         z.object({ type: z.string(), template: z.string().optional() }),
+  "reminder.sent":         z.object({ type: z.string(), channel: z.enum(["whatsapp", "email"]).optional(), template: z.string().optional() }),
   "reminder.read":         z.object({ type: z.string(), minutesToRead: z.number().int() }),
   "pay_link.clicked":      z.object({ provider: z.string(), from: z.enum(["web", "whatsapp"]) }),
   "bot.intent":            z.object({ intent: z.string(), via: z.enum(["button", "keyword", "fallback"]) }),

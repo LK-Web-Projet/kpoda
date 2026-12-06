@@ -1,10 +1,11 @@
 /**
- * Notifications WhatsApp planifiées (documentation/idéé.md, sections 10 et 11) : contrats.
+ * Notifications planifiées (WhatsApp, ou email en repli) (documentation/idéé.md, sections 10 et 11) : contrats.
  *
  * Comme le reste du noyau, tout est injecté :
  * - `NotificationStore` : PostgreSQL en production (src/lib/stores/notifications.ts),
  *   mémoire dans les tests (./memory-store.ts, comportement de référence) ;
- * - `sender` : WhatsApp Cloud API, ou la boîte d'envoi du simulateur en développement.
+ * - `sender` : WhatsApp Cloud API, ou la boîte d'envoi du simulateur en développement ;
+ * - `emailSender` : Brevo, quand WhatsApp n'est pas possible pour la personne.
  */
 import type { DueEventType, DueStatus, EventSnapshot, SettledBy } from "../engines/types";
 import type { DueType } from "../providers/contract";
@@ -31,6 +32,12 @@ export type PendingEvent = {
   readonly deliveredTo: readonly string[];
 };
 
+/**
+ * Canal d'un message à la personne : WhatsApp si possible, sinon email.
+ * Les proches (destinataires) ne sont joignables que sur WhatsApp.
+ */
+export type Channel = "whatsapp" | "email";
+
 /** Destinataire : la personne qui suit le service, et ses proches (destinataires acceptés). */
 export type RecipientRecord = {
   readonly userId: string;
@@ -39,6 +46,8 @@ export type RecipientRecord = {
   readonly displayName: string | null;
   /** Numéro WhatsApp VÉRIFIÉ, en clair une fois lu ; null sinon. */
   readonly phone: string | null;
+  /** Adresse email VÉRIFIÉE, en clair une fois lue ; null sinon. */
+  readonly email: string | null;
   readonly reminderDay: number;
   readonly reminderHour: number;
   readonly timezone: string;
@@ -53,7 +62,7 @@ export type RecipientRecord = {
  * - sent : inclus dans un message ;
  * - muted : rappels coupés pour ce service ;
  * - preference : type de message désactivé dans les réglages ;
- * - no_channel : ni numéro vérifié, ni destinataire ;
+ * - no_channel : ni numéro WhatsApp, ni email vérifié, ni destinataire joignable ;
  * - stale : trop ancien, ou plus d'actualité (facture réglée entre-temps) ;
  * - self : « J'ai payé » déclaré par la personne elle-même (rien à lui apprendre).
  */
@@ -66,6 +75,7 @@ export type NewNotification = {
   readonly key: string;
   readonly userId: string;
   readonly contactId: string | null;
+  readonly channel: Channel;
   /** Type principal : monthly_summary, new_due, due_soon, settled, expiring, invitation. */
   readonly eventType: string;
   readonly kind: NotificationKind;
@@ -85,14 +95,15 @@ export type DeliveryInput = {
   readonly notificationKey: string | null;
 };
 
-/** Notification à (r)envoyer : le numéro est relu au moment de l'envoi. */
+/** Notification à (r)envoyer : le numéro ou l'adresse est relu au moment de l'envoi. */
 export type UnsentNotification = {
   readonly id: string;
   readonly userId: string;
   readonly contactId: string | null;
+  readonly channel: Channel;
   readonly eventType: string;
   readonly template: string | null;
-  /** Numéro du destinataire ; null s'il n'est plus joignable (compte supprimé, STOP…). */
+  /** Numéro (WhatsApp) ou adresse (email) ; null s'il n'est plus joignable (compte supprimé, STOP…). */
   readonly to: string | null;
   readonly messageText: string;
   readonly attempts: number;
@@ -147,11 +158,22 @@ export interface MessageSender {
   sendButtons(to: string, body: string, buttons: readonly { readonly id: string; readonly title: string }[]): Promise<void>;
 }
 
+/** Envoi d'un rappel par email ; une erreur = échec (réessayé plus tard). */
+export interface EmailNotificationSender {
+  /** `text` est le texte du message WhatsApp (*gras*, liens) : l'adaptateur le met en forme. */
+  sendNotification(to: string, message: { readonly subject: string; readonly text: string }): Promise<void>;
+}
+
 export type NotificationDeps = {
   readonly store: NotificationStore;
   /** Comptes, échéances, liens de paiement, analytics, horloge. */
   readonly services: ServiceDeps;
+  /** WhatsApp (ou le simulateur en développement). */
   readonly sender: MessageSender;
+  /** false : WhatsApp mis en pause (WHATSAPP_ENABLED=false) ; rien ne part sur WhatsApp. Par défaut : true. */
+  readonly whatsappEnabled?: boolean;
+  /** Email : canal de la personne quand WhatsApp n'est pas possible. Absent : pas d'email. */
+  readonly emailSender?: EmailNotificationSender | null;
   /** Adresse du site, sans « / » final (liens dans les messages). */
   readonly appUrl: string;
 };

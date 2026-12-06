@@ -5,12 +5,14 @@
  *   pnpm kpoda sync <CODE> <référence>    interroge le fournisseur et affiche les échéances normalisées
  *   pnpm kpoda activer <CODE…|tous>       rend des fournisseurs visibles de tous (statut ACTIVE en base)
  *   pnpm kpoda statut <CODE> <ACTIVE|BETA|DISABLED>
+ *   pnpm kpoda email-test <adresse>       envoie un rappel d'EXEMPLE par email (Brevo)
  *
  * Exemple : pnpm kpoda sync SONEB 123456789012AB
  *
  * `providers` et `sync` n'écrivent RIEN en base et n'ont besoin d'aucune clé : seul l'appel au
  * fournisseur est fait. `activer` et `statut` changent la table Provider (en attendant le
- * back-office, étape 9) : il faut DATABASE_URL.
+ * back-office, étape 9) : il faut DATABASE_URL. `email-test` n'écrit rien en base : il envoie
+ * un rappel fictif, mis en forme et envoyé exactement comme ceux du worker (BREVO_API_KEY).
  * Le nom du titulaire est masqué à l'écran (une capture d'écran circule vite).
  */
 import { isDomainError } from "../src/core/errors";
@@ -23,7 +25,8 @@ const USAGE = `Usage :
   pnpm kpoda providers
   pnpm kpoda sync <CODE> <référence>     ex. pnpm kpoda sync SONEB 123456789012AB
   pnpm kpoda activer <CODE…|tous>        ex. pnpm kpoda activer SBEE SONEB LOYER
-  pnpm kpoda statut <CODE> <ACTIVE|BETA|DISABLED>`;
+  pnpm kpoda statut <CODE> <ACTIVE|BETA|DISABLED>
+  pnpm kpoda email-test <adresse>        ex. pnpm kpoda email-test vous@exemple.com`;
 
 const STATUSES = ["ACTIVE", "BETA", "DISABLED"] as const;
 
@@ -92,6 +95,35 @@ async function sync(provider: ProviderDefinition, reference: string): Promise<vo
   if (link) console.log(`Payer : ${link}`);
 }
 
+/** Rappel d'exemple (données fictives), par le même chemin que le worker : texte, mise en forme, Brevo. */
+async function emailTest(to: string): Promise<number> {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+    console.error("Adresse email invalide. Ex. : pnpm kpoda email-test vous@exemple.com");
+    return 2;
+  }
+  await import("dotenv/config");
+  const { getConfig } = await import("../src/lib/config");
+  const { getEmailSender } = await import("../src/channels/email");
+  const { emailSubject, userMessage } = await import("../src/core/notifications");
+  const config = getConfig();
+  const now = new Date();
+  const inDays = (days: number) => new Date(now.getTime() + days * 86_400_000);
+  const text = userMessage({
+    displayName: null,
+    summary: null,
+    lines: [
+      { type: "due_soon", dueType: "BILL", serviceName: "Maison (exemple)", amount: 12_500, balance: 12_500, dueDate: inDays(3), payUrl: `${config.appUrl}/accueil` },
+      { type: "due_soon", dueType: "RENEWAL", serviceName: "Internet (exemple)", amount: 15_000, balance: null, dueDate: inDays(7), payUrl: null },
+    ],
+    now,
+    appUrl: config.appUrl,
+  });
+  console.log(config.email ? "Envoi par Brevo…" : "BREVO_API_KEY absente : le message est seulement affiché ci-dessous.");
+  await getEmailSender().sendNotification(to, { subject: `[Test] ${emailSubject("due_soon")}`, text });
+  console.log(`✅ Rappel d'exemple ${config.email ? "envoyé" : "affiché"} (${to.replace(/^(.).*@/, "$1•••@")}). Pensez à regarder les indésirables (spam).`);
+  return 0;
+}
+
 async function main(argv: readonly string[]): Promise<number> {
   const [command, code, reference] = argv;
   if (command === "providers") {
@@ -119,6 +151,7 @@ async function main(argv: readonly string[]): Promise<number> {
     }
     return setStatus([code], status);
   }
+  if (command === "email-test" && code) return emailTest(code.trim());
   console.error(USAGE);
   return 2;
 }

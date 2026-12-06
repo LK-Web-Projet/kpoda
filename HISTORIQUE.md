@@ -37,9 +37,48 @@
 
 ## Journal
 
+### 2026-12-06 · Rappels par email et WhatsApp « en pause » (en attendant le branchement Meta)
+**Type** : Fonctionnalité · Configuration
+**Commit** : non commité (branche `rappels-par-email`, créée depuis `etape-7bis-canalbox` à `3e83214`)
+
+**Quoi** :
+- **Interrupteur `WHATSAPP_ENABLED`** (`src/lib/config.ts`, `.env.example`, `true` par défaut ; mis à `false` dans le `.env` local). Quand il vaut `false`, tout ce qui passe par WhatsApp est fermé proprement (`src/lib/whatsapp-pause.ts`, textes au même endroit) :
+  - **connexion** : le bouton « Continuer avec WhatsApp » est remplacé par « WhatsApp : bientôt disponible » ; `/connexion/whatsapp`, `startWhatsAppAction` et le code par WhatsApp (repli) renvoient vers l'email (`?erreur=whatsapp_indisponible`) ;
+  - **numéro** : l'étape « Votre numéro WhatsApp » de l'inscription est sautée ; « Relier mon numéro » (Réglages) affiche un message au lieu du bouton ; `startPhoneVerificationAction` refuse ;
+  - **destinataires** : le formulaire d'ajout est remplacé par un message, `inviteContactAction` refuse, les invitations attendent (elles restent valables 7 jours) ;
+  - **webhook** : la vérification GET reste ouverte (on peut brancher Meta pendant la pause), les messages POST sont ignorés avec un 200 ;
+  - **alertes à l'équipe** : seulement dans le journal et l'audit ;
+  - en production, les clés `WA_*` ne sont plus exigées pendant la pause.
+- **Canal email pour les rappels** (`src/core/notifications`) : `userChannelFor` choisit **WhatsApp si possible** (numéro vérifié et WhatsApp actif), **sinon l'email vérifié**, sinon rien (`no_channel`). C'est la même règle quand WhatsApp est actif : une personne inscrite par email ou Google, sans numéro, reçoit désormais ses rappels par email. Les proches restent sur WhatsApp seulement.
+  - `Notification.channel` vaut maintenant `whatsapp` ou `email` (la colonne existait, elle était toujours « whatsapp ») ; un email en échec est réessayé par email (`listUnsent` relit l'adresse vérifiée) ; le résumé du mois part aussi par email.
+  - Objet de l'email selon le message (`emailSubject` : « Kpoda · Rappel : une date limite approche », « Kpoda · Votre point factures du mois »…).
+  - Mise en forme (`src/channels/email/render.ts`) : le texte est celui de WhatsApp ; `*gras*` devient du gras, **seuls les liens vers Kpoda sont cliquables** (un nom de service saisi ne peut pas glisser un lien vers un autre site), tout le reste est échappé.
+  - Envoi par Brevo (`sendNotification`, étiquette `rappel`) ; sans clé en développement, le message s'affiche dans le terminal.
+  - Analytics : `reminder.sent` porte le canal.
+- **Écrans** : l'accueil et les Réglages disent où arrivent les rappels (« par email », « sur WhatsApp ») ; libellés neutres « Messages à recevoir (WhatsApp ou email) » et « Messages pour ce service » ; page publique : « sur WhatsApp ou par email ».
+- **Commande de test** : `pnpm kpoda email-test <adresse>` envoie un rappel d'**exemple** (données fictives) par le même chemin que le worker. Le script `kpoda` tourne désormais avec `--conditions=react-server`, comme le worker, pour charger les modules serveur.
+- Tests : 9 nouveaux (canal choisi, pause, numéro seul, proches, réessai d'un email, résumé du mois, objets, HTML échappé). 293 tests passent.
+
+**Pourquoi** : le branchement complet de WhatsApp (application Meta, webhook, modèles) prend du temps. L'utilisateur veut une application **utilisable tout de suite** : connexion par email (ou Google) et rappels par email, la connexion WhatsApp étant affichée « temporairement indisponible ». Remettre `WHATSAPP_ENABLED=true` rouvre tout sans autre changement.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `python: Invalid request code` (exit 126) | Pas de Python sur la machine : seul l'alias du Microsoft Store existe | Modifications faites avec l'outil d'édition |
+| Test « email en échec réessayé » : l'email était déjà parti | Le test lançait le worker deux fois : le second passage réessaie l'envoi en échec, comme prévu | Le test lance le worker une seule fois avant de vérifier l'échec |
+| `curl` vers Brevo : `HTTP 000` | `curl` de Git Bash n'arrive pas à se connecter (certificats) | Vérification avec `fetch` de Node : HTTP 200, la clé Brevo est acceptée |
+| Fichiers en fins de ligne mélangées (LF et CRLF) | Insertion de lignes par `sed` | Tous les fichiers modifiés remis en CRLF |
+| `pnpm build` : `Export encountered an error on /connexion/whatsapp` · `ConfigError: Configuration manquante en production : TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY` | La page lisait la configuration **avant** le cookie : Next.js la pré-rendait au build, en mode production, où les clés Turnstile vides sont une erreur. La page publique avait le même défaut | Cookie lu d'abord sur `/connexion/whatsapp` ; bouton WhatsApp de la page publique dans un composant rendu à la demande (`connection()`). Build : OK |
+
+**Reste à faire / points d'attention** :
+- Relancer `pnpm dev` et `pnpm worker` pour que `WHATSAPP_ENABLED=false` soit pris en compte.
+- Une personne inscrite **uniquement par WhatsApp** (sans email) ne reçoit rien pendant la pause : l'accueil le lui dit. Ajouter un email depuis les Réglages n'existe pas encore.
+- `EMAIL_FROM` est une adresse Gmail : les emails risquent d'arriver dans les indésirables. Avant le lancement, utiliser un domaine à soi, authentifié dans Brevo (SPF, DKIM, DMARC).
+- Aucune migration : la colonne `Notification.channel` existait déjà.
+
 ### 2026-12-05 · Étape 7 bis – Abonnements (CanalBox) et messages choisis par service
 **Type** : Fonctionnalité · Données · Sécurité
-**Commit** : non commité (branche `etape-7bis-canalbox`, créée depuis `etape-7-automatisation` à `6c7470f`)
+**Commit** : `3e83214` – add:Étape 7 bis – Abonnements (CanalBox) et messages choisis par service (branche `etape-7bis-canalbox`, créée depuis `etape-7-automatisation` à `6c7470f`)
 
 **Quoi** :
 - **Fournisseur CanalBox** (`src/core/providers/canalbox/`, famille `SUBSCRIPTION`) : lit la page de réabonnement `canalbox.ppay.link/<code>` (plateforme pawaPay), qui contient `var globalData = {…}`. On en tire la date de fin, l'état de la connexion (Active / Inactive), la formule, le débit, le prix d'un mois et le nom masqué. Le code peut être tapé ou collé avec le lien entier. Le bouton « Renouveler » ouvre directement cette page de paiement.

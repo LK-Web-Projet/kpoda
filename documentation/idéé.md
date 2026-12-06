@@ -1235,6 +1235,11 @@ Plusieurs événements pour un même utilisateur lors d'un passage de `dispatch-
 
 Un message part seulement si le type est activé dans les Réglages **et** la case du service cochée. « Réglée » et « renouvelé » ne dépendent que des Réglages. « Couper les rappels de ce service » (`Follow.muted`) coupe tout.
 
+#### Canal : WhatsApp, sinon email (ajouté le 2026-12-06)
+- Le message regroupé part **sur WhatsApp** si la personne a un numéro vérifié et que WhatsApp est actif, **sinon par email** (adresse vérifiée), sinon nulle part (`no_channel`). Même texte ; l'email reçoit un objet selon le type (« Rappel : une date limite approche », « Votre point factures du mois »…), le gras et les liens vers Kpoda.
+- Les proches (11.3) ne reçoivent que sur WhatsApp.
+- **WhatsApp en pause** : `WHATSAPP_ENABLED=false` ferme la connexion, le numéro, les destinataires et les envois WhatsApp ; les rappels partent par email. Mode utilisé en attendant le branchement complet sur Meta (étape 8). Remettre `true` rouvre tout.
+
 ### 11.7 Lien de paiement
 - `https://<domaine>/p/<token>` → page qui affiche la référence avec un bouton **Copier**, le montant et un bouton **Payer sur le site officiel**.
 - Pré-remplissage du site officiel si possible (à tester).

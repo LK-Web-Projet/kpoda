@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { maskEmail } from "@/core/auth";
 import { maskPhone } from "@/core/format";
 import { getProfile } from "@/core/profile";
+import { isWhatsAppEnabled } from "@/lib/whatsapp-pause";
 import { updateProfileAction, updateRemindersAction } from "@/server/actions/account";
 import { logoutAction } from "@/server/actions/auth";
 import { requireMember } from "@/server/auth/session";
@@ -26,7 +27,7 @@ const rows = [
   { href: "/aide", label: "Aide", hint: "Questions fréquentes, nous contacter", icon: CircleHelp },
 ] as const;
 
-/** Réglages (documentation/idéé.md, section 12.2) : rappels, numéro WhatsApp, profil, compte. */
+/** Réglages (documentation/idéé.md, section 12.2) : où recevoir les rappels (WhatsApp, email), rappels, profil, compte. */
 export default function Page() {
   return (
     <div className="flex flex-col gap-8 py-2">
@@ -70,24 +71,51 @@ export default function Page() {
 async function Settings() {
   const session = await requireMember();
   const profile = await getProfile(profileDeps(), session.userId);
+  const whatsappOn = isWhatsAppEnabled();
+  // Même règle que l'envoi (src/core/notifications/dispatch.ts) : WhatsApp si possible, sinon email.
+  const channel = whatsappOn && profile.phoneVerified ? "WhatsApp" : profile.email ? "email" : null;
   return (
     <>
-      <section aria-labelledby="whatsapp" className="flex flex-col gap-3 rounded-card bg-card p-4 ring-1 ring-border">
-        <h2 id="whatsapp" className="font-heading text-lg font-bold">
-          Numéro WhatsApp
+      <section aria-labelledby="canal" className="flex flex-col gap-3 rounded-card bg-card p-4 ring-1 ring-border">
+        <h2 id="canal" className="font-heading text-lg font-bold">
+          Où recevoir vos rappels
         </h2>
+        <p className="text-base">
+          {channel ? (
+            <>
+              Vos rappels arrivent <strong className="font-semibold">{channel === "email" ? "par email" : "sur WhatsApp"}</strong>.
+            </>
+          ) : (
+            "Aucun moyen de vous joindre pour le moment : vous ne recevez pas de rappels."
+          )}
+        </p>
+
+        <h3 className="mt-1 text-base font-semibold">Numéro WhatsApp</h3>
         {profile.phoneVerified && profile.phone ? (
           <p className="flex items-center gap-2 text-base">
             <CircleCheck aria-hidden className="size-5 text-ok" />
             <span className="font-heading tracking-wide">{maskPhone(profile.phone)}</span> · vérifié
           </p>
+        ) : whatsappOn ? (
+          <p className="text-base text-muted-foreground">Aucun numéro relié.</p>
+        ) : null}
+        {whatsappOn ? (
+          <Link href="/parametres/whatsapp" className={buttonVariants({ variant: "outline", className: "self-start" })}>
+            {profile.phoneVerified ? "Changer de numéro" : "Relier mon numéro"}
+          </Link>
         ) : (
-          <p className="text-base text-muted-foreground">Aucun numéro relié : vous ne recevez pas de rappels sur WhatsApp.</p>
+          <p className="text-base text-muted-foreground">WhatsApp est temporairement indisponible : bientôt de retour.</p>
         )}
-        <Link href="/parametres/whatsapp" className={buttonVariants({ variant: "outline", className: "self-start" })}>
-          {profile.phoneVerified ? "Changer de numéro" : "Relier mon numéro"}
-        </Link>
-        {profile.email ? <p className="text-sm text-muted-foreground">Email : {maskEmail(profile.email)}</p> : null}
+
+        <h3 className="mt-1 text-base font-semibold">Email</h3>
+        {profile.email ? (
+          <p className="flex items-center gap-2 text-base">
+            <CircleCheck aria-hidden className="size-5 text-ok" />
+            {maskEmail(profile.email)} · vérifié
+          </p>
+        ) : (
+          <p className="text-base text-muted-foreground">Aucune adresse email.</p>
+        )}
       </section>
 
       <section aria-labelledby="rappels" className="flex flex-col gap-4 rounded-card bg-card p-4 ring-1 ring-border">

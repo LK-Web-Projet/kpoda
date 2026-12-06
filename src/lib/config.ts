@@ -24,6 +24,8 @@ const schema = z.object({
   EMAIL_FROM: z.string().trim().default("Kpoda <no-reply@kpoda.bj>"),
   TURNSTILE_SITE_KEY: optional,
   TURNSTILE_SECRET_KEY: optional,
+  // « false » : WhatsApp en pause (connexion, numéro, destinataires, rappels) ; les rappels partent par email.
+  WHATSAPP_ENABLED: z.stringbool().default(true),
   WA_PHONE_NUMBER_ID: optional,
   WA_BUSINESS_NUMBER: optional,
   WA_TOKEN: optional,
@@ -45,6 +47,8 @@ export type AppConfig = {
   readonly email: { brevoApiKey: string; from: { name: string; email: string } } | null;
   readonly turnstile: { siteKey: string; secretKey: string } | null;
   readonly whatsapp: {
+    /** false : WhatsApp en pause. Rien ne part ni n'est proposé sur WhatsApp ; les rappels partent par email. */
+    readonly enabled: boolean;
     readonly cloudApi: { phoneNumberId: string; token: string; appSecret: string } | null;
     readonly businessNumber: string | null;
     readonly webhookVerifyToken: string | null;
@@ -81,6 +85,7 @@ export function loadConfig(source: Readonly<Record<string, string | undefined>> 
     email: env.BREVO_API_KEY ? { brevoApiKey: env.BREVO_API_KEY, from: parseFrom(env.EMAIL_FROM) } : null,
     turnstile: turnstile ? { siteKey: turnstile[0], secretKey: turnstile[1] } : null,
     whatsapp: {
+      enabled: env.WHATSAPP_ENABLED,
       cloudApi: cloudApiComplete
         ? { phoneNumberId: env.WA_PHONE_NUMBER_ID!, token: env.WA_TOKEN!, appSecret: env.WA_APP_SECRET! }
         : null,
@@ -96,9 +101,10 @@ export function loadConfig(source: Readonly<Record<string, string | undefined>> 
     const missing = [
       !config.email && "BREVO_API_KEY",
       !config.turnstile && "TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY",
-      !config.whatsapp.cloudApi && "WA_PHONE_NUMBER_ID / WA_TOKEN / WA_APP_SECRET",
-      !config.whatsapp.businessNumber && "WA_BUSINESS_NUMBER",
-      !config.whatsapp.webhookVerifyToken && "WA_WEBHOOK_VERIFY_TOKEN",
+      // WhatsApp en pause : ses clés ne sont pas exigées.
+      config.whatsapp.enabled && !config.whatsapp.cloudApi && "WA_PHONE_NUMBER_ID / WA_TOKEN / WA_APP_SECRET",
+      config.whatsapp.enabled && !config.whatsapp.businessNumber && "WA_BUSINESS_NUMBER",
+      config.whatsapp.enabled && !config.whatsapp.webhookVerifyToken && "WA_WEBHOOK_VERIFY_TOKEN",
     ].filter(Boolean);
     if (missing.length > 0) throw new ConfigError(`Configuration manquante en production : ${missing.join(", ")}.`);
   }

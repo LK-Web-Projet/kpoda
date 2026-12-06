@@ -25,6 +25,7 @@ import type { AccountRecord, FollowRecord } from "../use-cases/types";
 import {
   ACTION_EVENTS,
   contactMessage,
+  emailSubject,
   followSwitchFor,
   type MessageLine,
   preferenceFor,
@@ -34,6 +35,7 @@ import {
 } from "./compose";
 import { DEFAULT_WINDOW, isInWindow, isSummaryDue, monthKey, summaryDaysFor, windowFor } from "./schedule";
 import {
+  type Channel,
   type DeliveryInput,
   type DeliveryOutcome,
   DuplicateDeliveryError,
@@ -69,6 +71,23 @@ const serviceName = (follow: FollowRecord, account: AccountRecord, provider: Pro
   follow.label ?? account.identifiers.name ?? provider.shortLabel;
 
 type Decision = { readonly outcome: DeliveryOutcome } | { readonly outcome: "wait" };
+
+/**
+ * Où écrire à la personne : WhatsApp si c'est possible (numéro vérifié, WhatsApp actif),
+ * sinon email (adresse vérifiée, envoi d'emails configuré), sinon nulle part.
+ */
+export function userChannelFor(
+  recipient: Pick<RecipientRecord, "phone" | "email">,
+  deps: Pick<NotificationDeps, "whatsappEnabled" | "emailSender">,
+): { readonly channel: Channel; readonly to: string } | null {
+  if (deps.whatsappEnabled !== false && recipient.phone) return { channel: "whatsapp", to: recipient.phone };
+  if (deps.emailSender && recipient.email) return { channel: "email", to: recipient.email };
+  return null;
+}
+
+/** Les proches ne reçoivent que sur WhatsApp : personne tant que WhatsApp est en pause. */
+const reachableContacts = (recipient: RecipientRecord, deps: Pick<NotificationDeps, "whatsappEnabled">) =>
+  deps.whatsappEnabled === false ? [] : recipient.contacts;
 
 export async function dispatchNotifications(deps: NotificationDeps): Promise<DispatchReport> {
   const { store, services } = deps;
@@ -137,7 +156,7 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
     // Cases du service : « Nouvelle facture disponible », « Rappel avant la date ».
     const serviceSwitch = followSwitchFor(event.type);
     if (serviceSwitch && !follow[serviceSwitch]) return { outcome: "preference" };
-    if (!recipient.phone && recipient.contacts.length === 0) return { outcome: "no_channel" };
+    if (!userChannelFor(recipient, deps) && reachableContacts(recipient, deps).length === 0) return { outcome: "no_channel" };
     if (!isInWindow(now, windowFor(recipient.reminderHour), recipient.timezone)) return { outcome: "wait" };
     return { outcome: "sent" };
   }
@@ -169,8 +188,9 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
       else deliveries.push({ dueEventId: item.event.id, userId, outcome: decision.outcome, notificationKey: null });
     }
 
+    const userChannel = recipient ? userChannelFor(recipient, deps) : null;
     const summary =
-      recipient?.active && recipient.phone && summaryUsers.has(userId) && recipient.notifications.monthly_summary !== false &&
+      recipient?.active && userChannel && summaryUsers.has(userId) && recipient.notifications.monthly_summary !== false &&
       isSummaryDue(now, recipient.reminderDay, recipient.reminderHour, recipient.timezone)
         ? await summaryFor(deps, userId)
         : null;
@@ -204,11 +224,12 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
       const mainType: string = summary ? "monthly_summary" : first ? (preferenceFor(first.type, first.dueType) ?? first.type) : "monthly_summary";
       const tz = recipient.timezone;
 
-      if (recipient.phone) {
+      if (userChannel) {
         notifications.push({
           key: `user:${userId}`,
           userId,
           contactId: null,
+          channel: userChannel.channel,
           eventType: mainType,
           kind: "freeform",
           template: null,
@@ -218,11 +239,12 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
         });
       }
       if (lines.length > 0) {
-        for (const contact of recipient.contacts) {
+        for (const contact of reachableContacts(recipient, deps)) {
           notifications.push({
             key: `contact:${contact.id}`,
             userId,
             contactId: contact.id,
+            channel: "whatsapp",
             eventType: mainType === "monthly_summary" ? (preferenceFor(first!.type, first!.dueType) ?? first!.type) : mainType,
             kind: "freeform",
             template: null,
@@ -250,8 +272,12 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
     for (const notification of notifications) {
       const id = created.get(notification.key);
       if (!id) continue;
-      const to = notification.contactId === null ? recipient?.phone : recipient?.contacts.find((c) => c.id === notification.contactId)?.address;
-      const ok = await sendOne(deps, { id, to: to ?? null, messageText: notification.messageText, eventType: notification.eventType, template: notification.template, userId }, now);
+      const to = notification.contactId === null ? userChannel?.to : recipient?.contacts.find((c) => c.id === notification.contactId)?.address;
+      const ok = await sendOne(
+        deps,
+        { id, channel: notification.channel, to: to ?? null, messageText: notification.messageText, eventType: notification.eventType, template: notification.template, userId },
+        now,
+      );
       if (ok) messagesSent += 1;
       else messagesFailed += 1;
     }
@@ -291,7 +317,7 @@ async function summaryFor(deps: NotificationDeps, userId: string): Promise<{ blo
 
 async function sendOne(
   deps: NotificationDeps,
-  n: { id: string; to: string | null; messageText: string; eventType: string; template: string | null; userId: string },
+  n: { id: string; channel: Channel; to: string | null; messageText: string; eventType: string; template: string | null; userId: string },
   now: Date,
 ): Promise<boolean> {
   if (!n.to) {
@@ -299,7 +325,14 @@ async function sendOne(
     return false;
   }
   try {
-    await deps.sender.sendText(n.to, n.messageText);
+    if (n.channel === "email") {
+      if (!deps.emailSender) throw new Error("envoi d'emails non configuré");
+      await deps.emailSender.sendNotification(n.to, { subject: emailSubject(n.eventType), text: n.messageText });
+    } else {
+      // Réessai d'un message WhatsApp alors que WhatsApp vient d'être mis en pause : il attend.
+      if (deps.whatsappEnabled === false) throw new Error("WhatsApp en pause");
+      await deps.sender.sendText(n.to, n.messageText);
+    }
   } catch (error) {
     await deps.store.markNotification(n.id, { status: "failed", error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }, now);
     return false;
@@ -308,7 +341,7 @@ async function sendOne(
   await track(
     deps.services.analytics,
     "reminder.sent",
-    { type: n.eventType, ...(n.template ? { template: n.template } : {}) },
+    { type: n.eventType, channel: n.channel, ...(n.template ? { template: n.template } : {}) },
     { source: "worker", userId: n.userId, now },
   );
   return true;

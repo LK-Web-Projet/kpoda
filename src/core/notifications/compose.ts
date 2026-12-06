@@ -202,6 +202,24 @@ export function contactMessage(input: {
   ].join("\n\n");
 }
 
+/** Objet de l'email, selon le type principal du message (le même texte que sur WhatsApp suit). */
+export function emailSubject(eventType: string): string {
+  switch (eventType) {
+    case "monthly_summary":
+      return "Votre point factures du mois";
+    case "new_due":
+      return "Nouvelle facture disponible";
+    case "due_soon":
+      return "Rappel : une date limite approche";
+    case "expiring":
+      return "Rappel : fin de votre abonnement";
+    case "settled":
+      return "Paiement confirmé";
+    default:
+      return "Rappel de vos factures";
+  }
+}
+
 /** Invitation d'un destinataire (modèle Meta `invitation_destinataire` à l'étape 8). */
 export function invitationMessage(inviterName: string | null): string {
   const who = inviterName ? `*${inviterName}*` : "Un de vos proches";

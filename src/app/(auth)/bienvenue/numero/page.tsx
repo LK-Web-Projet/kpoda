@@ -6,6 +6,7 @@ import { OnboardingSteps } from "@/components/kpoda/onboarding-steps";
 import { PhoneVerify } from "@/components/kpoda/phone-verify";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getProfile } from "@/core/profile";
+import { isWhatsAppEnabled } from "@/lib/whatsapp-pause";
 import { requireMember } from "@/server/auth/session";
 import { profileDeps } from "@/server/services/deps";
 
@@ -31,7 +32,8 @@ async function Step() {
   const session = await requireMember();
   const profile = await getProfile(profileDeps(), session.userId);
   if (profile.onboardedAt) redirect("/accueil");
-  if (profile.phoneVerified) redirect("/bienvenue/service");
+  // Numéro déjà relié, ou WhatsApp en pause (les rappels partiront par email) : étape suivante.
+  if (profile.phoneVerified || !isWhatsAppEnabled()) redirect("/bienvenue/service");
   return (
     <>
       <PhoneVerify doneHref="/bienvenue/service" />

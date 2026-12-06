@@ -1,4 +1,4 @@
-import { BellOff, CircleCheck, MessageCircle, Plus } from "lucide-react";
+import { BellOff, CircleCheck, Mail, MessageCircle, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getProfile } from "@/core/profile";
 import { serviceStatus } from "@/core/service-status";
 import { getSummary } from "@/core/use-cases";
+import { isWhatsAppEnabled } from "@/lib/whatsapp-pause";
 import { requireMember } from "@/server/auth/session";
 import { profileDeps, serviceDeps } from "@/server/services/deps";
 import { whatsAppLink } from "@/server/whatsapp-link";
@@ -39,7 +40,10 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
     .map((s) => s.lastSyncedAt)
     .filter((d): d is Date => d !== null)
     .sort((a, b) => b.getTime() - a.getTime())[0];
-  const whatsapp = profile.phoneVerified ? whatsAppLink("Mes factures") : null;
+  const whatsappOn = isWhatsAppEnabled();
+  const whatsapp = whatsappOn && profile.phoneVerified ? whatsAppLink("Mes factures") : null;
+  // Même règle que l'envoi (src/core/notifications/dispatch.ts) : WhatsApp si possible, sinon email.
+  const channel = whatsapp ? "whatsapp" : profile.email ? "email" : null;
 
   return (
     <div className="flex flex-col gap-5 py-2">
@@ -52,16 +56,37 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
         </p>
       ) : null}
 
-      {!profile.phoneVerified ? (
+      {channel === null ? (
         <div className="flex flex-col gap-3 rounded-card bg-soon-bg p-4 text-soon sm:flex-row sm:items-center sm:justify-between">
           <p className="flex items-start gap-2 text-base font-medium">
             <BellOff aria-hidden className="mt-0.5 size-5 shrink-0" />
-            Les rappels WhatsApp sont désactivés : votre numéro n&apos;est pas encore relié.
+            {whatsappOn
+              ? "Les rappels sont désactivés : votre numéro WhatsApp n'est pas encore relié."
+              : "WhatsApp est temporairement indisponible : nous ne pouvons pas vous envoyer de rappels pour le moment."}
           </p>
-          <Link href="/parametres/whatsapp" className={buttonVariants({ size: "sm", className: "shrink-0" })}>
-            Relier mon numéro
-          </Link>
+          {whatsappOn ? (
+            <Link href="/parametres/whatsapp" className={buttonVariants({ size: "sm", className: "shrink-0" })}>
+              Relier mon numéro
+            </Link>
+          ) : null}
         </div>
+      ) : channel === "email" ? (
+        <p className="flex items-start gap-2 rounded-card bg-card px-4 py-3 text-base ring-1 ring-border">
+          <Mail aria-hidden className="mt-0.5 size-5 shrink-0 text-primary" />
+          <span>
+            Vos rappels arrivent <strong className="font-semibold">par email</strong>
+            {whatsappOn ? (
+              <>
+                .{" "}
+                <Link href="/parametres/whatsapp" className="font-semibold text-primary underline-offset-4 hover:underline">
+                  Les recevoir sur WhatsApp
+                </Link>
+              </>
+            ) : (
+              " (WhatsApp : bientôt disponible)."
+            )}
+          </span>
+        </p>
       ) : null}
 
       <TotalCard

@@ -5,6 +5,7 @@ import { FieldWithHelp } from "@/components/kpoda/field-with-help";
 import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type ContactStatus, DEFAULT_LIMITS, listContacts } from "@/core/use-cases";
+import { isWhatsAppEnabled, WHATSAPP_PAUSED } from "@/lib/whatsapp-pause";
 import { inviteContactAction, removeContactAction } from "@/server/actions/contacts";
 import { requireMember } from "@/server/auth/session";
 import { serviceDeps } from "@/server/services/deps";
@@ -77,7 +78,11 @@ async function Contacts() {
         <p className="rounded-card bg-card p-4 text-base ring-1 ring-border">Aucun destinataire pour le moment.</p>
       )}
 
-      {contacts.length < max ? (
+      {!isWhatsAppEnabled() ? (
+        <p role="status" className="rounded-card bg-muted p-4 text-base">
+          {WHATSAPP_PAUSED.contacts}
+        </p>
+      ) : contacts.length < max ? (
         <section aria-labelledby="ajouter-destinataire" className="flex flex-col gap-4 rounded-card bg-card p-4 ring-1 ring-border">
           <h2 id="ajouter-destinataire" className="font-heading text-xl font-bold">
             Ajouter un destinataire

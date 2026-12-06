@@ -53,7 +53,7 @@ export function ReminderFields({
         </label>
       </div>
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-base font-semibold">Messages WhatsApp à recevoir</legend>
+        <legend className="mb-2 text-base font-semibold">Messages à recevoir (WhatsApp ou email)</legend>
         {(Object.keys(NOTIFICATION_TYPES) as NotificationType[]).map((type) => (
           <label key={type} className={check}>
             <input type="checkbox" name="notifications" value={type} defaultChecked={notifications[type]} className="mt-0.5 size-6 shrink-0 accent-primary" />

@@ -19,6 +19,8 @@ export type MemoryUser = {
   displayName: string | null;
   /** Numéro vérifié, ou null. */
   phone: string | null;
+  /** Adresse email vérifiée, ou null. */
+  email: string | null;
   reminderDay: number;
   reminderHour: number;
   timezone: string;
@@ -57,6 +59,7 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
     active: user.active,
     displayName: user.displayName,
     phone: user.phone,
+    email: user.email,
     reminderDay: user.reminderDay,
     reminderHour: user.reminderHour,
     timezone: user.timezone,
@@ -78,6 +81,7 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
         active: true,
         displayName: null,
         phone: null,
+        email: null,
         reminderDay: DEFAULT_REMINDER_DAY,
         reminderHour: DEFAULT_REMINDER_HOUR,
         timezone: DEFAULT_TIMEZONE,
@@ -133,7 +137,7 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
 
     async listSummaryCandidates({ days, monthKey }) {
       return [...users.entries()]
-        .filter(([, u]) => u.active && u.phone !== null && days.includes(u.reminderDay))
+        .filter(([, u]) => u.active && (u.phone !== null || u.email !== null) && days.includes(u.reminderDay))
         .filter(([id]) => !notifications.some((n) => n.dedupeKey === `monthly_summary:${id}:${monthKey}`))
         .map(([id]) => id);
     },
@@ -165,11 +169,13 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
         .map((n) => {
           const user = users.get(n.userId);
           const contact = n.contactId ? services.contacts.get(n.contactId) : undefined;
-          const to = !user?.active ? null : n.contactId ? (contact?.status === "ACTIVE" ? contact.address : null) : user.phone;
+          const own = n.channel === "email" ? user?.email : user?.phone;
+          const to = !user?.active ? null : n.contactId ? (contact?.status === "ACTIVE" ? contact.address : null) : (own ?? null);
           return {
             id: n.id,
             userId: n.userId,
             contactId: n.contactId,
+            channel: n.channel,
             eventType: n.eventType,
             template: n.template,
             to,

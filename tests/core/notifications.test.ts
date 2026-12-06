@@ -20,8 +20,11 @@ import {
 import { createMemoryAutomationStore } from "@/core/automation/memory-store";
 import { diffSubscription, type LocalDue, readSubscriptionState, reminderFor } from "@/core/engines";
 import { localParts } from "@/core/format";
+import { notificationHtml, notificationPlainText } from "@/channels/email/render";
 import {
   dispatchNotifications,
+  type EmailNotificationSender,
+  emailSubject,
   eventLine,
   followSwitchFor,
   isSummaryDue,
@@ -29,6 +32,7 @@ import {
   preferenceFor,
   sendContactInvitations,
   STALE_AFTER_MS,
+  userChannelFor,
   windowFor,
 } from "@/core/notifications";
 import { createMemoryNotificationStore } from "@/core/notifications/memory-store";
@@ -93,8 +97,29 @@ function setup(start: string) {
       sent.push({ to, body, at: now, buttons });
     },
   };
+  const emails: Array<{ to: string; subject: string; text: string; at: Date }> = [];
+  let failEmails = 0;
+  const emailSender: EmailNotificationSender = {
+    async sendNotification(to, message) {
+      if (failEmails > 0) {
+        failEmails -= 1;
+        throw new Error("Brevo : envoi refusé (HTTP 500).");
+      }
+      emails.push({ to, ...message, at: now });
+    },
+  };
+  let whatsappEnabled = true;
   const notifications = createMemoryNotificationStore(services);
-  const notificationDeps = { store: notifications, services: deps, sender, appUrl: "https://kpoda.test" };
+  const notificationDeps = {
+    store: notifications,
+    services: deps,
+    sender,
+    emailSender,
+    get whatsappEnabled() {
+      return whatsappEnabled;
+    },
+    appUrl: "https://kpoda.test",
+  };
   const automation = { store: createMemoryAutomationStore(services), services: deps };
 
   /** Un passage de toutes les tâches du worker à l'heure courante (heure locale du Bénin). */
@@ -114,10 +139,13 @@ function setup(start: string) {
     notificationDeps,
     automation,
     sent,
+    emails,
     records,
     tick,
     respond: (result: HttpResult) => void (next = result),
     failSends: (n: number) => void (failNext = n),
+    failEmails: (n: number) => void (failEmails = n),
+    pauseWhatsApp: () => void (whatsappEnabled = false),
     at: (iso: string) => void (now = new Date(iso)),
     now: () => now,
     advance: (ms: number) => void (now = new Date(now.getTime() + ms)),
@@ -584,5 +612,127 @@ describe("moteur d'abonnement", () => {
     expect(readSubscriptionState({ ...saved, expiresAt: new Date("2027-01-01T00:00:00Z") })?.expiresAt.toISOString()).toBe("2027-01-01T00:00:00.000Z");
     expect(readSubscriptionState({ expiresAt: "pas une date" })).toBeNull();
     expect(readSubscriptionState(null)).toBeNull();
+  });
+});
+
+describe("rappels par email (WhatsApp en pause, ou personne sans numéro)", () => {
+  const U1_EMAIL = "awa@exemple.bj";
+  const U2_EMAIL = "koffi@exemple.bj";
+
+  /** u1 suit un compteur SONEB (6 354 FCFA avant le 10/12) ; rappel J-3 produit le 7 à 7 h 30. */
+  async function soneb(user: { phone?: string | null; email?: string | null }, options: { paused?: boolean } = {}) {
+    const t = setup("2026-12-06T10:00:00Z");
+    if (options.paused) t.pauseWhatsApp();
+    t.notifications.addUser("u1", { phone: user.phone ?? null, email: user.email ?? null, reminderHour: 8 });
+    t.respond(ok(bill("FE800000000001", 6354, 20261210)));
+    await addService(t.deps, { userId: "u1", providerCode: "SONEB", fields: { reference: REF }, label: null, via: "web" });
+    return t;
+  }
+  /** Le worker passe `runs` fois à 8 h (2 par défaut : une tâche relancée ne doit rien envoyer en double). */
+  async function dueSoonAt8(t: Awaited<ReturnType<typeof soneb>>, runs = 2) {
+    t.at("2026-12-07T06:30:00Z");
+    await produceDailyReminders(t.automation);
+    t.at("2026-12-07T07:00:00Z"); // 8 h
+    for (let i = 0; i < runs; i += 1) await t.tick();
+  }
+
+  it("WhatsApp en pause : le rappel part par email, une seule fois, avec un objet clair", async () => {
+    const t = await soneb({ phone: U1_PHONE, email: U1_EMAIL }, { paused: true });
+    await dueSoonAt8(t);
+    expect(t.sent).toEqual([]);
+    expect(t.emails).toHaveLength(1);
+    expect(t.emails[0]).toMatchObject({ to: U1_EMAIL, subject: "Rappel : une date limite approche" });
+    expect(plain(t.emails[0]!.text)).toMatch(/🔔 \*SONEB\* : 6 354 FCFA à payer avant le 10\/12\/2026 \(dans 3 jours\)\./u);
+    expect(t.emails[0]!.text).toMatch(/👉 Payer : https:\/\/kpoda\.test\/p\//u);
+    expect(t.notifications.notifications[0]).toMatchObject({ channel: "email", status: "sent" });
+    expect(t.records.filter((r) => r.name === "reminder.sent").map((r) => r.properties)).toEqual([{ type: "due_soon", channel: "email" }]);
+  });
+
+  it("WhatsApp actif : WhatsApp d'abord ; l'email seulement pour qui n'a pas de numéro", async () => {
+    const t = await soneb({ phone: U1_PHONE, email: U1_EMAIL });
+    t.notifications.addUser("u2", { phone: null, email: U2_EMAIL, reminderHour: 8 });
+    await addService(t.deps, { userId: "u2", providerCode: "SONEB", fields: { reference: REF }, label: null, via: "web" });
+    await dueSoonAt8(t);
+    expect(t.sent.map((m) => m.to)).toEqual([U1_PHONE]);
+    expect(t.emails.map((m) => m.to)).toEqual([U2_EMAIL]);
+  });
+
+  it("WhatsApp en pause et numéro seulement : rien ne part, l'événement est traité", async () => {
+    const t = await soneb({ phone: U1_PHONE }, { paused: true });
+    await dueSoonAt8(t);
+    expect(t.sent).toEqual([]);
+    expect(t.emails).toEqual([]);
+    expect([...t.notifications.deliveries.values()].map((d) => d.outcome)).toEqual(["no_channel"]);
+    expect(await t.notifications.listPendingEvents(10)).toEqual([]);
+  });
+
+  it("WhatsApp en pause : ni invitation ni rappel aux proches (WhatsApp seulement), la personne reçoit son email", async () => {
+    const t = await soneb({ phone: U1_PHONE, email: U1_EMAIL });
+    const contact = await inviteContact(t.deps, { userId: "u1", phone: PROCHE, label: null, via: "web" });
+    await answerContactInvitation(t.deps, { contactId: contact.id, senderPhone: PROCHE, accept: true });
+    t.pauseWhatsApp();
+    t.at("2026-12-07T07:00:00Z");
+    expect(await sendContactInvitations(t.notificationDeps)).toEqual({ sent: 0, failed: 0 });
+    await dueSoonAt8(t);
+    expect(t.sent).toEqual([]);
+    expect(t.emails.map((m) => m.to)).toEqual([U1_EMAIL]);
+    expect(t.notifications.notifications.map((n) => n.contactId)).toEqual([null]);
+  });
+
+  it("un email en échec est réessayé par email au passage suivant", async () => {
+    const t = await soneb({ email: U1_EMAIL });
+    t.failEmails(1);
+    await dueSoonAt8(t, 1);
+    expect(t.emails).toEqual([]);
+    expect(t.notifications.notifications[0]).toMatchObject({ channel: "email", status: "failed", attempts: 1 });
+    t.advance(QUARTER);
+    await t.tick();
+    expect(t.emails.map((m) => m.to)).toEqual([U1_EMAIL]);
+    expect(t.notifications.notifications[0]).toMatchObject({ status: "sent", attempts: 2 });
+    expect(t.sent).toEqual([]);
+  });
+
+  it("le résumé du mois part aussi par email", async () => {
+    const t = setup("2026-12-20T07:00:00Z"); // 8 h
+    t.pauseWhatsApp();
+    t.notifications.addUser("u1", { phone: U1_PHONE, email: U1_EMAIL, reminderHour: 8, reminderDay: 20 });
+    t.respond(ok(bill("FE800000000001", 6354, 20261230)));
+    await addService(t.deps, { userId: "u1", providerCode: "SONEB", fields: { reference: REF }, label: null, via: "web" });
+    await t.tick();
+    await t.tick();
+    expect(t.emails).toHaveLength(1);
+    expect(t.emails[0]!.subject).toBe("Votre point factures du mois");
+    expect(plain(t.emails[0]!.text)).toContain("Total à payer : *6 354 FCFA* (1 facture)");
+  });
+
+  it("choix du canal et objets des emails", () => {
+    const both = { phone: U1_PHONE, email: U1_EMAIL };
+    const email = { sendNotification: async () => undefined };
+    expect(userChannelFor(both, { emailSender: email })).toEqual({ channel: "whatsapp", to: U1_PHONE });
+    expect(userChannelFor(both, { emailSender: email, whatsappEnabled: false })).toEqual({ channel: "email", to: U1_EMAIL });
+    expect(userChannelFor(both, { whatsappEnabled: false })).toBeNull();
+    expect(userChannelFor({ phone: null, email: null }, { emailSender: email })).toBeNull();
+    expect(emailSubject("new_due")).toBe("Nouvelle facture disponible");
+    expect(emailSubject("expiring")).toBe("Rappel : fin de votre abonnement");
+    expect(emailSubject("settled")).toBe("Paiement confirmé");
+  });
+});
+
+describe("mise en forme des emails de rappel", () => {
+  const text = "Bonjour Awa 👋\n\n🔔 *<b>Maison</b>* : 6 354 FCFA à payer.\n   👉 Payer : https://kpoda.test/p/jeton0000000001\n\nVoir https://pirate.example/x & co";
+
+  it("HTML : saisie échappée, gras, seuls les liens Kpoda cliquables", () => {
+    const html = notificationHtml(text, "https://kpoda.test");
+    expect(html).toContain("<strong>&lt;b&gt;Maison&lt;/b&gt;</strong>");
+    expect(html).not.toContain("<b>Maison</b>");
+    expect(html).toContain('<a href="https://kpoda.test/p/jeton0000000001"');
+    expect(html).not.toContain('href="https://pirate.example');
+    expect(html).toContain("https://pirate.example/x &amp; co");
+  });
+
+  it("texte simple : sans les étoiles du gras WhatsApp", () => {
+    const plainText = notificationPlainText(text);
+    expect(plainText).toContain("🔔 <b>Maison</b> : 6 354 FCFA à payer.");
+    expect(plainText).not.toContain("*");
   });
 });

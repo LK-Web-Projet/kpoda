@@ -283,7 +283,7 @@ function SubscriptionDetails({ service, now }: { service: ServiceView; now: Date
 const checkRow =
   "flex cursor-pointer items-start gap-3 rounded-control bg-card p-3 ring-1 ring-border has-checked:ring-2 has-checked:ring-primary has-focus-visible:ring-3 has-focus-visible:ring-ring/50";
 
-/** Les deux cases d'un service : ce qu'on reçoit sur WhatsApp pour lui. */
+/** Les deux cases d'un service : ce qu'on reçoit pour lui (sur WhatsApp, ou par email). */
 function ServiceAlerts({ service }: { service: ServiceView }) {
   const switches =
     service.kind === "SUBSCRIPTION"
@@ -312,7 +312,7 @@ function ServiceAlerts({ service }: { service: ServiceView }) {
   return (
     <ActionForm action={serviceAlertsAction} hidden={{ followId: service.followId, switches: switches.map((s) => s.key).join(",") }}>
       <fieldset className="flex flex-col gap-2" disabled={service.muted}>
-        <legend className="mb-2 text-base font-semibold">Messages WhatsApp pour ce service</legend>
+        <legend className="mb-2 text-base font-semibold">Messages pour ce service</legend>
         {switches.map((s) => (
           <label key={s.key} className={checkRow}>
             <input type="checkbox" name={s.key} value="1" defaultChecked={s.checked} className="mt-0.5 size-6 shrink-0 accent-primary" />

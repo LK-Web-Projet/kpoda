@@ -24,6 +24,7 @@ import { getConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
 import { loginErrorCode } from "@/lib/login-errors";
 import { safeNextPath } from "@/lib/safe-path";
+import { isWhatsAppEnabled, WHATSAPP_PAUSED } from "@/lib/whatsapp-pause";
 import { baseCookie, COOKIES, PENDING_COOKIE_MAX_AGE } from "@/server/auth/cookies";
 import { authDeps } from "@/server/auth/deps";
 import { openSession } from "@/server/auth/login";
@@ -60,6 +61,7 @@ export async function requestCodeAction(_prev: FormState, formData: FormData): P
     phone: formData.get("phone") ?? undefined,
   });
   if (!parsed.success) return { error: "Formulaire incomplet. Réessayez." };
+  if (parsed.data.channel === "whatsapp" && !isWhatsAppEnabled()) return { error: WHATSAPP_PAUSED.login };
 
   const context = await requestContext();
   if (!(await verifyTurnstile(formData.get("cf-turnstile-response"), context.ip))) {
@@ -113,6 +115,7 @@ export async function verifyCodeAction(_prev: FormState, formData: FormData): Pr
 // ─── WhatsApp (message prérempli) ───
 
 export async function startWhatsAppAction(formData: FormData): Promise<void> {
+  if (!isWhatsAppEnabled()) redirect("/connexion?erreur=whatsapp_indisponible");
   const context = await requestContext();
   const next = safeNextPath(formData.get("suivant"));
   try {

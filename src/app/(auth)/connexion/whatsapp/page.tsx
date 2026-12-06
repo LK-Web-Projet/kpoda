@@ -8,6 +8,7 @@ import { WhatsAppWait } from "@/components/kpoda/auth/whatsapp-wait";
 import { Skeleton } from "@/components/ui/skeleton";
 import { waLoginMessage } from "@/core/auth";
 import { getConfig } from "@/lib/config";
+import { isWhatsAppEnabled } from "@/lib/whatsapp-pause";
 import { readPendingWhatsApp } from "@/server/auth/pending";
 import { turnstileSiteKey } from "@/server/auth/turnstile";
 
@@ -28,7 +29,10 @@ export default function Page() {
 }
 
 async function WhatsAppStep() {
+  // Le cookie d'abord : la page est alors rendue à la demande (jamais au build, où la
+  // configuration de production n'est pas lue).
   const pending = await readPendingWhatsApp();
+  if (!isWhatsAppEnabled()) redirect("/connexion?erreur=whatsapp_indisponible");
   if (!pending) redirect("/connexion");
 
   const config = getConfig();

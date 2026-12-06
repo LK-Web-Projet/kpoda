@@ -6,6 +6,7 @@ import { PhoneVerify } from "@/components/kpoda/phone-verify";
 import { Skeleton } from "@/components/ui/skeleton";
 import { maskPhone } from "@/core/format";
 import { getProfile } from "@/core/profile";
+import { isWhatsAppEnabled, WHATSAPP_PAUSED } from "@/lib/whatsapp-pause";
 import { requireMember } from "@/server/auth/session";
 import { profileDeps } from "@/server/services/deps";
 
@@ -42,7 +43,13 @@ async function Current() {
           Numéro actuel : <strong className="font-heading tracking-wide">{maskPhone(profile.phone)}</strong>. Pour le remplacer, faites la même chose depuis le nouveau téléphone.
         </p>
       ) : null}
-      <PhoneVerify doneHref="/parametres?numero=1" startLabel={profile.phoneVerified ? "Changer de numéro sur WhatsApp" : "Vérifier sur WhatsApp"} />
+      {isWhatsAppEnabled() ? (
+        <PhoneVerify doneHref="/parametres?numero=1" startLabel={profile.phoneVerified ? "Changer de numéro sur WhatsApp" : "Vérifier sur WhatsApp"} />
+      ) : (
+        <p role="status" className="rounded-card bg-muted p-4 text-base">
+          {WHATSAPP_PAUSED.phone}
+        </p>
+      )}
     </>
   );
 }

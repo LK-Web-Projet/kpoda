@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getConfig } from "@/lib/config";
 import { loginErrorMessage } from "@/lib/login-errors";
 import { safeNextPath } from "@/lib/safe-path";
+import { isWhatsAppEnabled } from "@/lib/whatsapp-pause";
 import { startWhatsAppAction } from "@/server/actions/auth";
 import { getCurrentSession } from "@/server/auth/session";
 import { turnstileSiteKey } from "@/server/auth/turnstile";
@@ -71,13 +72,23 @@ async function LoginOptions({ searchParams }: Pick<PageProps<"/connexion">, "sea
         </a>
       ) : null}
 
-      <form action={startWhatsAppAction}>
-        <input type="hidden" name="suivant" value={next} />
-        <Button type="submit" size="lg" className="w-full bg-[#157A3F] text-white hover:bg-[#157A3F]/90">
-          <MessageCircle aria-hidden />
-          Continuer avec WhatsApp
-        </Button>
-      </form>
+      {isWhatsAppEnabled() ? (
+        <form action={startWhatsAppAction}>
+          <input type="hidden" name="suivant" value={next} />
+          <Button type="submit" size="lg" className="w-full bg-[#157A3F] text-white hover:bg-[#157A3F]/90">
+            <MessageCircle aria-hidden />
+            Continuer avec WhatsApp
+          </Button>
+        </form>
+      ) : (
+        <p className="flex items-start gap-2 rounded-card bg-muted px-4 py-3 text-base text-muted-foreground">
+          <MessageCircle aria-hidden className="mt-0.5 size-5 shrink-0" />
+          <span>
+            <strong className="font-semibold text-foreground">WhatsApp : bientôt disponible.</strong> En attendant, connectez-vous avec
+            votre email : vos rappels arriveront par email.
+          </span>
+        </p>
+      )}
 
       <div className="flex items-center gap-3 py-1 text-sm text-muted-foreground" aria-hidden>
         <span className="h-px flex-1 bg-border" />

@@ -7,10 +7,12 @@
  */
 import { refresh } from "next/cache";
 import { inviteContact, removeContact } from "@/core/use-cases";
+import { isWhatsAppEnabled, WHATSAPP_PAUSED } from "@/lib/whatsapp-pause";
 import { serviceDeps } from "@/server/services/deps";
 import { type ActionState, idFrom, memberSession, text, toActionState } from "./helpers";
 
 export async function inviteContactAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  if (!isWhatsAppEnabled()) return { error: WHATSAPP_PAUSED.contacts };
   try {
     const session = await memberSession();
     await inviteContact(serviceDeps(), {

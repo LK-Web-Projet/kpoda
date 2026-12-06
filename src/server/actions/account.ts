@@ -12,6 +12,7 @@ import { track } from "@/core/analytics";
 import { completeOnboarding, getProfile, type OptionalPurpose, updateConsents, updateProfile, updateReminderSettings } from "@/core/profile";
 import { enforce } from "@/core/security";
 import { ValidationError } from "@/core/errors";
+import { isWhatsAppEnabled, WHATSAPP_PAUSED } from "@/lib/whatsapp-pause";
 import { DELETE_CONFIRMATION, deleteUserAccount } from "@/server/account/data-rights";
 import { openSupportTicket, SUPPORT_CATEGORIES, SUPPORT_MESSAGE_MAX, type SupportCategory } from "@/server/account/support";
 import { COOKIES } from "@/server/auth/cookies";
@@ -30,6 +31,7 @@ export type PhoneVerifyState =
 
 /** « Vérifier sur WhatsApp » : crée la demande, renvoie le lien qui ouvre WhatsApp avec le message. */
 export async function startPhoneVerificationAction(): Promise<PhoneVerifyState> {
+  if (!isWhatsAppEnabled()) return { error: WHATSAPP_PAUSED.phone };
   try {
     const session = await memberSession();
     const { device } = await requestContext();

@@ -85,6 +85,8 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
           displayName: true,
           phone: true,
           phoneVerifiedAt: true,
+          email: true,
+          emailVerifiedAt: true,
           reminderDay: true,
           reminderHour: true,
           timezone: true,
@@ -98,6 +100,7 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
           active: u.status === "active" && u.deletedAt === null,
           displayName: u.displayName,
           phone: u.phone && u.phoneVerifiedAt ? u.phone : null,
+          email: u.email && u.emailVerifiedAt ? u.email : null,
           reminderDay: u.reminderDay,
           reminderHour: u.reminderHour,
           timezone: u.timezone,
@@ -113,9 +116,11 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
         where: {
           deletedAt: null,
           status: "active",
-          // Le numéro est chiffré : on filtre sur son empreinte et sa date de vérification.
-          phoneHash: { not: null },
-          phoneVerifiedAt: { not: null },
+          // Numéro ou email (chiffrés) : on filtre sur leur empreinte et leur date de vérification.
+          OR: [
+            { phoneHash: { not: null }, phoneVerifiedAt: { not: null } },
+            { emailHash: { not: null }, emailVerifiedAt: { not: null } },
+          ],
           reminderDay: { in: [...days] },
           follows: { some: {} },
           notifications: { none: { eventType: "monthly_summary", dedupeKey: { endsWith: `:${monthKey}` } } },
@@ -131,7 +136,7 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
           const ids = new Map<string, string>();
           for (const { key, payload, ...n } of notifications) {
             const created = await tx.notification.create({
-              data: { ...n, channel: "whatsapp", payload: { eventIds: [...payload.eventIds], dueIds: [...payload.dueIds] }, createdAt: now },
+              data: { ...n, payload: { eventIds: [...payload.eventIds], dueIds: [...payload.dueIds] }, createdAt: now },
               select: { id: true },
             });
             ids.set(key, created.id);
@@ -173,12 +178,13 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
           id: true,
           userId: true,
           contactId: true,
+          channel: true,
           eventType: true,
           template: true,
           messageText: true,
           attempts: true,
           createdAt: true,
-          user: { select: { phone: true, phoneVerifiedAt: true, status: true, deletedAt: true } },
+          user: { select: { phone: true, phoneVerifiedAt: true, email: true, emailVerifiedAt: true, status: true, deletedAt: true } },
         },
       });
       const contactIds = rows.flatMap((r) => (r.contactId ? [r.contactId] : []));
@@ -190,13 +196,17 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
       );
       return rows.map((r) => {
         const userReachable = r.user.status === "active" && r.user.deletedAt === null;
-        const to = r.contactId
-          ? userReachable ? (contacts.get(r.contactId) ?? null) : null
-          : userReachable && r.user.phoneVerifiedAt ? r.user.phone : null;
+        const channel = r.channel === "email" ? "email" : "whatsapp";
+        const own =
+          channel === "email"
+            ? r.user.emailVerifiedAt ? r.user.email : null
+            : r.user.phoneVerifiedAt ? r.user.phone : null;
+        const to = !userReachable ? null : r.contactId ? (contacts.get(r.contactId) ?? null) : own;
         return {
           id: r.id,
           userId: r.userId,
           contactId: r.contactId,
+          channel,
           eventType: r.eventType,
           template: r.template,
           to,

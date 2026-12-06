@@ -35,8 +35,11 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const cloudApi = getConfig().whatsapp.cloudApi;
+  const { cloudApi, enabled } = getConfig().whatsapp;
   if (!cloudApi) return new NextResponse(null, { status: 404 });
+  // WhatsApp en pause : rien n'est lu ni traité ; 200 pour que Meta ne renvoie pas le message.
+  // (La vérification GET reste ouverte : le webhook peut être branché chez Meta pendant la pause.)
+  if (!enabled) return new NextResponse(null, { status: 200 });
 
   const length = Number(request.headers.get("content-length") ?? 0);
   if (length > MAX_BODY_BYTES) return new NextResponse(null, { status: 413 });

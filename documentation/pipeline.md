@@ -147,6 +147,14 @@
 
 > ✅ Critère vérifié le 2026-12-05 par `tests/core/notifications.test.ts` (abonnement CanalBox simulé du 21/12 au 09/01) et `tests/providers/contract.test.ts` (pages CanalBox enregistrées, données fictives). Migration `20261205120000_alertes_par_service` à appliquer (`pnpm db:deploy`), puis `pnpm db:seed` pour créer le fournisseur CanalBox (en BETA) et `pnpm kpoda activer CANALBOX` pour le montrer à tous.
 
+### En attendant l'étape 8 – Rappels par email, WhatsApp en pause
+`src/core/notifications/` · `src/channels/email/` · `src/lib/whatsapp-pause.ts`
+- [x] Rappels par email pour qui n'est pas joignable sur WhatsApp (même texte, objet clair, réessais)
+- [x] `WHATSAPP_ENABLED=false` : connexion, numéro et destinataires WhatsApp affichés « temporairement indisponibles », rappels par email
+- [x] `pnpm kpoda email-test <adresse>` : rappel d'exemple envoyé par le même chemin que le worker
+
+> ✅ Vérifié le 2026-12-06 par `tests/core/notifications.test.ts` (bloc « rappels par email ») : 293 tests passent. Pour l'activer : `WHATSAPP_ENABLED=false` dans `.env`, puis relancer `pnpm dev` et `pnpm worker`.
+
 ### Étape 8 – WhatsApp
 `src/channels/whatsapp/` · `src/bot/` · `src/app/api/webhooks/whatsapp/`
 - [ ] Webhook : signature vérifiée, idempotence, mise en file
