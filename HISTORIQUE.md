@@ -37,9 +37,23 @@
 
 ## Journal
 
+### 2026-12-07 · Ménage des branches git
+**Type** : Configuration
+**Commit** : aucun (opération sur les branches, pas sur les fichiers)
+
+**Quoi** : suppression de toutes les branches déjà fusionnées dans `develop`, vérifiées avec `git branch --merged develop` (aucune branche non fusionnée) :
+- en local : `etape-0-fondations`, `etape-1-socle`, `etape-2-design-system`, `etape-3-authentification`, `etape-4-fournisseurs`, `etape-5-moteurs`, `etape-6-web`, `etape-7-automatisation`, `etape-7bis-canalbox`, `rappels-par-email`, `profil-et-canaux` (avec `git branch -d`, qui refuse une branche non fusionnée) ;
+- sur GitHub : `etape-0-fondations`, `etape-1-socle`, `etape-2-design-system`, `etape-6-web`.
+
+Il reste `main` et `develop`, en local et sur GitHub. Aucun travail perdu : tous les commits de ces branches sont dans `develop`.
+
+**Pourquoi** : faire de l'ordre, à la demande de l'utilisateur.
+
+**Reste à faire / points d'attention** : chaque nouvelle étape part de `develop` dans une nouvelle branche, à supprimer une fois fusionnée.
+
 ### 2026-12-06 · Proches par email et/ou WhatsApp (partie 2)
 **Type** : Fonctionnalité · Données · Sécurité
-**Commit** : non commité (même branche `profil-et-canaux`, à la suite de la partie 1)
+**Commit** : `9d58c06` – add & fix : Proches par email et/ou WhatsApp (partie 2) (contient aussi la partie 1)
 
 **Quoi** :
 - **Un proche = un email, un numéro WhatsApp, ou les deux** : une ligne `Contact` par moyen (`channel` « email » ou « whatsapp »), reliées par la nouvelle colonne `Contact.personId` (l'id de la première ligne). Il compte pour **un** proche (2 au plus). Retirer un proche retire ses deux moyens. Ajout dans la même migration `20261206120000_profil_et_canaux`.
@@ -64,7 +78,7 @@
 
 ### 2026-12-06 · Profil et canaux de réception (partie 1)
 **Type** : Fonctionnalité · Données · Sécurité
-**Commit** : non commité (branche `profil-et-canaux`, créée depuis `rappels-par-email` à `7e62f99`)
+**Commit** : `9d58c06` – add & fix : Proches par email et/ou WhatsApp (partie 2) (parties 1 et 2 dans le même commit)
 
 **Quoi** :
 - **Choix des canaux** : `User.notifyByEmail` et `User.notifyByWhatsapp` (cochés par défaut). Composant `ChannelChoices` (« Recevoir mes rappels par » ☑ Email ☑ WhatsApp) dans les Réglages et à l'inscription. Une case grisée (pas d'adresse, WhatsApp en pause) ne change pas le choix enregistré : seules les cases utilisables sont envoyées (champ caché `channels`). Tout décocher est enregistré, avec un avertissement.
