@@ -1187,6 +1187,14 @@ Bot    : C'est fait ✅ 1 facture en cours : 15 230 F, avant le 07/12.   [📋 M
 
 Les questions viennent directement des `fields` du fournisseur : **un nouveau fournisseur apparaît dans le bot sans code supplémentaire.**
 
+**Mise en œuvre (étape 8, partie 1, 2026-12-07)** : `src/core/bot` (noyau pur, testé dans `tests/core/bot.test.ts`), branché par `src/bot/inbound.ts` après les messages techniques (connexion, numéro, invitation, STOP).
+- **Inscription par WhatsApp** (décision du 2026-12-07) : un numéro inconnu reçoit la présentation et [✅ J'accepte] [Non merci] ; le compte n'est créé qu'au clic (le numéro est prouvé : c'est lui qui écrit ; pays autorisés seulement). Conditions et confidentialité sont enregistrées avec le canal « whatsapp », l'IA reste refusée. Puis le prénom ([Passer] possible), puis le premier service.
+- **Mots-clés** : actifs au repos et dans les choix ; quand le bot attend un texte libre (nom, référence, montant, date), le texte est une réponse, et seuls un bouton du menu ou « menu » / « annuler » interrompent.
+- **Payer** : lien `/p/<jeton>` pour les services qui ont un site de paiement ; pour le loyer, la tontine… : « payez comme d'habitude, puis J'ai payé ».
+- **Ouvrir le site** : lien `/connexion/lien/<id>.<secret>` (secret de 256 bits, seule son empreinte est stockée), à usage unique, 15 min, 5 par heure ; ouvrir la page ne connecte pas, il faut toucher « Se connecter ».
+- **Mémoire** : `BotSession` garde l'étape et les réponses en cours (`draft`, chiffré : une référence peut s'y trouver) 30 min après le dernier message, et la fin de la fenêtre de 24 h.
+- Le menu montre pour l'instant les actions de la partie 1 ; Proches, Réglages, Mes données et « Parler à un conseiller » (décision : la demande est enregistrée et le bot se tait, en attendant le back-office) arrivent en partie 2.
+
 **Fonctionnement technique :**
 - Le webhook vérifie la signature `X-Hub-Signature-256`, enregistre le message dans `Message` (**idempotence** sur `waMessageId`), met en file `handle-inbound` et **répond 200 immédiatement**.
 - Si `BotSession.mode = human` (conversation reprise par un conseiller), le bot se tait et le message va dans la boîte de réception du support ([back-office.md](back-office.md), section 4).

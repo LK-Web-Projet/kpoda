@@ -167,10 +167,24 @@
 > ✅ Vérifié le 2026-12-06 : 310 tests passent, typecheck et lint OK. Migration `20261206120000_profil_et_canaux` à appliquer (`pnpm db:deploy`).
 
 ### Étape 8 – WhatsApp
-`src/channels/whatsapp/` · `src/bot/` · `src/app/api/webhooks/whatsapp/`
-- [ ] Webhook : signature vérifiée, idempotence, mise en file
-- [ ] Client Cloud API : texte, messages interactifs, modèles
-- [ ] Bot : menu, mes factures, actualiser, ajouter un service, payer, « J'ai payé », STOP, site, mes données
+`src/channels/whatsapp/` · `src/core/bot/` · `src/bot/` · `src/app/api/webhooks/whatsapp/`
+
+Découpée en trois parties (décision du 2026-12-07) :
+
+**Partie 1 – Le bot** (testable dans le simulateur, sans Meta)
+- [x] Inscription par WhatsApp : présentation, [J'accepte] (conditions et confidentialité), prénom, puis premier service ; pays autorisés seulement
+- [x] Menu (liste interactive), mes factures, actualiser, ajouter un service (questions venues des `fields` du fournisseur, aperçu avec nom masqué, échéances manuelles : montant, date, fréquence), payer (lien `/p/…`), « J'ai payé »
+- [x] « Ouvrir le site » : lien de connexion à usage unique, 15 min (`/connexion/lien/<jeton>`, bouton « Se connecter »)
+- [x] Mémoire de la conversation 30 min (`BotSession`, réponses en cours chiffrées) ; mots-clés ; bot muet si un conseiller a repris la conversation
+- [x] Client Cloud API : listes interactives ; simulateur : listes
+
+**Partie 2 – Le reste du menu**
+- [ ] Proches, Réglages (jour du rappel, canaux), Mes données (consentements, export, suppression)
+- [ ] « Parler à un conseiller » : demande enregistrée (chiffrée), bot muet, réponse par le back-office (étape 9)
+
+**Partie 3 – Branchement sur Meta**
+- [ ] Webhook : mise en file (`handle-inbound`), statuts de livraison → `Notification.status`, contenu des messages chiffré
+- [ ] Client Cloud API : modèles hors fenêtre de 24 h
 - [ ] Modèles soumis à Meta, anti-fraude aux envois (pays autorisés, limites)
 - [ ] Bascule du numéro de test vers le numéro définitif
 

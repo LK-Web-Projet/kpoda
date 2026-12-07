@@ -314,8 +314,8 @@ model PaymentLink {
 model BotSession {
   phoneHash    String    @id
   mode         String    @default("bot") // bot, human (conversation reprise par un conseiller)
-  state        String // idle, add_service:choose_provider, add_service:field:reference…
-  context      Json?
+  state        String // idle, signup:terms, add:field… (src/core/bot/types.ts, BotState)
+  draft        String? // 🔒 réponses en cours d'un parcours (JSON) : une référence peut s'y trouver
   windowEndsAt DateTime? // fin de la fenêtre de 24 h
   updatedAt    DateTime  @updatedAt
   expiresAt    DateTime

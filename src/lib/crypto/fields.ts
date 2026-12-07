@@ -30,6 +30,7 @@ export const ENCRYPTED_FIELDS = {
   SupportTicket: ["firstMessage"],
   Notification: ["messageText"],
   StaffUser: ["mfaSecret"],
+  BotSession: ["draft"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type EncryptedModel = keyof typeof ENCRYPTED_FIELDS;

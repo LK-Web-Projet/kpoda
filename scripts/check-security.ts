@@ -100,6 +100,16 @@ async function main() {
     ),
   );
 
+  await check("Base : les réponses en cours d'une conversation du bot en clair sont refusées (contrainte CHECK)", () =>
+    expectRejected(
+      () =>
+        inRollback(async (tx) => {
+          await tx.$executeRaw`INSERT INTO "BotSession" ("phoneHash", "state", "draft", "updatedAt", "expiresAt") VALUES ('check-bot', 'add:field', '{"fields":{}}', NOW(), NOW())`;
+        }),
+      /BotSession_draft_chiffre|check constraint/i,
+    ),
+  );
+
   await check("Application : un filtre sur un champ chiffré est refusé", () =>
     expectRejected(async () => {
       await db.user.findFirst({ where: { phone: testPhone } });

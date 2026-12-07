@@ -23,6 +23,18 @@ const buttonReply = z.object({
   }),
 });
 
+/** Choix d'une ligne dans une liste interactive : traité comme un bouton (même identifiant). */
+const listReply = z.object({
+  from: z.string().regex(/^\d{6,15}$/),
+  id: z.string().min(1).max(256),
+  timestamp: z.string().optional(),
+  type: z.literal("interactive"),
+  interactive: z.object({
+    type: z.literal("list_reply"),
+    list_reply: z.object({ id: z.string().max(256), title: z.string().max(64) }),
+  }),
+});
+
 const anyMessage = z.object({ id: z.string().min(1).max(256), from: z.string(), type: z.string() }).loose();
 
 const notification = z.object({
@@ -68,6 +80,11 @@ export function parseInboundMessages(body: unknown): InboundMessage[] {
             from: `+${button.data.from}`,
             buttonId: button.data.interactive.button_reply.id,
           });
+          continue;
+        }
+        const row = listReply.safeParse(raw);
+        if (row.success) {
+          messages.push({ kind: "button", id: row.data.id, from: `+${row.data.from}`, buttonId: row.data.interactive.list_reply.id });
           continue;
         }
         if (/^\d{6,15}$/.test(raw.from)) messages.push({ kind: "other", id: raw.id, from: `+${raw.from}`, type: raw.type });

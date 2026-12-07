@@ -1,9 +1,9 @@
 /**
  * Traitement des messages WhatsApp entrants (webhook et simulateur de développement).
  *
- * Pris en charge : connexion au site (étape 3), numéro relié au compte (étape 6), réponse
- * d'un destinataire à son invitation et « STOP » (étape 7). Le reste du bot arrive avec
- * l'étape WhatsApp de la pipeline (file pg-boss, flux de conversation).
+ * D'abord les messages techniques : connexion au site (étape 3), numéro relié au compte
+ * (étape 6), réponse d'un proche à son invitation et « STOP » (étape 7). Tout le reste va
+ * au bot (src/core/bot : menu, factures, ajout de service, inscription… ; étape 8).
  *
  * - idempotent : un même message (identifiant WhatsApp) n'est traité qu'une fois ;
  * - minimal : le contenu des messages de connexion n'est pas conservé ;
@@ -18,15 +18,16 @@ import {
 } from "@/core/auth";
 import { NotFoundError } from "@/core/errors";
 import { consume } from "@/core/security";
+import { BOT_COPY, type BotInput, type BotReply, handleBotMessage, mainIntentOf } from "@/core/bot";
 import { answerContactInvitation, stopContact } from "@/core/use-cases";
 import type { InboundMessage } from "@/channels/whatsapp/payload";
 import type { WhatsAppSender } from "@/channels/whatsapp/client";
 import { Prisma } from "@/generated/prisma/client";
 import { phoneIndex } from "@/lib/crypto";
 import { db } from "@/lib/db";
-import { getConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
 import { authDeps } from "@/server/auth/deps";
+import { botDeps } from "@/server/bot/deps";
 import { serviceDeps } from "@/server/services/deps";
 
 const LOGIN_BUTTON = /^wa_login:(oui|non):([a-z0-9]{10,40})$/;
@@ -54,9 +55,16 @@ export const BOT_TEXTS = {
   inviteStopped: "Vous avez demandé à ne plus recevoir de rappels Kpoda : cette invitation n'est pas active.",
   inviteUnknown: "Cette invitation n'est plus valable.",
   stopped: "✅ C'est noté : vous ne recevrez plus aucun rappel de factures de la part de vos proches sur Kpoda.\n\nPour suivre vos propres factures, réglez vos messages sur le site, dans Réglages.",
-  unknown: (siteUrl: string) =>
-    `Bonjour 👋 Je suis l'assistant Kpoda.\n\nPour l'instant, je sers à vous connecter au site : ${siteUrl}`,
 } as const;
+
+/** Envoie les réponses du bot, dans l'ordre. */
+async function sendReplies(sender: WhatsAppSender, to: string, replies: readonly BotReply[]): Promise<void> {
+  for (const reply of replies) {
+    if (reply.kind === "text") await sender.sendText(to, reply.body);
+    else if (reply.kind === "buttons") await sender.sendButtons(to, reply.body, reply.buttons);
+    else await sender.sendList(to, reply.body, reply.button, reply.rows);
+  }
+}
 
 /** Enregistre le message entrant ; faux s'il a déjà été traité (WhatsApp renvoie parfois deux fois). */
 async function recordOnce(message: InboundMessage, phoneHash: string, intent: string | null): Promise<boolean> {
@@ -85,6 +93,9 @@ export async function handleInboundMessage(message: InboundMessage, sender: What
   const phoneButton = message.kind === "button" ? PHONE_BUTTON.exec(message.buttonId) : null;
   const inviteButton = message.kind === "button" ? INVITE_BUTTON.exec(message.buttonId) : null;
   const stop = message.kind === "text" && STOP_WORDS.test(message.text);
+  // Pour le bot : un vocal, une photo… sont lus comme un message vide (réponse : aide + menu).
+  const botInput: BotInput =
+    message.kind === "button" ? { kind: "choice", id: message.buttonId } : { kind: "text", text: message.kind === "text" ? message.text : "" };
   const intent = loginButton
     ? "login_answer"
     : phoneButton
@@ -93,9 +104,7 @@ export async function handleInboundMessage(message: InboundMessage, sender: What
         ? "invite_answer"
         : stop
           ? "stop"
-          : message.kind === "text"
-            ? "text"
-            : null;
+          : (mainIntentOf(botInput)?.intent ?? (message.kind === "button" ? "bot_choice" : message.kind === "text" ? "text" : null));
 
   if (!(await recordOnce(message, phoneHash, intent))) return;
   const limit = await consume(deps.rateLimits, "botMessagesPerPhoneMinute", phoneHash);
@@ -178,7 +187,14 @@ export async function handleInboundMessage(message: InboundMessage, sender: What
     }
   }
 
-  await sender.sendText(message.from, BOT_TEXTS.unknown(getConfig().appUrl));
+  let replies: BotReply[];
+  try {
+    replies = await handleBotMessage(botDeps(), { phone: message.from, phoneHash, message: botInput });
+  } catch (error) {
+    await sender.sendText(message.from, BOT_COPY.sessionError);
+    throw error;
+  }
+  await sendReplies(sender, message.from, replies);
 }
 
 /** Traite une liste de messages ; une erreur sur l'un n'empêche pas les suivants. */

@@ -12,6 +12,7 @@ import { getEmailSender } from "@/channels/email";
 import { getWhatsAppSender } from "@/channels/whatsapp/client";
 import {
   checkWhatsAppLogin,
+  consumeSiteLink,
   endSession,
   requestLoginCode,
   revokeSession as revokeSessionCore,
@@ -151,6 +152,22 @@ export async function pollWhatsAppAction(): Promise<WhatsAppPoll> {
     toFormState(error, "suivi WhatsApp");
     return { status: "expired" };
   }
+}
+
+// ─── « Ouvrir le site » depuis le bot (lien à usage unique, 15 min) ───
+
+/** Bouton « Se connecter » de la page /connexion/lien/<jeton> : consomme le lien, puis ouvre la session. */
+export async function openSiteLinkAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const token = z.string().max(300).safeParse(formData.get("token"));
+  if (!token.success) return { error: "Lien invalide." };
+  const context = await requestContext();
+  try {
+    const { userId } = await consumeSiteLink(authDeps(), { token: token.data, ipHash: context.ipHash });
+    await openSession(userId, "whatsapp", context);
+  } catch (error) {
+    return toFormState(error, "lien du bot");
+  }
+  redirect("/accueil");
 }
 
 // ─── Déconnexion, appareils, consentements ───

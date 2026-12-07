@@ -24,6 +24,7 @@ export const AUDIT_ACTIONS = {
   "auth.login": { actor: "user", reasonRequired: false },
   "auth.logout": { actor: "user", reasonRequired: false },
   "auth.session_revoked": { actor: "user", reasonRequired: false },
+  "auth.site_link_used": { actor: "user", reasonRequired: false },
   "phone.change": { actor: "user", reasonRequired: false },
   "email.change": { actor: "user", reasonRequired: false },
   "contact.add": { actor: "user", reasonRequired: false },

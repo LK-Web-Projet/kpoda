@@ -10,8 +10,9 @@ import type { AuditStore, BlocklistStore, BlocklistWriter, RateLimitStore } from
 
 export type AuthMethod = "google" | "email" | "whatsapp";
 /** phone_verify : relier un numéro WhatsApp à un compte déjà connecté (message prérempli) ;
- * email_verify : ajouter ou changer l'adresse email d'un compte déjà connecté (code à 6 chiffres). */
-export type TokenKind = "login_code" | "wa_login" | "phone_verify" | "email_verify";
+ * email_verify : ajouter ou changer l'adresse email d'un compte déjà connecté (code à 6 chiffres) ;
+ * site_link : lien de connexion au site envoyé par le bot (« Ouvrir le site »). */
+export type TokenKind = "login_code" | "wa_login" | "phone_verify" | "email_verify" | "site_link";
 export type TokenChannel = "email" | "whatsapp";
 export type IndexDomain = "email" | "phone" | "google" | "ip";
 

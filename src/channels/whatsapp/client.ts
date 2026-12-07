@@ -14,11 +14,15 @@ import { getConfig } from "@/lib/config";
 const GRAPH_VERSION = "v23.0";
 
 export type WaButton = { readonly id: string; readonly title: string };
+/** Ligne d'une liste interactive : titre de 24 caractères, description de 72 au plus. */
+export type WaListRow = { readonly id: string; readonly title: string; readonly description?: string };
 
 export interface WhatsAppSender {
   sendText(to: string, body: string): Promise<void>;
   /** Jusqu'à 3 boutons, 20 caractères au plus chacun. */
   sendButtons(to: string, body: string, buttons: readonly WaButton[]): Promise<void>;
+  /** Liste interactive : un bouton (20 caractères) qui ouvre jusqu'à 10 lignes. */
+  sendList(to: string, body: string, button: string, rows: readonly WaListRow[]): Promise<void>;
   /** Code de connexion par le modèle « Authentication » de Meta (payant). */
   sendAuthCode(to: string, code: string): Promise<void>;
 }
@@ -51,6 +55,27 @@ function cloudApiSender(config: { phoneNumberId: string; token: string }, authTe
           },
         },
       }),
+    sendList: (to, body, button, rows) =>
+      post({
+        to: toWaId(to),
+        type: "interactive",
+        interactive: {
+          type: "list",
+          body: { text: body },
+          action: {
+            button: button.slice(0, 20),
+            sections: [
+              {
+                rows: rows.slice(0, 10).map((r) => ({
+                  id: r.id,
+                  title: r.title.slice(0, 24),
+                  ...(r.description ? { description: r.description.slice(0, 72) } : {}),
+                })),
+              },
+            ],
+          },
+        },
+      }),
     sendAuthCode: (to, code) =>
       post({
         to: toWaId(to),
@@ -76,6 +101,8 @@ export type DevOutboxMessage = {
   readonly to: string;
   readonly body: string;
   readonly buttons: readonly WaButton[];
+  /** Liste interactive : libellé du bouton et lignes (affichées comme des boutons par le simulateur). */
+  readonly list?: { readonly button: string; readonly rows: readonly WaListRow[] };
 };
 
 const OUTBOX_FILE = join(tmpdir(), "kpoda-simulateur-whatsapp.jsonl");
@@ -99,8 +126,8 @@ export function devOutbox(): DevOutboxMessage[] {
 }
 
 function devSender(): WhatsAppSender {
-  const push = (to: string, body: string, buttons: readonly WaButton[] = []) => {
-    const box = [...devOutbox(), { at: new Date(), to, body, buttons }].slice(-OUTBOX_MAX);
+  const push = (to: string, body: string, buttons: readonly WaButton[] = [], list?: DevOutboxMessage["list"]) => {
+    const box = [...devOutbox(), { at: new Date(), to, body, buttons, ...(list ? { list } : {}) }].slice(-OUTBOX_MAX);
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- chemin fixe, développement seulement
     writeFileSync(OUTBOX_FILE, `${box.map((m) => JSON.stringify(m)).join("\n")}\n`);
   };
@@ -110,6 +137,9 @@ function devSender(): WhatsAppSender {
     },
     async sendButtons(to, body, buttons) {
       push(to, body, buttons);
+    },
+    async sendList(to, body, button, rows) {
+      push(to, body, [], { button, rows });
     },
     async sendAuthCode(to, code) {
       push(to, `*${code}* est votre code de vérification. Pour votre sécurité, ne le communiquez à personne.`);

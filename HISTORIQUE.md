@@ -37,9 +37,42 @@
 
 ## Journal
 
+### 2026-12-07 · Étape 8, partie 1 – Le bot WhatsApp (menu, factures, ajout de service, inscription)
+**Type** : Fonctionnalité · Données · Sécurité
+**Commit** : non commité (branche `etape-8-whatsapp`, créée depuis `develop`)
+
+**Quoi** :
+- **Noyau du bot** `src/core/bot/` (pur, sans WhatsApp ni Prisma) : `conversation.ts` (parcours), `router.ts` (identifiants de boutons et mots-clés), `texts.ts`, `types.ts`, `memory-store.ts`. Il réutilise les cas d'usage du site (`getSummary`, `addService`, `previewService`, `refreshAccount`, `createPaymentLink`, `markDuePaid`).
+- **Parcours** : menu (liste interactive de 7 lignes), Mes factures (total, état de chaque service, nom masqué), Actualiser, Ajouter un service (questions tirées des `fields` du fournisseur, aperçu « au nom de T. K… ? », échéances manuelles : montant, date, fréquence), Payer (lien `/p/…`), « J'ai payé » (avec confirmation), Ouvrir le site, Aide.
+- **Inscription par WhatsApp** (décision de l'utilisateur) : un numéro inconnu reçoit la présentation et [✅ J'accepte] [Non merci] ; compte créé seulement au clic, pays autorisés seulement ; consentements « whatsapp » (IA refusée) ; prénom ; premier service. Un compte dont les conditions ne sont plus à jour doit les accepter à nouveau.
+- **« Ouvrir le site »** : `src/core/auth/site-link.ts` (jeton `site_link` : id + secret de 256 bits, empreinte seule stockée, usage unique, 15 min, 5 par heure `siteLinkPerUserHour`), page `/connexion/lien/[token]` avec bouton « Se connecter » (afficher la page ne connecte pas), action `openSiteLinkAction`, audit `auth.site_link_used`.
+- **Mémoire de la conversation** : `BotSession` (30 min, fenêtre de 24 h). Migration `20261207120000_bot_whatsapp` : la colonne JSON `context` (jamais utilisée) devient `draft`, **chiffrée** (`ENCRYPTED_FIELDS`, contrainte CHECK), car une référence peut s'y trouver pendant l'ajout. Stockage `src/lib/stores/bot.ts`, assemblage `src/server/bot/deps.ts`. `pnpm db:check-security` vérifie la nouvelle contrainte.
+- **Branchement** : `src/bot/inbound.ts` envoie au bot tout ce qui n'est pas technique (connexion, numéro, invitation, STOP) ; intention enregistrée dans `Message.intent`. Client WhatsApp : `sendList` (Cloud API et simulateur) ; lecture des réponses de liste (`list_reply`). Simulateur : affichage des listes.
+- **Mots-clés** : actifs au repos et dans les choix ; quand le bot attend un texte libre (nom, référence, montant, date), le texte est une réponse.
+- Bot muet si la conversation a été reprise par un conseiller (`BotSession.mode = human`, étape 9).
+- Docs : `pipeline.md` (étape 8 découpée en 3 parties), `idéé.md` 11.4 (mise en œuvre), `securite.md` 3.3 (limite du lien).
+- Tests : `tests/core/bot.test.ts`, 17 scénarios (inscription, refus, pays non ouvert, conditions à revalider, ajout SONEB, référence inconnue ou mal écrite, loyer, oubli après 30 min, mot-clé dans une réponse, payer, J'ai payé, bouton visant l'échéance d'un autre compte, lien du site à usage unique / expiré / falsifié, conseiller, mots-clés, dates). Les limites de WhatsApp (3 boutons de 20 caractères, 10 lignes de 24) sont vérifiées sur chaque réponse.
+
+**Pourquoi** : étape 8 de la pipeline. Décisions de l'utilisateur (2026-12-07) : un inconnu qui écrit peut créer son compte ; « Parler à un conseiller » enregistrera la demande (partie 2) ; découpage en 3 parties, le bot d'abord.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Test « site » : aucun lien renvoyé juste après l'inscription | Après le prénom, le bot attend le choix d'un service ; « site » y était lu comme une réponse | Les mots-clés ne sont bloqués que dans les étapes à texte libre (nom, référence, montant, date) |
+| Lint : `security/detect-unsafe-regex` sur la lecture des dates (deux fois) | Quantificateurs imbriqués, puis alternance optionnelle | Séparateurs ramenés à « / », puis découpage et vérification de chaque morceau |
+| Script de remplacement Node : `absent:` sur des textes contenant `\d` ou `\n` | Heredoc + gabarits JavaScript : les barres obliques inverses sont mal transmises | Modifications faites avec l'outil d'édition |
+| Identifiants trop courts pour le lien du site dans les tests (`tok_1`) | Le stockage en mémoire numérote `tok_1`, `tok_2`… | Identifiant accepté de 1 à 64 caractères (le secret reste de 32 caractères au moins) |
+
+**Vérifié** : 328 tests passent ; typecheck, lint et build OK (nouvelle route `/connexion/lien/[token]`).
+
+**Reste à faire / points d'attention** :
+- Appliquer les migrations : `pnpm lancer` le fait au démarrage (ou `pnpm db:deploy`), puis tester dans `/simulateur-whatsapp` avec un numéro qui n'a pas de compte.
+- Partie 2 : Proches, Réglages, Mes données, « Parler à un conseiller ». Partie 3 : file `handle-inbound`, statuts de livraison, modèles Meta, numéro réel.
+- « Actualiser » interroge les fournisseurs pendant le traitement du message : à passer en file à la partie 3 (Meta attend une réponse rapide du webhook).
+
 ### 2026-12-07 · Une seule commande pour tout lancer : `pnpm lancer`
 **Type** : Configuration
-**Commit** : non commité
+**Commit** : `c06f489` – add: Une seule commande pour tout lancer
 
 **Quoi** :
 - `scripts/lancer.ts` (nouveau) et script `pnpm lancer` dans `package.json`. Dans un seul terminal :
@@ -67,7 +100,7 @@
 
 ### 2026-12-07 · Ménage des branches git
 **Type** : Configuration
-**Commit** : aucun (opération sur les branches, pas sur les fichiers)
+**Commit** : `d1b7728` – Ménage des branches git (entrée de cet historique ; la suppression des branches ne change aucun fichier)
 
 **Quoi** : suppression de toutes les branches déjà fusionnées dans `develop`, vérifiées avec `git branch --merged develop` (aucune branche non fusionnée) :
 - en local : `etape-0-fondations`, `etape-1-socle`, `etape-2-design-system`, `etape-3-authentification`, `etape-4-fournisseurs`, `etape-5-moteurs`, `etape-6-web`, `etape-7-automatisation`, `etape-7bis-canalbox`, `rappels-par-email`, `profil-et-canaux` (avec `git branch -d`, qui refuse une branche non fusionnée) ;

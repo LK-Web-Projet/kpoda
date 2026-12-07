@@ -82,6 +82,7 @@
 | Vérification de référence (aperçu du titulaire) | 10 / jour / utilisateur |
 | Actualisation manuelle d'un compte | 1 / 10 min |
 | Messages entrants au bot | 30 / min / numéro, puis réponse « doucement 🙂 » |
+| Lien « Ouvrir le site » envoyé par le bot | 5 / heure / compte (usage unique, 15 min) |
 | Appels aux Server Actions | 60 / min / session |
 
 - Implémentation : table `RateLimitBucket` dans PostgreSQL, plus les règles Cloudflare en première ligne.

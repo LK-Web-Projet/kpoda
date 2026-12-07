@@ -36,6 +36,8 @@ export const RATE_LIMITS = {
   googleLoginStartPerIpHour: { limit: 20, windowMs: HOUR },
   // Relier son numéro WhatsApp (inscription, Réglages) : demandes par compte.
   phoneVerifyStartPerUserHour: { limit: 5, windowMs: HOUR },
+  // « Ouvrir le site » depuis le bot : liens de connexion par compte.
+  siteLinkPerUserHour: { limit: 5, windowMs: HOUR },
   // Ce qui coûte ou exporte : par compte.
   dataExportPerUserDay: { limit: 3, windowMs: DAY },
   supportTicketPerUserDay: { limit: 5, windowMs: DAY },
