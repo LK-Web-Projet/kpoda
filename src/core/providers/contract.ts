@@ -1,0 +1,151 @@
+/**
+ * Contrat commun à tous les fournisseurs (documentation/idéé.md, section 7.2).
+ *
+ * Un fournisseur décrit :
+ * - les champs à demander (ils génèrent le formulaire web ET les questions du bot) ;
+ * - comment calculer sa clé de compte (referenceKey) ;
+ * - pour les familles automatiques, comment lire ses échéances (fetch).
+ *
+ * Il ne connaît ni la base, ni les files, ni le réseau : il reçoit un `ctx.http` déjà limité
+ * en débit et en durée (src/lib/providers/http.ts), ce qui le rend testable avec des
+ * réponses enregistrées (fixtures).
+ */
+import { ValidationError } from "@/core/errors";
+
+export type ProviderKind = "BILLS" | "SUBSCRIPTION" | "PREPAID" | "MANUAL";
+
+export type ProviderCategory =
+  | "electricity"
+  | "water"
+  | "tv"
+  | "internet"
+  | "subscription"
+  | "housing"
+  | "school"
+  | "other";
+
+export type ProviderField = {
+  /** Clé dans les identifiants : "reference", "subscriberNumber", "name". */
+  readonly key: string;
+  /** Libellé du formulaire : « Référence abonné ». */
+  readonly label: string;
+  /** Aide courte sous le champ : « 12 chiffres + 2 lettres, en haut de votre facture ». */
+  readonly hint: string;
+  /** Exemple FICTIF, au bon format (jamais une vraie référence). */
+  readonly example?: string;
+  /** Photo de la facture avec la référence entourée (dossier public/). */
+  readonly helpImage?: string;
+  /** Format attendu, vérifié APRÈS normalisation. */
+  readonly pattern?: RegExp;
+  readonly normalize?: (value: string) => string;
+  readonly maxLength?: number;
+  /** Question posée par le bot WhatsApp. */
+  readonly botQuestion: string;
+};
+
+export type Identifiers = Readonly<Record<string, string>>;
+
+export type DueType = "BILL" | "RENEWAL" | "TOPUP" | "MANUAL";
+
+/** Une échéance telle que lue chez le fournisseur, avant toute comparaison avec la base. */
+export type NormalizedDue = {
+  /** N° de facture, ou "renew-2027-01-15" : unique pour un compte. */
+  readonly externalId: string;
+  readonly type: DueType;
+  readonly title?: string;
+  readonly periodStart?: Date;
+  readonly periodEnd?: Date;
+  /** Montants en FCFA (XOF), entiers. */
+  readonly amount?: number;
+  readonly balance?: number;
+  readonly dueDate?: Date;
+  readonly data?: Readonly<Record<string, unknown>>;
+  /** Réponse d'origine, SANS donnée personnelle : Due.raw n'est pas chiffré. */
+  readonly raw?: unknown;
+};
+
+export type FetchResult = {
+  /** Nom du titulaire, nettoyé (sera chiffré : ServiceAccount.holderName). */
+  readonly holderName?: string;
+  /** Propre au fournisseur : formule, date d'expiration, solde… */
+  readonly state?: Readonly<Record<string, unknown>>;
+  /** Pour BILLS : uniquement les factures NON soldées. */
+  readonly dues: readonly NormalizedDue[];
+};
+
+/** Réponse HTTP déjà lue (taille bornée) : le fournisseur n'a pas à gérer le flux. */
+export type HttpResult = {
+  readonly status: number;
+  readonly contentType: string | null;
+  readonly body: string;
+};
+
+export type ProviderContext = {
+  /**
+   * GET limité en débit et en durée. Erreur réseau ou délai dépassé :
+   * ProviderUnavailableError, déjà levée par cette fonction.
+   */
+  readonly http: (url: string) => Promise<HttpResult>;
+  readonly now: () => Date;
+};
+
+export type ProviderDefinition = {
+  /** "SBEE" : majuscules, chiffres et _ ; stocké dans Provider.code. */
+  readonly code: string;
+  /** « SBEE – Électricité » */
+  readonly label: string;
+  /** « SBEE » */
+  readonly shortLabel: string;
+  readonly kind: ProviderKind;
+  readonly category: ProviderCategory;
+  /** Emoji, utilisé aussi dans WhatsApp. */
+  readonly icon: string;
+  readonly fields: readonly ProviderField[];
+  /** Clé canonique d'un compte (avant HMAC) : deux personnes qui suivent la même facture la partagent. */
+  readonly referenceKey: (ids: Identifiers) => string;
+  readonly fetch?: (ids: Identifiers, ctx: ProviderContext) => Promise<FetchResult>;
+  /** Page officielle de paiement. */
+  readonly paymentLink?: (ids: Identifiers) => string;
+  readonly reminders?: { readonly daysBefore: readonly number[] };
+  /** Ordre proposé à la première création en base ; ensuite réglé depuis l'administration. */
+  readonly defaultSortOrder: number;
+  /** Enregistrée dans SyncRun : à changer à chaque modification de `fetch`. */
+  readonly version: string;
+};
+
+/** Aide au typage : `export const canalPlus = defineProvider({ … })`. */
+export function defineProvider<const T extends ProviderDefinition>(definition: T): T {
+  return definition;
+}
+
+const DEFAULT_MAX_LENGTH = 120;
+
+/**
+ * Vérifie et normalise les identifiants saisis (web ou WhatsApp) avant tout appel au fournisseur.
+ * Les champs inconnus sont ignorés ; un champ manquant ou mal formé lève une ValidationError.
+ */
+export function parseIdentifiers(provider: ProviderDefinition, input: Readonly<Record<string, unknown>>): Identifiers {
+  const ids: Record<string, string> = {};
+  for (const field of provider.fields) {
+    const value = Object.hasOwn(input, field.key) ? input[field.key] : undefined;
+    if (typeof value !== "string" || value.trim() === "") {
+      throw new ValidationError(`${field.label} : à remplir.`, field.key);
+    }
+    const normalized = (field.normalize ? field.normalize(value) : value).trim();
+    if (normalized.length > (field.maxLength ?? DEFAULT_MAX_LENGTH)) {
+      throw new ValidationError(`${field.label} : trop long.`, field.key);
+    }
+    if (field.pattern && !field.pattern.test(normalized)) {
+      throw new ValidationError(`${field.label} : format incorrect (${field.hint}).`, field.key);
+    }
+    ids[field.key] = normalized;
+  }
+  return ids;
+}
+
+/** Peut-on lire ses échéances automatiquement ? (sinon : saisie manuelle) */
+export function isAutomatic(provider: ProviderDefinition): provider is ProviderDefinition & {
+  fetch: NonNullable<ProviderDefinition["fetch"]>;
+} {
+  return typeof provider.fetch === "function";
+}

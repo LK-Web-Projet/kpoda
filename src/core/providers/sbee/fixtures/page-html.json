@@ -1,0 +1,13 @@
+{
+  "description": "Page HTML à la place du JSON (portail, maintenance).",
+  "source": "Réponse fabriquée",
+  "reference": "123456789012AB",
+  "response": {
+    "status": 200,
+    "contentType": "text/html",
+    "body": "<!DOCTYPE html><html><body>Maintenance</body></html>"
+  },
+  "expect": {
+    "error": "PROVIDER_FORMAT"
+  }
+}

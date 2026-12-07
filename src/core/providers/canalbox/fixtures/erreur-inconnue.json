@@ -1,0 +1,13 @@
+{
+  "description": "Autre type d'erreur affiché par la page : format inattendu (l'équipe est alertée).",
+  "source": "Réponse fabriquée",
+  "reference": "AB12cd34",
+  "response": {
+    "status": 200,
+    "contentType": "text/html",
+    "body": "<!DOCTYPE html>\n<html lan g=\" en \">\n  <head>\n    <meta charset=\"utf-8\" />\n    <link href=\"/assets/css/bootstrap5.css\" rel=\"stylesheet\" />\n    <title></title>\n    <script>\n      var errorType = \"VERIFY_ERROR_SOMETHING_NEW\";\n    </script>\n  </head>\n  <body>\n    <div class=\"CenterContainer\"><img src=\"/assets/images/canalbox.svg\" id=\"canalBoxLogo\" /></div>\n    <script src=\"/assets/js/app.js\"></script>\n  </body>\n</html>\n"
+  },
+  "expect": {
+    "error": "PROVIDER_FORMAT"
+  }
+}

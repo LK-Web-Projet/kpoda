@@ -35,3 +35,9 @@ export async function assertNotBlocked(
     if (await isBlocked(store, type, valueHash, now)) throw new BlockedError(type);
   }
 }
+
+/** Écriture dans la liste : blocage temporaire après des échecs répétés (src/core/auth). */
+export interface BlocklistWriter {
+  /** Crée ou prolonge le blocage (jamais raccourci : la date la plus lointaine l'emporte). */
+  block(type: BlockedIdentityType, valueHash: string, until: Date, reason: string): Promise<void>;
+}

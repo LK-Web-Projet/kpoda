@@ -1,0 +1,264 @@
+/**
+ * Stockage PostgreSQL des notifications (contrat : src/core/notifications/types.ts).
+ * Comportement de référence : src/core/notifications/memory-store.ts, couvert par
+ * tests/core/notifications.test.ts.
+ *
+ * - Notification.messageText est chiffré par l'extension Prisma (🔒) ;
+ * - recordDispatch : une transaction ; la clé primaire (événement, personne) d'EventDelivery
+ *   et l'unicité de Notification.dedupeKey empêchent tout envoi en double.
+ */
+import "server-only";
+import type { DueEventType, DueStatus } from "@/core/engines/types";
+import { DuplicateDeliveryError, type NotificationStore, type PendingEvent, type RecipientRecord } from "@/core/notifications";
+import type { DueType } from "@/core/providers/contract";
+import { Prisma } from "@/generated/prisma/client";
+import type { Db } from "@/lib/db";
+import { DUE_EVENT_TYPES, FOLLOW_SELECT, oneOf, toFollow, toSnapshot } from "./services";
+
+const isUniqueViolation = (error: unknown) =>
+  error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+
+type NotificationsDb = Pick<Db, "$transaction" | "dueEvent" | "eventDelivery" | "follow" | "user" | "notification" | "contact">;
+
+export function prismaNotificationStore(db: NotificationsDb): NotificationStore {
+  return {
+    async listPendingEvents(limit) {
+      const rows = await db.dueEvent.findMany({
+        where: { notifiedAt: null },
+        orderBy: { occurredAt: "asc" },
+        take: limit,
+        select: {
+          id: true,
+          type: true,
+          occurredAt: true,
+          after: true,
+          deliveries: { select: { userId: true } },
+          due: {
+            select: {
+              id: true,
+              serviceAccountId: true,
+              type: true,
+              status: true,
+              title: true,
+              amount: true,
+              balance: true,
+              dueDate: true,
+              settledBy: true,
+            },
+          },
+        },
+      });
+      return rows.flatMap((row): PendingEvent[] => {
+        if (!(DUE_EVENT_TYPES as readonly string[]).includes(row.type)) return [];
+        return [
+          {
+            id: row.id,
+            type: row.type as DueEventType,
+            occurredAt: row.occurredAt,
+            after: toSnapshot(row.after),
+            due: {
+              ...row.due,
+              type: row.due.type as DueType,
+              status: row.due.status as DueStatus,
+              settledBy: row.due.settledBy === null ? null : oneOf(row.due.settledBy, ["api", "user"] as const, "api"),
+            },
+            deliveredTo: row.deliveries.map((d) => d.userId),
+          },
+        ];
+      });
+    },
+
+    async listFollowers(accountIds) {
+      if (accountIds.length === 0) return [];
+      const rows = await db.follow.findMany({ where: { serviceAccountId: { in: [...accountIds] } }, select: FOLLOW_SELECT });
+      return rows.map(toFollow);
+    },
+
+    async getRecipients(userIds) {
+      if (userIds.length === 0) return [];
+      const rows = await db.user.findMany({
+        where: { id: { in: [...userIds] } },
+        select: {
+          id: true,
+          status: true,
+          deletedAt: true,
+          displayName: true,
+          phone: true,
+          phoneVerifiedAt: true,
+          email: true,
+          emailVerifiedAt: true,
+          notifyByEmail: true,
+          notifyByWhatsapp: true,
+          reminderDay: true,
+          reminderHour: true,
+          timezone: true,
+          preferences: { select: { eventType: true, enabled: true } },
+          contacts: { where: { status: "ACTIVE" }, select: { id: true, channel: true, address: true } },
+        },
+      });
+      return rows.map(
+        (u): RecipientRecord => ({
+          userId: u.id,
+          active: u.status === "active" && u.deletedAt === null,
+          displayName: u.displayName,
+          phone: u.phone && u.phoneVerifiedAt ? u.phone : null,
+          email: u.email && u.emailVerifiedAt ? u.email : null,
+          notifyByEmail: u.notifyByEmail,
+          notifyByWhatsapp: u.notifyByWhatsapp,
+          reminderDay: u.reminderDay,
+          reminderHour: u.reminderHour,
+          timezone: u.timezone,
+          notifications: Object.fromEntries(u.preferences.map((p) => [p.eventType, p.enabled])),
+          contacts: u.contacts.map((c) => ({ id: c.id, channel: c.channel === "email" ? ("email" as const) : ("whatsapp" as const), address: c.address })),
+        }),
+      );
+    },
+
+    async listSummaryCandidates({ days, monthKey }) {
+      if (days.length === 0) return [];
+      const rows = await db.user.findMany({
+        where: {
+          deletedAt: null,
+          status: "active",
+          // Numéro ou email (chiffrés) : on filtre sur leur empreinte et leur date de vérification.
+          OR: [
+            { phoneHash: { not: null }, phoneVerifiedAt: { not: null } },
+            { emailHash: { not: null }, emailVerifiedAt: { not: null } },
+          ],
+          reminderDay: { in: [...days] },
+          follows: { some: {} },
+          notifications: { none: { eventType: "monthly_summary", dedupeKey: { endsWith: `:${monthKey}` } } },
+        },
+        select: { id: true },
+      });
+      return rows.map((r) => r.id);
+    },
+
+    async recordDispatch({ notifications, deliveries }, now) {
+      try {
+        return await db.$transaction(async (tx) => {
+          const ids = new Map<string, string>();
+          for (const { key, payload, ...n } of notifications) {
+            const created = await tx.notification.create({
+              data: { ...n, payload: { eventIds: [...payload.eventIds], dueIds: [...payload.dueIds] }, createdAt: now },
+              select: { id: true },
+            });
+            ids.set(key, created.id);
+          }
+          if (deliveries.length > 0) {
+            await tx.eventDelivery.createMany({
+              data: deliveries.map((d) => ({
+                dueEventId: d.dueEventId,
+                userId: d.userId,
+                outcome: d.outcome,
+                notificationId: d.notificationKey ? (ids.get(d.notificationKey) ?? null) : null,
+                createdAt: now,
+              })),
+            });
+          }
+          return ids;
+        });
+      } catch (error) {
+        if (isUniqueViolation(error)) throw new DuplicateDeliveryError("déjà traité");
+        throw error;
+      }
+    },
+
+    async markEventsNotified(eventIds, now) {
+      if (eventIds.length === 0) return;
+      await db.dueEvent.updateMany({ where: { id: { in: [...eventIds] }, notifiedAt: null }, data: { notifiedAt: now } });
+    },
+
+    async listUnsent({ since, maxAttempts, createdBefore }) {
+      const rows = await db.notification.findMany({
+        where: {
+          createdAt: { gte: since },
+          attempts: { lt: maxAttempts },
+          OR: [{ status: "failed" }, { status: "queued", createdAt: { lt: createdBefore } }],
+        },
+        orderBy: { createdAt: "asc" },
+        take: 500,
+        select: {
+          id: true,
+          userId: true,
+          contactId: true,
+          channel: true,
+          eventType: true,
+          template: true,
+          messageText: true,
+          attempts: true,
+          createdAt: true,
+          user: { select: { displayName: true, phone: true, phoneVerifiedAt: true, email: true, emailVerifiedAt: true, status: true, deletedAt: true } },
+        },
+      });
+      const contactIds = rows.flatMap((r) => (r.contactId ? [r.contactId] : []));
+      const contacts = new Map(
+        (contactIds.length > 0
+          ? await db.contact.findMany({ where: { id: { in: contactIds }, status: "ACTIVE" }, select: { id: true, address: true } })
+          : []
+        ).map((c) => [c.id, c.address]),
+      );
+      return rows.map((r) => {
+        const userReachable = r.user.status === "active" && r.user.deletedAt === null;
+        const channel = r.channel === "email" ? "email" : "whatsapp";
+        const own =
+          channel === "email"
+            ? r.user.emailVerifiedAt ? r.user.email : null
+            : r.user.phoneVerifiedAt ? r.user.phone : null;
+        const to = !userReachable ? null : r.contactId ? (contacts.get(r.contactId) ?? null) : own;
+        return {
+          id: r.id,
+          userId: r.userId,
+          contactId: r.contactId,
+          channel,
+          eventType: r.eventType,
+          template: r.template,
+          to,
+          ownerName: r.user.displayName,
+          messageText: r.messageText ?? "",
+          attempts: r.attempts,
+          createdAt: r.createdAt,
+        };
+      });
+    },
+
+    async markNotification(id, result, now) {
+      await db.notification.update({
+        where: { id },
+        data: {
+          status: result.status,
+          error: result.error,
+          attempts: { increment: 1 },
+          ...(result.status === "sent" ? { sentAt: now } : {}),
+        },
+      });
+    },
+
+    async listInvitationsToSend({ limit, createdAfter, channels }) {
+      const rows = await db.contact.findMany({
+        where: {
+          status: "PENDING",
+          invitedAt: null,
+          channel: { in: [...channels] },
+          createdAt: { gte: createdAfter },
+          user: { deletedAt: null, status: "active" },
+        },
+        orderBy: { createdAt: "asc" },
+        take: limit,
+        select: { id: true, channel: true, address: true, user: { select: { displayName: true } } },
+      });
+      return rows.map((r) => ({
+        contactId: r.id,
+        channel: r.channel === "email" ? ("email" as const) : ("whatsapp" as const),
+        address: r.address,
+        inviterName: r.user.displayName,
+      }));
+    },
+
+    async markInvited(contactId, now, options) {
+      await db.contact.updateMany({ where: { id: contactId, invitedAt: null }, data: { invitedAt: now } });
+      // Email : joignable dès ce premier email (sauf s'il a cliqué « Ne plus recevoir » entre-temps).
+      if (options?.activate) await db.contact.updateMany({ where: { id: contactId, status: "PENDING" }, data: { status: "ACTIVE" } });
+    },
+  };
+}

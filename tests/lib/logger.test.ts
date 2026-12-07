@@ -20,7 +20,7 @@ describe("masquage des journaux", () => {
       sessionToken: "def",
       code: "123456",
       user: { phone: "+2290197000081", displayName: "Jean", address: "Fidjrossè" },
-      payload: [{ body: "Mon compteur 1404…", reference: "140400904881AA" }],
+      payload: [{ body: "Mon compteur 9876…", reference: "987654321098AB" }],
     }) as Record<string, unknown>;
     expect(out).toEqual({
       accountId: "ck123",

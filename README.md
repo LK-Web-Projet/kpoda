@@ -35,8 +35,18 @@ pnpm db:generate              # génère le client Prisma (src/generated/prisma)
 pnpm secrets:init             # génère les clés de chiffrement manquantes dans .env
 pnpm db:migrate               # applique les migrations
 pnpm db:seed                  # catalogue des fournisseurs (SBEE, SONEB, loyer…)
-pnpm dev                      # http://localhost:3000
+pnpm lancer                   # tout en une commande : http://localhost:3000
 ```
+
+### Une seule commande : `pnpm lancer`
+Au quotidien, `pnpm lancer` suffit. Dans le même terminal, chaque ligne préfixée par son programme :
+1. vérifie `.env` (sans jamais afficher les valeurs) ;
+2. démarre la base locale (`prisma dev`) si `DATABASE_URL` pointe vers `localhost` ;
+3. applique les migrations en attente (`prisma migrate deploy`) ;
+4. lance ensemble **[site]** (`next dev`), **[worker]** (relancé à chaque modification) et **[tunnel]** (ngrok, seulement si `APP_URL` est une adresse `https` publique).
+
+`Ctrl+C` arrête tout. Options : `--sans-worker`, `--sans-tunnel`, `--sans-migration` (ex. `pnpm lancer --sans-worker`).
+Avec la base locale, le worker n'est pas lancé (elle n'accepte qu'une connexion à la fois).
 
 ### Base de données : en ligne ou locale
 Deux possibilités, au choix dans `DATABASE_URL` (voir `.env.example`) :
@@ -55,9 +65,10 @@ Branches, messages de commit et vérifications avant une pull request : [CONTRIB
 
 | Script | Rôle |
 |---|---|
-| `pnpm dev` / `build` / `start` | Application Next.js |
+| `pnpm lancer` | **Tout en une commande** : base locale si besoin, migrations, site, worker, tunnel |
+| `pnpm dev` / `build` / `start` | Application Next.js seule |
 | `pnpm lint` · `pnpm typecheck` · `pnpm test` | Qualité |
-| `pnpm worker` | Worker (tâches planifiées, files) |
+| `pnpm worker` · `pnpm worker:start` | Worker pg-boss : synchronisations, rappels WhatsApp, résumé du mois, invitations, purge, surveillance (`worker` se relance à chaque modification) |
 | `pnpm db:dev` | Base PostgreSQL locale |
 | `pnpm db:migrate` · `db:deploy` · `db:generate` · `db:seed` · `db:studio` | Prisma |
 | `pnpm secrets:init` | Génère les clés manquantes dans `.env` (ne remplace jamais une clé existante) |

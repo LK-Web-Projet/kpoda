@@ -1,0 +1,247 @@
+import { MessageCircle, RefreshCw } from "lucide-react";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
+import { Amount } from "@/components/kpoda/amount";
+import { CategoryIcon, type ServiceCategory } from "@/components/kpoda/category-icon";
+import { FieldWithHelp } from "@/components/kpoda/field-with-help";
+import { ProviderTile } from "@/components/kpoda/provider-tile";
+import { ServiceCard } from "@/components/kpoda/service-card";
+import { StatusBadge } from "@/components/kpoda/status-badge";
+import { SyncStamp } from "@/components/kpoda/sync-stamp";
+import { ThemeSwitcher } from "@/components/kpoda/theme-switcher";
+import { TotalCard } from "@/components/kpoda/total-card";
+import { Wordmark } from "@/components/kpoda/wordmark";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { DUE_STATUS_LABELS, type DueDisplayStatus } from "@/core/due-display";
+import { formatDueHint } from "@/core/format/date";
+
+/**
+ * Vitrine du design system — DÉVELOPPEMENT UNIQUEMENT (404 en production).
+ * Sert à valider chaque composant en clair et en sombre, sur un écran de 360 px.
+ * Données fictives, dates fixes (rendu identique à chaque chargement).
+ */
+export const metadata: Metadata = { title: "Design system", robots: { index: false, follow: false } };
+
+const NOW = new Date("2026-12-03T09:00:00+01:00");
+const day = (offset: number) => new Date(NOW.getTime() + offset * 86_400_000);
+
+const STATUSES = Object.keys(DUE_STATUS_LABELS) as DueDisplayStatus[];
+const CATEGORIES: ServiceCategory[] = ["electricity", "water", "tv", "internet", "housing", "school", "other"];
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-4 border-t border-border pt-6">
+      <h2 className="font-heading text-xl font-bold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+export default function DesignPage() {
+  if (process.env.NODE_ENV === "production") notFound();
+
+  return (
+    <main id="contenu" className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-8">
+      <header className="flex flex-col gap-2">
+        <Wordmark />
+        <h1 className="font-heading text-3xl font-bold">Design system</h1>
+        <p className="text-muted-foreground">
+          Page de contrôle (développement seulement). Vérifier chaque bloc en clair et en sombre, à 360 px de large.
+        </p>
+      </header>
+
+      <Section title="Apparence">
+        <ThemeSwitcher />
+      </Section>
+
+      <Section title="Typographie">
+        <p className="font-heading text-4xl font-extrabold">Titre 36 – Plus Jakarta Sans</p>
+        <p className="font-heading text-2xl font-bold">Titre 24</p>
+        <p className="text-lg">Texte courant 18 px</p>
+        <p className="text-base">Texte courant 16 px — le minimum pour lire confortablement.</p>
+        <p className="text-sm text-muted-foreground">Texte secondaire 14 px</p>
+      </Section>
+
+      <Section title="Montants">
+        <div className="flex flex-col gap-2">
+          <Amount value={47_250} size="xl" />
+          <Amount value={18_500} size="lg" />
+          <Amount value={4_000} size="md" />
+          <Amount value={0} size="sm" />
+        </div>
+      </Section>
+
+      <Section title="États d'une échéance">
+        <div className="flex flex-wrap gap-2">
+          {STATUSES.map((s) => (
+            <StatusBadge key={s} status={s} />
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Catégories">
+        <div className="flex flex-wrap gap-3">
+          {CATEGORIES.map((c) => (
+            <CategoryIcon key={c} category={c} />
+          ))}
+          <CategoryIcon category="other" providerCode="TONTINE" />
+        </div>
+      </Section>
+
+      <Section title="Total à payer">
+        <TotalCard
+          total={47_250}
+          openCount={3}
+          lateCount={1}
+          action={
+            <Button size="lg" variant="secondary" className="w-full">
+              <MessageCircle aria-hidden />
+              Recevoir sur WhatsApp
+            </Button>
+          }
+        />
+        <TotalCard total={0} openCount={0} lateCount={0} />
+      </Section>
+
+      <Section title="Cartes de service">
+        <SyncStamp
+          at={new Date("2026-12-03T06:12:00+01:00")}
+          now={NOW}
+          refresh={
+            <Button variant="ghost" size="sm">
+              <RefreshCw aria-hidden />
+              Actualiser
+            </Button>
+          }
+        />
+        <ServiceCard
+          href="/services/demo-sbee"
+          category="electricity"
+          providerCode="SBEE"
+          title="SBEE"
+          subtitle="Maison de Fidjrossè"
+          amount={18_500}
+          status="late"
+          hint={formatDueHint(day(-2), NOW)}
+          actions={
+            <>
+              <Button size="sm">Payer</Button>
+              <Button size="sm" variant="outline">
+                J&apos;ai payé
+              </Button>
+            </>
+          }
+        />
+        <ServiceCard
+          href="/services/demo-soneb"
+          category="water"
+          providerCode="SONEB"
+          title="SONEB"
+          subtitle="Maison de Fidjrossè"
+          amount={6_750}
+          status="soon"
+          hint={formatDueHint(day(2), NOW)}
+        />
+        <ServiceCard
+          href="/services/demo-loyer"
+          category="housing"
+          providerCode="LOYER"
+          title="Loyer"
+          subtitle="Appartement Cadjèhoun"
+          amount={22_000}
+          status="due"
+          hint={formatDueHint(day(12), NOW)}
+        />
+        <ServiceCard
+          href="/services/demo-tv"
+          category="tv"
+          title="Abonnement TV"
+          amount={null}
+          status="settled"
+        />
+        <ServiceCard
+          href="/services/demo-indispo"
+          category="electricity"
+          providerCode="SBEE"
+          title="SBEE"
+          subtitle="Boutique"
+          amount={null}
+          status="unavailable"
+          hint="Le site de la SBEE ne répond pas. Nouvel essai dans 1 heure."
+        />
+        <SyncStamp at={null} now={NOW} />
+      </Section>
+
+      <Section title="Choix d'un service">
+        <div className="grid grid-cols-2 gap-3">
+          <ProviderTile href="#" category="electricity" providerCode="SBEE" label="SBEE" description="Électricité" />
+          <ProviderTile href="#" category="water" providerCode="SONEB" label="SONEB" description="Eau" />
+        </div>
+        <fieldset className="grid grid-cols-2 gap-3">
+          <legend className="mb-2 text-base font-semibold">Version formulaire (radio)</legend>
+          <ProviderTile name="demo-provider" value="LOYER" category="housing" label="Loyer" defaultChecked />
+          <ProviderTile name="demo-provider" value="SCOLARITE" category="school" label="Scolarité" />
+          <ProviderTile name="demo-provider" value="TONTINE" category="other" providerCode="TONTINE" label="Tontine" />
+          <ProviderTile name="demo-provider" value="AUTRE" category="other" label="Autre" />
+        </fieldset>
+      </Section>
+
+      <Section title="Champs de saisie">
+        <FieldWithHelp
+          id="demo-reference"
+          label="Référence du compteur"
+          hint="Exemple : 140400904881"
+          inputMode="numeric"
+          autoComplete="off"
+          help={{
+            title: "Où trouver ma référence ?",
+            text: "Elle est écrite en haut à droite de votre facture SBEE, sous « Référence abonné ».",
+          }}
+        />
+        <FieldWithHelp
+          id="demo-montant"
+          label="Montant du loyer"
+          inputMode="numeric"
+          defaultValue="22 000 abc"
+          error="Écrivez seulement des chiffres, par exemple 22000."
+        />
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="demo-simple">Champ simple</Label>
+          <Input id="demo-simple" placeholder="Votre prénom" />
+        </div>
+      </Section>
+
+      <Section title="Boutons">
+        <div className="flex flex-wrap gap-2">
+          <Button size="lg">Action principale</Button>
+          <Button>Par défaut</Button>
+          <Button variant="secondary">Secondaire</Button>
+          <Button variant="outline">Contour</Button>
+          <Button variant="ghost">Discret</Button>
+          <Button variant="destructive">Supprimer</Button>
+          <Button variant="link">Lien</Button>
+          <Button disabled>Désactivé</Button>
+        </div>
+      </Section>
+
+      <Section title="Carte et chargement">
+        <Card>
+          <CardHeader>
+            <CardTitle>Carte standard</CardTitle>
+            <CardDescription>Fond, bordure et ombre de la charte.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            <Skeleton className="h-5 w-2/3" />
+            <Skeleton className="h-5 w-1/2" />
+            <Skeleton className="h-12 w-full" />
+          </CardContent>
+        </Card>
+      </Section>
+    </main>
+  );
+}

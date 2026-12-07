@@ -74,15 +74,18 @@
 | Action | Limite (départ, ajustable) |
 |---|---|
 | Demande de vérification ou de code par numéro | 3 / heure, 10 / jour |
+| Demande de code par adresse email | 3 / heure, 10 / jour |
 | Demande de code par IP | 10 / heure |
-| Saisie de code | 5 essais, puis code invalidé |
+| Saisie de code | 5 essais, puis code invalidé ; 30 saisies / heure / IP |
+| Codes faux (tous codes confondus) | 10 / heure par adresse ou numéro, 20 / heure par IP, puis **blocage 1 heure** (`BlockedIdentity`) |
+| Démarrage d'une connexion WhatsApp / Google | 10 / heure / IP · 20 / heure / IP |
 | Vérification de référence (aperçu du titulaire) | 10 / jour / utilisateur |
 | Actualisation manuelle d'un compte | 1 / 10 min |
 | Messages entrants au bot | 30 / min / numéro, puis réponse « doucement 🙂 » |
 | Appels aux Server Actions | 60 / min / session |
 
 - Implémentation : table `RateLimitBucket` dans PostgreSQL, plus les règles Cloudflare en première ligne.
-- **Cloudflare Turnstile** (captcha invisible) sur le formulaire de numéro.
+- **Cloudflare Turnstile** (captcha invisible) sur les formulaires de demande de code (email et numéro).
 - **Pays autorisés** pour l'envoi de codes : `+229` au départ, élargi au cas par cas. C'est la parade principale contre la fraude aux envois.
 - Table `BlockedIdentity` : numéros et IP bloqués (avec motif et date de fin).
 
@@ -101,6 +104,10 @@
 - Une adresse email n'est rattachée automatiquement à un compte existant que si elle est **vérifiée** (par Google ou par code) : pas de prise de contrôle par une adresse non prouvée.
 - **Session** : cookie `HttpOnly`, `Secure`, `SameSite=Lax`, identifiant aléatoire stocké **haché** en base ; durée de 30 jours glissants ; identifiant renouvelé à la connexion.
 - **Page « Mes appareils »** : liste des sessions actives, déconnexion à distance.
+- **Connexion par WhatsApp** (mise en œuvre : `src/core/auth/whatsapp-login.ts`) : le site crée une demande liée à un secret gardé en cookie par **ce** navigateur ; le message prérempli contient un code de 8 caractères. À réception, le bot demande « Vous connectez-vous depuis *Chrome · Android* ? [Oui, c'est moi] [Non] » : seul le numéro qui a envoyé le code peut répondre, et seul le navigateur détenteur du secret ouvre la session, une seule fois. Cette confirmation déjoue l'hameçonnage où un tiers ferait envoyer **son** code par la victime.
+- **Webhook WhatsApp** : signature `X-Hub-Signature-256` vérifiée sur le corps brut avant toute lecture ; messages traités une seule fois (`Message.waMessageId` unique).
+- **Cookies** : préfixe `__Host-` en production (aucun sous-domaine ne peut les poser) ; demandes en cours (code, WhatsApp, OAuth) dans des cookies HttpOnly de 10 minutes ; page de retour après connexion limitée aux chemins internes (pas de redirection ouverte) ; messages d'erreur passés dans l'adresse sous forme de **codes connus** uniquement.
+- `proxy.ts` ne lit pas la base : il redirige vers `/connexion` sans cookie et prolonge le cookie. La session est **revérifiée** par la mise en page de l'espace client, chaque page et chaque action (`src/server/auth/session.ts`).
 - **Confirmation renforcée** pour les actions sensibles (changer de numéro, ajouter un destinataire, supprimer le compte, exporter ses données) : confirmation demandée sur WhatsApp (« Confirmez-vous… ? [Oui] [Non] »).
 - **Codes** : 6 chiffres, stockés hachés (HMAC + poivre), valables 10 min, à usage unique.
 - **Échange de carte SIM** : à chaque connexion depuis un nouvel appareil, un message WhatsApp prévient le titulaire et les autres destinataires du compte. Les notifications de sécurité de Meta (changement d'identité d'un numéro), si elles sont activées, déclenchent une nouvelle vérification avant toute action sensible.

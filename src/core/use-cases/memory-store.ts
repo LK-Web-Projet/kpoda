@@ -1,0 +1,281 @@
+/**
+ * Stockage en mémoire des cas d'usage : tests, et comportement de référence que le stockage
+ * PostgreSQL (src/lib/stores/services.ts) doit reproduire à l'identique.
+ */
+import type { SyncCycleStats } from "../engines/circuit-breaker";
+import type { DueEventType, EngineResult, EventSnapshot, LocalDue, NewDue } from "../engines/types";
+import {
+  type AccountRecord,
+  type ContactRecord,
+  DuplicateFollowError,
+  type DueEventRecord,
+  type FollowRecord,
+  type PaymentLinkRecord,
+  type ScheduleRecord,
+  type ServiceStore,
+  type SyncRunInput,
+} from "./types";
+
+export type MemoryDue = LocalDue & {
+  serviceAccountId: string;
+  periodEnd: Date | null;
+  data: Readonly<Record<string, unknown>> | null;
+  raw: unknown;
+};
+
+export type MemoryDueEvent = {
+  id: string;
+  dueId: string;
+  type: DueEventType;
+  before: EventSnapshot | null;
+  after: EventSnapshot | null;
+  dedupeKey: string | null;
+  occurredAt: Date;
+};
+
+export type MemoryServiceStore = ServiceStore & {
+  readonly accounts: Map<string, AccountRecord>;
+  readonly follows: Map<string, FollowRecord>;
+  readonly dues: Map<string, MemoryDue>;
+  readonly events: MemoryDueEvent[];
+  readonly schedules: Map<string, ScheduleRecord>;
+  readonly syncRuns: Array<SyncRunInput & { serviceAccountId: string }>;
+  readonly contacts: Map<string, ContactRecord>;
+  readonly paymentLinks: Map<string, PaymentLinkRecord>;
+  /** Fournisseurs non proposés (DISABLED, ou BETA pour les non-testeurs). */
+  readonly closedProviders: Set<string>;
+};
+
+export function createMemoryServiceStore(): MemoryServiceStore {
+  let seq = 0;
+  const nextId = (prefix: string) => `${prefix}_${++seq}`;
+  const accounts = new Map<string, AccountRecord>();
+  const follows = new Map<string, FollowRecord>();
+  const dues = new Map<string, MemoryDue>();
+  const events: MemoryDueEvent[] = [];
+  const schedules = new Map<string, ScheduleRecord>();
+  const syncRuns: Array<SyncRunInput & { serviceAccountId: string }> = [];
+  const contacts = new Map<string, ContactRecord>();
+  const paymentLinks = new Map<string, PaymentLinkRecord>();
+  const closedProviders = new Set<string>();
+
+  const toLocal = (d: MemoryDue): LocalDue & { serviceAccountId: string; periodEnd: Date | null } => ({ ...d });
+  const accountDues = (accountId: string) => [...dues.values()].filter((d) => d.serviceAccountId === accountId);
+
+  function newDue(accountId: string, due: NewDue, now: Date): MemoryDue {
+    return {
+      id: nextId("due"),
+      serviceAccountId: accountId,
+      externalId: due.externalId,
+      type: due.type,
+      source: due.source,
+      status: due.status,
+      title: due.title,
+      amount: due.amount,
+      balance: due.balance,
+      dueDate: due.dueDate,
+      periodStart: due.periodStart,
+      periodEnd: due.periodEnd,
+      data: due.data,
+      raw: due.raw,
+      settledAt: null,
+      settledBy: null,
+      firstSeenAt: now,
+      lastSeenAt: now,
+    };
+  }
+
+  return {
+    accounts,
+    follows,
+    dues,
+    events,
+    schedules,
+    syncRuns,
+    contacts,
+    paymentLinks,
+    closedProviders,
+
+    async isProviderOpenTo(providerCode) {
+      return !closedProviders.has(providerCode);
+    },
+
+    async findAccountByKey(providerCode, referenceKey) {
+      return [...accounts.values()].find((a) => a.providerCode === providerCode && a.referenceKey === referenceKey) ?? null;
+    },
+    async createAccount(data, now) {
+      const existing = await this.findAccountByKey(data.providerCode, data.referenceKey);
+      if (existing) return existing;
+      const account: AccountRecord = {
+        id: nextId("acc"),
+        ...data,
+        holderName: null,
+        state: null,
+        lastSyncedAt: null,
+        lastSyncStatus: null,
+        nextSyncAt: now,
+        createdAt: now,
+      };
+      accounts.set(account.id, account);
+      return account;
+    },
+    async getAccount(id) {
+      return accounts.get(id) ?? null;
+    },
+    async updateAccount(id, patch) {
+      const account = accounts.get(id);
+      if (account) accounts.set(id, { ...account, ...patch });
+    },
+
+    async getFollow(id) {
+      return follows.get(id) ?? null;
+    },
+    async findFollowOf(userId, accountId) {
+      return [...follows.values()].find((f) => f.userId === userId && f.serviceAccountId === accountId) ?? null;
+    },
+    async listFollows(userId) {
+      return [...follows.values()]
+        .filter((f) => f.userId === userId)
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    },
+    async createFollow(data, now) {
+      if (await this.findFollowOf(data.userId, data.serviceAccountId)) throw new DuplicateFollowError("Déjà suivi");
+      const follow: FollowRecord = { id: nextId("fol"), ...data, muted: false, notifyNew: true, notifyReminders: true, createdAt: now };
+      follows.set(follow.id, follow);
+      return follow;
+    },
+    async updateFollow(id, patch) {
+      const follow = follows.get(id);
+      if (!follow) throw new Error(`Suivi introuvable : ${id}`);
+      const updated = { ...follow, ...patch };
+      follows.set(id, updated);
+      return updated;
+    },
+    async deleteFollow(id) {
+      follows.delete(id);
+    },
+    async countFollowers(accountId) {
+      return [...follows.values()].filter((f) => f.serviceAccountId === accountId).length;
+    },
+
+    async listDues(accountId) {
+      return accountDues(accountId).map(toLocal);
+    },
+    async getDue(id) {
+      const due = dues.get(id);
+      return due ? toLocal(due) : null;
+    },
+    async listDueEvents(dueId): Promise<DueEventRecord[]> {
+      return events
+        .filter((e) => e.dueId === dueId)
+        .map(({ id, type, before, after, occurredAt }) => ({ id, type, before, after, occurredAt }));
+    },
+    async applyChanges(accountId, result: EngineResult, extra, now) {
+      // En mémoire, « une transaction » = tout appliquer d'un bloc, sans await intermédiaire.
+      const byExternal = new Map(accountDues(accountId).map((d) => [d.externalId, d]));
+      for (const create of result.creates) {
+        if (byExternal.has(create.externalId)) continue; // contrainte unique (compte, externalId)
+        const due = newDue(accountId, create, now);
+        dues.set(due.id, due);
+        byExternal.set(due.externalId, due);
+      }
+      for (const { externalId, patch } of result.updates) {
+        const due = byExternal.get(externalId);
+        if (!due) throw new Error(`Échéance inconnue : ${externalId}`);
+        const updated: MemoryDue = { ...due, ...patch };
+        dues.set(due.id, updated);
+        byExternal.set(externalId, updated);
+      }
+      let eventsCreated = 0;
+      const keys = new Set(events.flatMap((e) => (e.dedupeKey ? [e.dedupeKey] : [])));
+      for (const event of result.events) {
+        const due = byExternal.get(event.externalId);
+        if (!due) throw new Error(`Événement sans échéance : ${event.externalId}`);
+        if (event.dedupeKey && keys.has(event.dedupeKey)) continue;
+        events.push({
+          id: nextId("evt"),
+          dueId: due.id,
+          type: event.type,
+          before: event.before,
+          after: event.after,
+          dedupeKey: event.dedupeKey ?? null,
+          occurredAt: now,
+        });
+        if (event.dedupeKey) keys.add(event.dedupeKey);
+        eventsCreated += 1;
+      }
+      if (extra.account) {
+        const account = accounts.get(accountId);
+        if (account) accounts.set(accountId, { ...account, ...extra.account });
+      }
+      if (extra.schedule) {
+        const schedule = schedules.get(accountId);
+        if (schedule) {
+          schedules.set(accountId, {
+            ...schedule,
+            nextDueDate: extra.schedule.nextDueDate,
+            ...(extra.schedule.endsAt !== undefined ? { endsAt: extra.schedule.endsAt } : {}),
+          });
+        }
+      }
+      if (extra.syncRun) syncRuns.push({ ...extra.syncRun, serviceAccountId: accountId });
+      return { eventsCreated };
+    },
+    async syncStats(providerCode, since): Promise<SyncCycleStats> {
+      // Dernière synchronisation réussie de chaque compte sur la période.
+      const last = new Map<string, SyncRunInput>();
+      for (const run of syncRuns) {
+        if (run.providerCode !== providerCode || run.status !== "ok" || run.startedAt < since) continue;
+        last.set(run.serviceAccountId, run);
+      }
+      const runs = [...last.values()];
+      return {
+        accountsSynced: runs.length,
+        accountsCleared: runs.filter((r) => (r.openBefore ?? 0) > 0 && r.duesCount === 0).length,
+      };
+    },
+
+    async createPaymentLink(data, now) {
+      paymentLinks.set(data.tokenHash, { ...data, createdAt: now });
+    },
+    async findPaymentLink(tokenHash) {
+      return paymentLinks.get(tokenHash) ?? null;
+    },
+
+    async createSchedule(data) {
+      schedules.set(data.serviceAccountId, data);
+    },
+    async getSchedule(accountId) {
+      return schedules.get(accountId) ?? null;
+    },
+
+    async listContacts(userId) {
+      return [...contacts.values()]
+        .filter((c) => c.userId === userId)
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    },
+    async getContact(id) {
+      return contacts.get(id) ?? null;
+    },
+    async findContact(userId, channel, addressHash) {
+      return [...contacts.values()].find((c) => c.userId === userId && c.channel === channel && c.addressHash === addressHash) ?? null;
+    },
+    async createContact(data, now) {
+      const contact: ContactRecord = { id: nextId("con"), status: "PENDING", consentAt: null, createdAt: now, ...data };
+      contacts.set(contact.id, contact);
+      return contact;
+    },
+    async listContactsByAddress(addressHash) {
+      return [...contacts.values()].filter((c) => c.addressHash === addressHash);
+    },
+    async setContactStatus(ids, status, consentAt) {
+      for (const id of ids) {
+        const contact = contacts.get(id);
+        if (contact) contacts.set(id, { ...contact, status, consentAt });
+      }
+    },
+    async deleteContact(id) {
+      contacts.delete(id);
+    },
+  };
+}

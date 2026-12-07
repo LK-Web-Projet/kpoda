@@ -13,7 +13,10 @@ export type DomainErrorCode =
   | "CONFLICT"
   | "RATE_LIMITED"
   | "BLOCKED"
-  | "PROVIDER_UNAVAILABLE";
+  | "AUTH"
+  | "PROVIDER_UNAVAILABLE"
+  | "PROVIDER_FORMAT"
+  | "INVALID_REFERENCE";
 
 export abstract class DomainError extends Error {
   abstract readonly code: DomainErrorCode;
@@ -87,12 +90,60 @@ export class BlockedError extends DomainError {
   }
 }
 
+/**
+ * Échec d'une preuve de connexion (code faux ou expiré, lien WhatsApp périmé, compte Google non vérifié).
+ * Le message reste générique : il ne dit jamais si un compte existe pour cette adresse ou ce numéro.
+ */
+export class AuthError extends DomainError {
+  override readonly name = "AuthError";
+  readonly code = "AUTH";
+  constructor(
+    readonly reason: "invalid_code" | "expired" | "unverified_email" | "inactive_account" | "oauth_failed",
+    readonly userMessage: string,
+  ) {
+    super(`Connexion refusée : ${reason}`);
+  }
+}
+
 export class ProviderUnavailableError extends DomainError {
   override readonly name = "ProviderUnavailableError";
   readonly code = "PROVIDER_UNAVAILABLE";
   readonly userMessage = "Vérification impossible pour le moment. Nouvel essai bientôt.";
   constructor(providerCode: string, detail?: string) {
     super(`Fournisseur indisponible : ${providerCode}${detail ? ` (${detail})` : ""}`);
+  }
+}
+
+/**
+ * Le fournisseur a répondu, mais pas comme prévu (champ manquant, type changé, statut inconnu) :
+ * on ne touche à rien et l'équipe est alertée. Pour l'utilisateur, c'est une indisponibilité.
+ */
+export class ProviderFormatError extends DomainError {
+  override readonly name = "ProviderFormatError";
+  readonly code = "PROVIDER_FORMAT";
+  readonly userMessage = "Vérification impossible pour le moment. Nouvel essai bientôt.";
+  constructor(
+    readonly providerCode: string,
+    detail: string,
+  ) {
+    super(`Réponse inattendue de ${providerCode} : ${detail}`);
+  }
+}
+
+/** Référence inconnue du fournisseur (ou refusée par lui) : à corriger par la personne. */
+export class InvalidReferenceError extends DomainError {
+  override readonly name = "InvalidReferenceError";
+  readonly code = "INVALID_REFERENCE";
+  readonly userMessage: string;
+  constructor(
+    readonly providerCode: string,
+    providerLabel: string,
+    readonly reason: "not_found" | "rejected",
+    /** Où la personne peut retrouver sa référence (« sur votre facture » par défaut). */
+    where = "sur votre facture",
+  ) {
+    super(`Référence ${reason === "not_found" ? "inconnue" : "refusée"} par ${providerCode}`);
+    this.userMessage = `Cette référence est introuvable chez ${providerLabel}. Vérifiez-la ${where}.`;
   }
 }
 

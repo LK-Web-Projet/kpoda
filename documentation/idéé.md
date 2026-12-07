@@ -118,21 +118,21 @@ Les deux fournisseurs sont servis par **le même serveur** (développé par l'AS
 | Chemin | `/soneb/subscriber/bill` | `/sbee/postpaid/bill` |
 | Méthode | GET | GET |
 | Paramètre | `subscriber=<REF>` | `subscriber=<REF>` |
-| Format réf. | 12 chiffres + 2 lettres (ex. `140400904881AA`) | 12 chiffres + 2 lettres (ex. `340401482692AA`) |
+| Format réf. | 12 chiffres + 2 lettres (ex. `987654321098AB`) | 12 chiffres + 2 lettres (ex. `123456789012AB`) |
 | Clés JSON | minuscules | MAJUSCULES |
 | Types | nombres | texte |
-| Statut | ✅ validé | ✅ découvert, test Colab à confirmer |
+| Statut | ✅ validé (facture réelle lue le 2026-12-04) | ✅ validé (facture réelle lue le 2026-12-04) |
 
 ### Réponse SONEB
 ```json
-{"result":[{"piecab":"FE682052108847","refeab":"140400904881AA","periab":202610,
+{"result":[{"piecab":"FE800000000001","refeab":"987654321098AB","periab":202610,
 "montab":6354,"soldab":6354,"dtliab":20261218,"nomaab":"NOM PRENOM   ","codrab":"001"}]}
 ```
 
 ### Réponse SBEE
 ```json
-{"result":[{"PIECAB":"FE682212208281","MONTAB":"15230","SOLDAB":"15230",
-"REFEAB":"340401482692AA","PERIAB":"202610","DTLIAB":"20261207","NOMAAB":"NOM PRENOM"}]}
+{"result":[{"PIECAB":"FE900000000001","MONTAB":"15230","SOLDAB":"15230",
+"REFEAB":"123456789012AB","PERIAB":"202610","DTLIAB":"20261207","NOMAAB":"NOM PRENOM"}]}
 ```
 
 ### Dictionnaire des champs (après passage en minuscules)
@@ -147,11 +147,25 @@ Les deux fournisseurs sont servis par **le même serveur** (développé par l'AS
 | `nomaab` | Nom du titulaire | texte (à nettoyer) | `holderName` |
 | `codrab` | Code interne (SONEB seulement) | texte | `raw` |
 
-### Points à vérifier
-- [ ] Réponse pour une **référence inexistante** (liste vide ? erreur 404 ?). C'est crucial pour distinguer « aucune facture » de « référence invalide ».
-- [ ] Réponse quand **toutes les factures sont payées** (liste vide supposée).
-- [ ] Pré-remplissage des pages officielles via un paramètre d'URL (`?subscriber=`).
-- [ ] Comportement en cas de nombreuses requêtes (limitation de débit ?).
+### Points à vérifier (résultats du 2026-12-04)
+- [x] Réponse pour une **référence inexistante** : HTTP 200, `{"result":[],"error":{"code":"SUBSCRIBER_NOT_EXIST","message":"…"}}`, chez SBEE comme chez SONEB. Une **référence mal formée** (lettres seules, 13 ou 15 caractères, paramètre absent) : HTTP 400, `{"statusCode":400,"code":"INVALID_SUBSCRIBER","message":"Compte abonné invalide"}`. Les minuscules sont acceptées. « Aucune facture » se distingue donc bien de « référence invalide » (champ `error`).
+- [x] Réponse quand **toutes les factures sont payées** : supposée `{"result":[]}` sans `error` ; traitée ainsi (fixture `vide.json`). À confirmer sur un compte à jour. Les factures soldées éventuellement renvoyées (`soldab` = 0) sont ignorées.
+- [x] Pré-remplissage des pages officielles : **impossible**. Ce sont des applications d'une seule page qui ne lisent aucun paramètre d'adresse. Kpoda affiche la référence avec un bouton « Copier » à côté du lien.
+- [ ] Comportement en cas de nombreuses requêtes : non testé volontairement (pour ne pas charger un service public). Kpoda espace ses requêtes (`PROVIDER_MIN_INTERVAL_MS`, 2 s par hôte) et traite un HTTP 429 comme une indisponibilité.
+- [x] SBEE joignable depuis le Bénin (poste de développement), même serveur que SONEB. Temps de réponse observés : de 0,2 à 6 s.
+- [x] SBEE et SONEB : une facture réelle de chaque lue et normalisée par `pnpm kpoda sync <CODE> <référence>`.
+
+Traduction des réponses, dans `src/core/providers/_service-public-bj/index.ts` :
+
+| Réponse | Résultat |
+|---|---|
+| 200, `result` sans `error` | factures non soldées (liste vide = rien à payer) |
+| 200 + `error.code = SUBSCRIBER_NOT_EXIST` | `InvalidReferenceError` (à corriger par la personne) |
+| 400 + `code = INVALID_SUBSCRIBER` | `InvalidReferenceError` |
+| 429, 5xx, délai dépassé, erreur réseau | `ProviderUnavailableError` (nouvel essai, rien ne change) |
+| tout le reste (HTML, champ manquant, montant illisible, facture d'une autre référence) | `ProviderFormatError` (rien ne change, alerte) |
+
+Le nom du titulaire et la référence ne sont **jamais** gardés dans `Due.raw` (non chiffré).
 
 ---
 
@@ -389,7 +403,7 @@ export function servicePublicBJ(opts: {
     fields: [{
       key: "reference",
       label: "Référence abonné",
-      hint: "12 chiffres + 2 lettres, ex. 140400904881AA",
+      hint: "12 chiffres + 2 lettres, ex. 987654321098AB",
       helpImage: `/aide/${opts.code.toLowerCase()}-reference.jpg`,
       pattern: /^\d{12}[A-Z]{2}$/,
       normalize: (v) => v.replace(/\s+/g, "").toUpperCase(),
@@ -475,6 +489,7 @@ export const manualProviders = [
   manual("LOYER", "Loyer", "🏠", "housing"),
   manual("SCOLARITE", "Scolarité", "🎒", "school"),
   manual("TONTINE", "Tontine", "🤝", "other"),
+  manual("ABONNEMENT", "Abonnement", "🔁", "subscription"), // télé, internet… sans API
   manual("AUTRE", "Autre échéance", "📌", "other"),
 ];
 ```
@@ -500,6 +515,18 @@ export const canalPlus = defineProvider({
 ```
 
 > Si Canal+ n'expose pas d'API exploitable, on lance quand même le service en `MANUAL` : le client saisit sa formule et sa date d'expiration et reçoit les mêmes rappels.
+
+### 7.7 Premier abonnement automatique : CanalBox (étape 7 bis, 2026-12-05)
+
+CanalBox (internet par fibre) n'a pas d'API publique. Sa **page de réabonnement**, hébergée par la plateforme de paiement pawaPay (`https://canalbox.ppay.link/<code>`), contient toutes les informations dans une ligne de script `var globalData = {…}` : date de fin (`user.endDate`), état (`user.status` : Active / Inactive), formule (`user.previousOffer`, `offers`), prix d'un mois (`currentAmount.amount`), nom masqué (`user.name`).
+
+- Code : `src/core/providers/canalbox/`. Le JSON est extrait puis **vérifié champ par champ** (Zod), jamais exécuté.
+- Code inconnu : la page répond 200 avec `var errorType = "VERIFY_ERROR_WRONG_BOX_NO"` → « référence introuvable ».
+- La page doit concerner le box demandé (`user.boxNumber` se termine par le code) ; la devise doit être le FCFA.
+- La personne peut taper le code ou **coller le lien entier** ; la casse saisie est gardée pour l'adresse, la clé de compte l'ignore.
+- **Données personnelles** : la page donne aussi le nom complet (`currentAmount.accountName`) : il n'est **jamais lu**. Le code donne accès à la page et au paiement : chiffré en base, jamais dans un message ni dans les journaux.
+- Le bouton « Renouveler » mène directement à cette page (paiement Mobile Money déjà rempli).
+- Fragilité : page non officielle, qui peut changer sans préavis. Un format inattendu ne modifie rien et alerte l'équipe (« fournisseur en panne »). Une lecture par jour et par box.
 
 ---
 
@@ -919,10 +946,12 @@ model BlockedIdentity {
 }
 ```
 
-> **Évolution prévue à l'étape 3 de la [pipeline](pipeline.md)** (connexion Google / email / WhatsApp, décision D15) :
-> - `User` : `phone` et `phoneHash` deviennent facultatifs tant que le numéro n'est pas vérifié ; ajout de `email` 🔒, `emailHash` (unique) et `emailVerifiedAt`.
+> **Évolution faite à l'étape 3 de la [pipeline](pipeline.md)** (connexion Google / email / WhatsApp, décision D15) — `prisma/schema.prisma` fait foi :
+> - `User` : `phone` et `phoneHash` deviennent facultatifs tant que le numéro n'est pas vérifié ; ajout de `email` 🔒, `emailHash` (unique) et `emailVerifiedAt`. Une adresse ou un numéro n'est enregistré qu'une fois **prouvé**.
 > - Nouveau modèle `AuthIdentity` : une ligne par méthode de connexion rattachée au compte (`google`, `email`, `whatsapp`), avec l'empreinte HMAC de l'identifiant (identifiant Google, email ou numéro) ; unique par couple (méthode, empreinte).
-> - `AuthToken` : `phoneHash` devient `targetHash` + `channel` (`whatsapp`, `email`), pour servir aux codes email comme aux codes WhatsApp.
+> - `AuthToken` : `phoneHash` devient `targetHash` + `channel` (`whatsapp`, `email`), avec `target` 🔒 (adresse ou numéro), `browserHash`, `device`, `userId` et `confirmedAt` pour la connexion par message WhatsApp.
+> - `Session` : ajout de `method` (page « Mes appareils »).
+> - `StaffUser.email` devient `workEmail`, et `TicketNote.body` / `CannedResponse.body` deviennent `text` : un champ chiffré est reconnu par son **nom seul**, qui ne doit exister dans aucun autre modèle (vérifié par un test).
 
 ### Historique partagé
 Comme un `ServiceAccount` est partagé, un nouvel abonné à un compteur déjà suivi voit l'historique existant. Proposition : afficher au maximum les **6 derniers mois** antérieurs à son inscription (décision ouverte, section 21). Les comptes `MANUAL` ne sont jamais partagés automatiquement.
@@ -986,11 +1015,13 @@ export function diffBills(local: DueRow[], remote: NormalizedDue[], now: Date): 
 « En retard » n'est **pas** un état stocké : il est calculé (`dueDate < aujourd'hui` et statut ≠ `SETTLED`).
 
 ### 9.2 `SUBSCRIPTION` (Canal+, box…)
-- L'état du compte contient `expiresAt` (et `formula`).
+- L'état du compte contient `expiresAt` (et `formula`, `speed`, `amount`, `active`).
 - Une échéance `RENEWAL` d'identifiant `renew-<date d'expiration>` est ouverte pour chaque période.
 - Si `expiresAt` avance → l'ancienne échéance passe en `SETTLED`, événement `renewed`, puis une nouvelle échéance est ouverte.
 - Si aujourd'hui > `expiresAt` sans renouvellement → `EXPIRED`, événement `expired`.
-- Les rappels `expiring` (J-7, J-3, J-1) sont produits par la tâche quotidienne, avec un `dedupeKey`.
+- Les rappels `expiring` (J-7, J-3, J-1 et le jour J) sont produits par la tâche quotidienne, avec un `dedupeKey`. Jamais de rappel « en retard » : l'expiration a son propre message.
+- La nouvelle période n'est pas annoncée comme une « nouvelle facture » : le message « renouvelé jusqu'au … » suffit.
+- Formule changée avant paiement : le montant de l'échéance ouverte suit.
 
 ### 9.3 `MANUAL` (loyer, scolarité…)
 - La tâche `generate-manual-dues` crée chaque jour les échéances arrivant dans les 7 jours, d'après `ManualSchedule`, puis avance `nextDueDate`.
@@ -1004,7 +1035,10 @@ export function diffBills(local: DueRow[], remote: NormalizedDue[], now: Date): 
 1. **Échec d'appel** → aucune modification (« échec ≠ paiement »).
 2. **Disjoncteur par fournisseur** : si, lors d'un cycle, plus de **30 %** des comptes d'un fournisseur passent d'« au moins une facture » à « zéro facture », les notifications `settled` de ce fournisseur sont suspendues et l'administrateur est alerté.
 3. **Formulation prudente** : « Facture **détectée comme réglée** ».
-4. **Double confirmation** (option `PAID_DOUBLE_CHECK`) : passer en `SETTLED` seulement après 2 synchronisations réussies consécutives sans la facture.
+4. **Double confirmation** (option `PAID_DOUBLE_CHECK`, pas encore codée) : passer en `SETTLED` seulement après 2 synchronisations réussies consécutives sans la facture.
+5. **« J'ai payé » sur une facture** : réglée tout de suite pour la personne ; si le fournisseur la montre encore 7 jours plus tard, elle est rouverte (le temps qu'il enregistre le paiement).
+
+Code : `src/core/engines/` (moteurs purs), `src/core/use-cases/` (cas d'usage), `SyncRun.openBefore` pour le disjoncteur.
 
 ---
 
@@ -1038,6 +1072,32 @@ export function diffBills(local: DueRow[], remote: NormalizedDue[], now: Date): 
 
 **Heures silencieuses** : aucun message entre 20:00 et 08:00 (heure du Bénin), sauf une réponse directe à un message du client.
 
+> **Mise en œuvre (étape 7, 2026-12-04)** : code dans `src/core/automation`, `src/core/notifications` et `src/jobs` ; lancement par `pnpm worker`.
+> - **Une seule tâche d'envoi** : `dispatch-events` et `send-summary` sont réunis dans `dispatch-notifications`, lancée toutes les 15 min.
+>   - Chaque personne reçoit ses messages à partir de l'**heure des messages** choisie dans ses réglages, et jusqu'à 20 h. Ce qui arrive après 20 h attend le lendemain, à son heure.
+>   - Si la personne a choisi 20 h ou 21 h, elle a une seule heure d'envoi : celle-là. Les heures silencieuses ne s'appliquent donc qu'aux messages sans heure choisie (invitations : de 8 h à 20 h).
+>   - Le **résumé du mois** part le jour choisi, dans le même message que les rappels du moment (regroupement). S'il n'a pas pu partir, il est rattrapé les 2 jours suivants, pas au-delà.
+> - **« Une seule fois »** :
+>   - la table `EventDelivery` (clé primaire événement + personne) garde une trace de chaque décision : envoyé, service coupé, type de message désactivé, aucun numéro, périmé, « J'ai payé » déclaré par la personne elle-même ;
+>   - le résumé est dédupliqué par `Notification.dedupeKey` (`monthly_summary:<personne>:<AAAA-MM>`).
+> - **Aucun message pour** :
+>   - un événement antérieur au suivi (ce que la personne vient de voir en ajoutant le service) ;
+>   - un « J'ai payé » déclaré par la personne ;
+>   - un rappel vieux de plus de 3 jours (après une panne), ou portant sur une facture réglée entre-temps.
+>
+>   Les messages « réglée » sont retenus tant que le disjoncteur du fournisseur est déclenché (section 9.5).
+> - **Synchronisation** : `plan-sync` tourne toutes les 15 min. Elle met en file `sync-account` pour chaque compte dont `nextSyncAt` est passé, avec au plus une tâche en attente par compte et une synchronisation à la fois par fournisseur (groupe pg-boss).
+> - **Invitations des destinataires** (`send-invitations`) : envoyées une seule fois, de 8 h à 20 h. Le bot traite les réponses [Accepter] / [Refuser] et le mot STOP.
+> - **Surveillance** :
+>   - `security-watch` (toutes les 5 min) et `provider-health` (chaque heure) écrivent les alertes dans le journal et dans l'audit (`security.alert`) ;
+>   - une alerte part aussi sur WhatsApp au numéro `ADMIN_ALERT_PHONE`, au plus une par heure et par sujet.
+> - **Pas encore codé** :
+>   - `handle-inbound` et `send-welcome` : étape 8 ;
+>   - `support-sla` : étape 9 ;
+>   - `analytics-refresh` : étape 10 ;
+>   - `nps-survey`.
+> - **Avant l'étape 8**, les messages partent en texte libre. Avec la vraie API, Meta exige des modèles approuvés hors de la fenêtre de 24 h ; les textes de `src/core/notifications/compose.ts` servent de base aux modèles de la section 11.5.
+
 ---
 
 ## 11. WhatsApp : notifications et bot
@@ -1070,6 +1130,17 @@ Bot  : code reconnu → numéro vérifié → le web se met à jour
 
 ### 11.3 Destinataires supplémentaires
 Le modèle `invitation_destinataire` (« Jean vous a ajouté pour recevoir les rappels de ses factures ») propose [Accepter] [Refuser]. Le clic enregistre le consentement (`Contact.status = ACTIVE`). « STOP » à tout moment → `STOPPED`.
+
+- Seul le numéro invité peut répondre à son invitation.
+- Un refus reste enregistré : la même personne ne peut pas réinviter ce numéro, même après l'avoir retiré.
+- Un STOP vaut pour **tout le monde** : plus aucune invitation vers ce numéro.
+- Au plus **2** proches par compte (décision du 2026-12-06 ; c'était 5) et 5 ajouts par jour.
+
+**Proches par email (2026-12-06).** Un proche a un email, un numéro WhatsApp, ou les deux (cases « Par email » / « Sur WhatsApp » ; une ligne `Contact` par moyen, reliées par `personId` ; il compte pour un seul proche).
+- Pas de page accepter/refuser par email (décision de l'utilisateur) : le worker envoie d'abord un **premier email** qui dit qui l'a ajouté (« Awa vous a ajouté sur Kpoda »), puis le proche reçoit le **résumé des rappels** (« Rappel des factures de Awa »).
+- Chaque message à un proche se termine par une **invitation à découvrir Kpoda** (« Vous aussi, suivez vos factures… » + lien) et par le moyen d'arrêter : « Répondez STOP » (WhatsApp) ou le lien **« Ne plus recevoir »** (email).
+- Le lien ouvre `/arret/<jeton>` : une page avec un seul bouton (l'afficher ne désinscrit pas : les antivirus de messagerie ouvrent les liens). Les en-têtes `List-Unsubscribe` / `List-Unsubscribe-Post` donnent en plus le bouton « Se désabonner » de Gmail, Outlook… (POST `/api/arret/<jeton>`, un clic). Le jeton est l'id de la ligne signé par HMAC : rien n'est stocké.
+- « Ne plus recevoir » vaut, comme STOP, pour **tout le monde** : plus aucun email de Kpoda à cette adresse, plus aucune réinvitation.
 
 ### 11.4 Le bot
 
@@ -1161,6 +1232,25 @@ Rappel {{1}} : {{2}} de {{3}} FCFA arrive à échéance le {{4}}.
 ### 11.6 Regroupement
 Plusieurs événements pour un même utilisateur lors d'un passage de `dispatch-events` → **un seul message** regroupé.
 
+**Choix par service (étape 7 bis, 2026-12-05).** En plus des types de messages des Réglages (valables pour tous les services), chaque service suivi a deux cases (`Follow.notifyNew`, `Follow.notifyReminders`, cochées par défaut) :
+
+| Case | Événements | Montrée pour |
+|---|---|---|
+| « Nouvelle facture disponible » (« Annonce de la prochaine échéance » pour un service manuel) | `appeared`, `created` | Factures, services manuels |
+| « Rappel avant la date » | `due_soon`, `due_today`, `overdue`, `reopened`, `expired` | Tous ; pour un abonnement : « Rappel avant la fin de l'abonnement » |
+
+Un message part seulement si le type est activé dans les Réglages **et** la case du service cochée. « Réglée » et « renouvelé » ne dépendent que des Réglages. « Couper les rappels de ce service » (`Follow.muted`) coupe tout.
+
+#### Canaux : email, WhatsApp, ou les deux (ajouté le 2026-12-06, précisé le même jour)
+- Chaque personne choisit dans **Mon profil** (et à l'inscription, étape « Vous ») : ☑ Email ☑ WhatsApp (`User.notifyByEmail`, `User.notifyByWhatsapp`, cochés par défaut).
+- Le message regroupé part sur **chaque canal coché, vérifié et disponible** : WhatsApp si numéro vérifié et WhatsApp actif ; email si adresse vérifiée. **Les deux cochés → le même rappel part des deux côtés** (une notification par canal ; le résumé du mois une fois par canal). Aucun canal utilisable → rien (`no_channel`), et l'accueil le signale.
+- Même texte ; l'email reçoit un objet selon le type (« Rappel : une date limite approche », « Votre point factures du mois »…), le gras et les liens vers Kpoda.
+- L'affichage (accueil, Réglages) et l'envoi suivent la même règle (`effectiveChannels` / `userChannelsFor`).
+- **Ajouter ou changer son email** depuis les Réglages (`/parametres/email`) : un code de 6 chiffres est envoyé à la nouvelle adresse ; l'ancienne adresse ne permet plus de se connecter. Une adresse déjà utilisée par un autre compte est refusée.
+- **Profil** : prénom (pour saluer, rempli par Google) et nom de famille (chiffré, `User.lastName`).
+- Les proches (11.3) reçoivent par email et/ou sur WhatsApp, selon ce qui a été renseigné ; pendant la pause WhatsApp, par email seulement.
+- **WhatsApp en pause** : `WHATSAPP_ENABLED=false` ferme la connexion, le numéro, les destinataires et les envois WhatsApp ; les rappels partent par email. Mode utilisé en attendant le branchement complet sur Meta (étape 8). Remettre `true` rouvre tout.
+
 ### 11.7 Lien de paiement
 - `https://<domaine>/p/<token>` → page qui affiche la référence avec un bouton **Copier**, le montant et un bouton **Payer sur le site officiel**.
 - Pré-remplissage du site officiel si possible (à tester).
@@ -1250,7 +1340,7 @@ Plusieurs événements pour un même utilisateur lors d'un passage de `dispatch-
 ### 12.4 Historique d'un service
 
 ```
-💧 SONEB – Maison Calavi (140400904881AA)
+💧 SONEB – Maison Calavi (987654321098AB)
 
 En cours
   Octobre 2026    6 354 F   limite 18/12/2026
@@ -1401,9 +1491,10 @@ volumes: { pgdata: {}, caddy: {} }
 
 ### 17.2 .env.example
 
+Le fichier `.env.example` du dépôt fait foi (commentaires et liste à jour) ; résumé :
+
 ```
 DATABASE_URL=postgresql://kpoda:motdepasse@db:5432/kpoda
-AUTH_SECRET=changer-moi
 APP_URL=https://kpoda.bj
 WA_PHONE_NUMBER_ID=
 WA_BUSINESS_NUMBER=+229...
@@ -1414,8 +1505,8 @@ SENTRY_DSN=
 ADMIN_ALERT_PHONE=+229...
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
-EMAIL_API_KEY=              # Brevo ou Resend
-EMAIL_FROM="Kpoda <connexion@kpoda.bj>"
+BREVO_API_KEY=
+EMAIL_FROM="Kpoda <no-reply@kpoda.bj>"
 PAID_DOUBLE_CHECK=false
 PROVIDER_MIN_INTERVAL_MS=2000
 QUIET_HOURS=20-8
@@ -1480,9 +1571,10 @@ Détails complets : **[securite.md](securite.md)** (sécurité) et **[donnees-et
    - `<code>.test.ts` : tests propres au fournisseur, si besoin.
 4. **Ajouter une ligne** dans `registry.ts`.
 5. **Ajouter la photo d'aide** (`public/aide/<code>-reference.jpg`).
-6. **Lancer les tests** : le test de contrat commun s'applique automatiquement.
-7. **Déployer** : le fournisseur apparaît en `BETA` (visible des testeurs).
-8. **Tester avec de vrais comptes**, puis le passer en `ACTIVE` depuis l'admin.
+6. **Lancer les tests** : le test de contrat commun (`tests/providers/contract.test.ts`) s'applique automatiquement. Il exige pour un fournisseur automatique au moins une fixture avec factures, une vide, une `INVALID_REFERENCE` et une `PROVIDER_FORMAT`. Format d'une fixture : `{ description, source, reference, response: { status, body }, expect: { error } | { holderName?, dues } }`. Toujours des valeurs fictives : le dépôt est public.
+7. **Essayer pour de vrai** : `pnpm kpoda sync <CODE> <référence>` (rien n'est écrit en base, le nom est masqué). Puis `pnpm db:seed` pour l'ajouter au catalogue.
+8. **Déployer** : le fournisseur apparaît en `BETA` (visible des testeurs).
+9. **Tester avec de vrais comptes**, puis le passer en `ACTIVE` depuis l'admin.
 
 **Aucune migration de base, aucune modification du bot, du web ou des notifications.**
 
@@ -1521,7 +1613,7 @@ L'ordre de réalisation complet, étape par étape, avec le critère « **Fini q
 | Sujet | Options | Recommandation actuelle |
 |---|---|---|
 | Logo | — | À définir maintenant que la palette est choisie (D14) ; une version provisoire suffit pour l'écran de consentement Google |
-| Service d'envoi d'emails | Brevo / Resend | Brevo (interface en français, SMS possible plus tard) ; à confirmer à l'étape 3 |
+| Service d'envoi d'emails | Brevo / Resend | ✅ **Brevo**, choisi le 2026-12-03 (interface en français, SMS possible plus tard) |
 | Numéro WhatsApp obligatoire à l'inscription ? | Obligatoire / « Plus tard » possible | « Plus tard » possible, avec un bandeau : sans numéro vérifié, pas de rappels |
 | Historique partagé pour un nouvel abonné | Tout / 6 mois / rien | 6 mois |
 | Double confirmation « réglée » | 1 ou 2 synchronisations | 1 + disjoncteur, ajustable |

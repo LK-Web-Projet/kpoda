@@ -66,63 +66,105 @@
 
 ### Étape 2 – Design system
 `src/components/` · `src/app/globals.css`
-- [ ] Bascule clair / sombre : suit le réglage du téléphone, et le choix de l'utilisateur est mémorisé
-- [ ] Composants shadcn/ui de base : bouton, champ, carte, dialogue, panneau, notification, onglets…
-- [ ] Composants Kpoda : `StatusBadge`, `Amount`, `TotalCard`, `ServiceCard`, `ProviderTile`, `FieldWithHelp`, `SyncStamp`, `BottomNav`
-- [ ] Trois mises en page : pages publiques, connexion, application (avec la barre du bas)
-- [ ] Page de démonstration des composants, visible en développement seulement
+- [x] Bascule clair / sombre : suit le réglage du téléphone, et le choix de l'utilisateur est mémorisé
+- [x] Composants shadcn/ui de base : bouton, champ, carte, dialogue, panneau, notification, onglets…
+- [x] Composants Kpoda : `StatusBadge`, `Amount`, `TotalCard`, `ServiceCard`, `ProviderTile`, `FieldWithHelp`, `SyncStamp`, `BottomNav`
+- [x] Trois mises en page : pages publiques, connexion, application (avec la barre du bas)
+- [x] Page de démonstration des composants, visible en développement seulement (`/design`)
+- [ ] Validation visuelle : clair et sombre, à 360 px de large (à faire sur `/design`)
 
 **Fini quand** : chaque composant est validé dans les deux modes, sur un petit écran de téléphone (360 px de large).
 
 ### Étape 3 – Authentification
 `src/app/(auth)/` · `src/core/auth/` · `src/proxy.ts` — conception détaillée : [idéé.md](idéé.md), décision D15 et section 12.1
-- [ ] Écran de connexion à trois boutons : **[Continuer avec Google]**, **[Continuer avec WhatsApp]**, **[Recevoir un code par email]**
-- [ ] Google (OAuth 2.0 avec PKCE, bibliothèque Arctic)
-- [ ] Email : code à 6 chiffres, valable 10 minutes, 5 essais au maximum
-- [ ] WhatsApp : message prérempli envoyé au bot, branché sur le numéro de test Meta (via un tunnel Cloudflare) ; en repli, code reçu par WhatsApp
-- [ ] Rattachement : une même adresse email (Google ou code) ouvre le même compte
-- [ ] Sessions maison : jeton haché en base, cookie sécurisé, 30 jours glissants, page « Mes appareils », déconnexion à distance
-- [ ] `proxy.ts` : protège l'espace client et l'administration ; l'autorisation reste vérifiée dans chaque cas d'usage
-- [ ] Turnstile, limites de débit, blocage temporaire après des échecs répétés
-- [ ] Acceptation des conditions et de la politique de confidentialité à l'inscription (`ConsentRecord`)
-- [ ] Migration du schéma : email, identités de connexion (`AuthIdentity`), numéro facultatif tant qu'il n'est pas vérifié
+- [x] Écran de connexion à trois boutons : **[Continuer avec Google]**, **[Continuer avec WhatsApp]**, **[Recevoir un code par email]**
+- [x] Google (OAuth 2.0 avec PKCE, bibliothèque Arctic) — à activer : clés `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`
+- [x] Email : code à 6 chiffres, valable 10 minutes, 5 essais au maximum — envoi par **Brevo** (choisi le 2026-12-03) ; à activer : `BREVO_API_KEY`
+- [x] WhatsApp : message prérempli envoyé au bot, avec confirmation « Oui, c'est moi » ; en repli, code reçu par WhatsApp — testé avec le simulateur `/simulateur-whatsapp`
+- [ ] WhatsApp : branchement sur le numéro de test Meta (via un tunnel Cloudflare) — en attente des clés `WA_*`
+- [x] Rattachement : une même adresse email (Google ou code) ouvre le même compte
+- [x] Sessions maison : jeton haché en base, cookie sécurisé, 30 jours glissants, page « Mes appareils », déconnexion à distance
+- [x] `proxy.ts` : protège l'espace client et l'administration ; l'autorisation reste vérifiée dans chaque cas d'usage
+- [x] Turnstile, limites de débit, blocage temporaire après des échecs répétés — à activer : clés `TURNSTILE_*`
+- [x] Acceptation des conditions et de la politique de confidentialité à l'inscription (`ConsentRecord`)
+- [x] Migration du schéma : email, identités de connexion (`AuthIdentity`), numéro facultatif tant qu'il n'est pas vérifié
 
 **Fini quand** : les trois méthodes ouvrent un compte ; Google et le code email aboutissent au même compte pour la même adresse ; les tests d'attaque (code réutilisé, code expiré, force brute, session volée puis révoquée) échouent tous.
 
 ### Étape 4 – Fournisseurs
 `src/core/providers/`
-- [ ] Tests restants sur les API : SBEE depuis l'extérieur, comportement avec une référence invalide (SBEE et SONEB), préremplissage des pages officielles
-- [ ] Contrat `defineProvider`, registre, base commune service-public.bj
-- [ ] SBEE, SONEB, fournisseurs manuels (loyer, scolarité, tontine, autre)
-- [ ] Réponses réelles enregistrées et anonymisées (fixtures), test de contrat commun à tous les fournisseurs
-- [ ] Commande de diagnostic : `pnpm kpoda sync SONEB <référence>`
+- [x] Tests restants sur les API : SBEE depuis l'extérieur, comportement avec une référence invalide (SBEE et SONEB), préremplissage des pages officielles (résultats : [idéé.md §3](idéé.md#3-api-découvertes))
+- [x] Contrat `defineProvider`, registre, base commune service-public.bj
+- [x] SBEE, SONEB, fournisseurs manuels (loyer, scolarité, tontine, autre)
+- [x] Réponses réelles enregistrées et anonymisées (fixtures), test de contrat commun à tous les fournisseurs
+- [x] Commande de diagnostic : `pnpm kpoda sync SONEB <référence>` (et `pnpm kpoda providers`)
+- [x] Factures réelles SBEE et SONEB affichées par la commande, normalisées
 
 **Fini quand** : la commande affiche les factures réelles, normalisées ; ajouter un fournisseur ne demande qu'un fichier et aucune migration.
 
+> ✅ Terminée le 2026-12-04 : une facture réelle SBEE et une SONEB lues et normalisées ; référence inconnue ou refusée reconnue chez les deux.
+
 ### Étape 5 – Moteurs et cas d'usage
 `src/core/engines/` · `src/core/use-cases/` · `src/core/analytics/`
-- [ ] Moteurs `BILLS` et `MANUAL` (`SUBSCRIPTION` préparé)
-- [ ] Garde-fous : « un échec n'est jamais un paiement », disjoncteur par fournisseur
-- [ ] Cas d'usage, chacun avec son contrôle d'autorisation et son événement `track()` : ajouter un service, actualiser, résumé, « J'ai payé », suivre / ne plus suivre, destinataires
-- [ ] Plan de suivi analytics typé
+- [x] Moteurs `BILLS` et `MANUAL` (`SUBSCRIPTION` préparé), rappels dédupliqués
+- [x] Garde-fous : « un échec n'est jamais un paiement », disjoncteur par fournisseur
+- [x] Cas d'usage, chacun avec son contrôle d'autorisation et son événement `track()` : ajouter un service, vérifier sans enregistrer, actualiser, résumé, historique, « J'ai payé », renommer / sourdine, ne plus suivre, afficher le titulaire (bouton « œil »), destinataires
+- [x] Plan de suivi analytics typé (schémas stricts)
+- [x] Stockage PostgreSQL des cas d'usage et assemblage serveur (`serviceDeps()`)
+- [x] Fournisseur manuel « Abonnement » 🔁
 
 **Fini quand** : des scénarios complets (nouvelle facture → réglée → facture suivante ; service manuel récurrent) passent en tests, sans aucune interface.
 
+> ✅ Terminée le 2026-12-04 (tests/core/use-cases.test.ts, tests/core/engines.test.ts). Migration `20261204120000_moteurs_cas_usage` à appliquer : `pnpm db:deploy`.
+
 ### Étape 6 – Application web
 `src/app/(app)/` · `src/app/(public)/` · `src/server/`
-- [ ] Parcours d'inscription en 3 étapes
-- [ ] Accueil, services, ajout d'un service, détail et historique, échéance
-- [ ] Destinataires, paramètres, « Mes données » (consentements, export, suppression), aide
-- [ ] Pages publiques : accueil, conditions, confidentialité ; page de paiement `/p/[token]`
+- [x] Parcours d'inscription en 3 étapes
+- [x] Accueil, services, ajout d'un service, détail et historique, échéance
+- [x] Destinataires, paramètres, « Mes données » (consentements, export, suppression), aide
+- [x] Pages publiques : accueil, conditions, confidentialité ; page de paiement `/p/[token]`
 
 **Fini quand** : une personne peu à l'aise avec le numérique ajoute seule sa facture SBEE en moins de 3 minutes.
 
+> 🟡 Code terminé le 2026-12-04 (243 tests, build réussi). Reste le test réel du critère de fin avec une personne peu à l'aise avec le numérique. Migration `20261204180000_application_web` à appliquer (`pnpm db:deploy`), puis `pnpm kpoda activer tous` pour rendre les fournisseurs visibles.
+
 ### Étape 7 – Automatisation
 `worker.ts` · `src/jobs/`
-- [ ] pg-boss : synchronisation quotidienne, échéances manuelles, rappels (avec heures silencieuses), regroupement, résumé mensuel
-- [ ] Purge selon les durées de conservation, surveillance de sécurité
+- [x] pg-boss : synchronisation quotidienne, échéances manuelles, rappels (avec heures silencieuses), regroupement, résumé mensuel
+- [x] Purge selon les durées de conservation, surveillance de sécurité
 
 **Fini quand** : sur 7 jours simulés, chaque échéance déclenche le bon rappel, une seule fois.
+
+> ✅ Critère vérifié le 2026-12-04 par `tests/core/notifications.test.ts` : 7 jours simulés au quart d'heure, avec deux personnes qui suivent le même compteur à des heures différentes, un proche et un loyer. Chaque tâche passe deux fois par quart d'heure, sans aucun doublon. Migration `20261204210000_automatisation` à appliquer (`pnpm db:deploy`), puis lancer `pnpm worker`, qui demande une base acceptant plusieurs connexions (Prisma Postgres en ligne).
+
+### Étape 7 bis – Abonnements (CanalBox) et messages choisis par service
+`src/core/providers/canalbox/` · `src/core/engines/subscription.ts` · `src/core/notifications/`
+- [x] Fournisseur CanalBox (famille `SUBSCRIPTION`) : lecture de la page de réabonnement, date de fin, formule, connexion active ou coupée
+- [x] Rappels d'abonnement : J-7, J-3, J-1, le jour J, puis « coupé » et « renouvelé jusqu'au … » ; jamais « en retard » ni « nouvelle facture »
+- [x] Deux cases sur chaque service : « Nouvelle facture disponible » et « Rappel avant la date »
+
+**Fini quand** : un abonnement simulé reçoit chaque rappel avant sa date de fin, une seule fois, puis « coupé » ou « renouvelé » ; une case décochée coupe ses messages et eux seuls.
+
+> ✅ Critère vérifié le 2026-12-05 par `tests/core/notifications.test.ts` (abonnement CanalBox simulé du 21/12 au 09/01) et `tests/providers/contract.test.ts` (pages CanalBox enregistrées, données fictives). Migration `20261205120000_alertes_par_service` à appliquer (`pnpm db:deploy`), puis `pnpm db:seed` pour créer le fournisseur CanalBox (en BETA) et `pnpm kpoda activer CANALBOX` pour le montrer à tous.
+
+### En attendant l'étape 8 – Rappels par email, WhatsApp en pause
+`src/core/notifications/` · `src/channels/email/` · `src/lib/whatsapp-pause.ts`
+- [x] Rappels par email pour qui n'est pas joignable sur WhatsApp (même texte, objet clair, réessais)
+- [x] `WHATSAPP_ENABLED=false` : connexion, numéro et destinataires WhatsApp affichés « temporairement indisponibles », rappels par email
+- [x] `pnpm kpoda email-test <adresse>` : rappel d'exemple envoyé par le même chemin que le worker
+
+> ✅ Vérifié le 2026-12-06 par `tests/core/notifications.test.ts` (bloc « rappels par email ») : 293 tests passent. Pour l'activer : `WHATSAPP_ENABLED=false` dans `.env`, puis relancer `pnpm dev` et `pnpm worker`.
+
+### Profil et canaux de réception
+`src/core/profile/` · `src/core/auth/email-verify.ts` · `src/components/kpoda/channel-choices.tsx`
+- [x] Mon profil : prénom, nom (chiffré), commune, foyer
+- [x] « Recevoir mes rappels par » ☑ Email ☑ WhatsApp ; les deux cochés → le même rappel des deux côtés
+- [x] Ajouter ou changer son email (code de 6 chiffres envoyé à la nouvelle adresse)
+- [x] Inscription : nouvelle étape 1 « Vous » (prénom, nom, canaux)
+- [x] Au plus 2 proches par compte
+- [x] Proches par email et/ou WhatsApp : premier email (qui l'a ajouté), résumé + invitation à découvrir Kpoda, lien « Ne plus recevoir » (page `/arret/<jeton>` et désinscription en un clic de la messagerie)
+
+> ✅ Vérifié le 2026-12-06 : 310 tests passent, typecheck et lint OK. Migration `20261206120000_profil_et_canaux` à appliquer (`pnpm db:deploy`).
 
 ### Étape 8 – WhatsApp
 `src/channels/whatsapp/` · `src/bot/` · `src/app/api/webhooks/whatsapp/`

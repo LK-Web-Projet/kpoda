@@ -90,6 +90,9 @@
   /* Formes */
   --radius-card: 16px;
   --radius-control: 12px;
+
+  /* Ombre des cartes (charte, section 7) : très douce en clair, inutile en sombre (bordure) */
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 12px rgb(0 0 0 / 0.04);
 }
 
 /* Variables shadcn/ui — mode clair : Indigo & Sable */
@@ -194,6 +197,8 @@
   --color-cat-housing-bg: #1e293b;
   --color-cat-school: #f472b6;
   --color-cat-school-bg: #500724;
+
+  --shadow-card: none;
 }
 
 @layer base {

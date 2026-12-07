@@ -1,0 +1,195 @@
+/**
+ * Notifications planifiées (WhatsApp, ou email en repli) (documentation/idéé.md, sections 10 et 11) : contrats.
+ *
+ * Comme le reste du noyau, tout est injecté :
+ * - `NotificationStore` : PostgreSQL en production (src/lib/stores/notifications.ts),
+ *   mémoire dans les tests (./memory-store.ts, comportement de référence) ;
+ * - `sender` : WhatsApp Cloud API, ou la boîte d'envoi du simulateur en développement ;
+ * - `emailSender` : Brevo, quand WhatsApp n'est pas possible pour la personne.
+ */
+import type { DueEventType, DueStatus, EventSnapshot, SettledBy } from "../engines/types";
+import type { DueType } from "../providers/contract";
+import type { FollowRecord, ServiceDeps } from "../use-cases/types";
+
+/** Événement d'échéance pas encore traité pour tous ses suiveurs (DueEvent.notifiedAt vide). */
+export type PendingEvent = {
+  readonly id: string;
+  readonly type: DueEventType;
+  readonly occurredAt: Date;
+  readonly after: EventSnapshot | null;
+  readonly due: {
+    readonly id: string;
+    readonly serviceAccountId: string;
+    readonly type: DueType;
+    readonly status: DueStatus;
+    readonly title: string | null;
+    readonly amount: number | null;
+    readonly balance: number | null;
+    readonly dueDate: Date | null;
+    readonly settledBy: SettledBy | null;
+  };
+  /** Personnes déjà traitées pour cet événement (EventDelivery). */
+  readonly deliveredTo: readonly string[];
+};
+
+/**
+ * Canal d'un message : WhatsApp ou email (la personne coche l'un, l'autre ou les deux ;
+ * un proche a un numéro, une adresse, ou les deux).
+ */
+export type Channel = "whatsapp" | "email";
+
+/** Destinataire : la personne qui suit le service, et ses proches (destinataires acceptés). */
+export type RecipientRecord = {
+  readonly userId: string;
+  /** Compte actif (ni suspendu, ni supprimé). */
+  readonly active: boolean;
+  readonly displayName: string | null;
+  /** Numéro WhatsApp VÉRIFIÉ, en clair une fois lu ; null sinon. */
+  readonly phone: string | null;
+  /** Adresse email VÉRIFIÉE, en clair une fois lue ; null sinon. */
+  readonly email: string | null;
+  /** Cases « Recevoir mes rappels par » (Mon profil). */
+  readonly notifyByEmail: boolean;
+  readonly notifyByWhatsapp: boolean;
+  readonly reminderDay: number;
+  readonly reminderHour: number;
+  readonly timezone: string;
+  /** Choix enregistrés ; un type absent vaut « activé ». */
+  readonly notifications: Readonly<Partial<Record<string, boolean>>>;
+  /** Proches joignables (Contact ACTIVE) : invitation WhatsApp acceptée, ou premier email envoyé. */
+  readonly contacts: readonly { readonly id: string; readonly channel: Channel; readonly address: string }[];
+};
+
+/**
+ * Ce qui a été décidé pour une personne et un événement :
+ * - sent : inclus dans un message ;
+ * - muted : rappels coupés pour ce service ;
+ * - preference : type de message désactivé dans les réglages ;
+ * - no_channel : ni numéro WhatsApp, ni email vérifié, ni destinataire joignable ;
+ * - stale : trop ancien, ou plus d'actualité (facture réglée entre-temps) ;
+ * - self : « J'ai payé » déclaré par la personne elle-même (rien à lui apprendre).
+ */
+export type DeliveryOutcome = "sent" | "muted" | "preference" | "no_channel" | "stale" | "self";
+
+export type NotificationKind = "freeform" | "template";
+
+export type NewNotification = {
+  /** Clé locale, pour relier les traces de livraison à la notification créée. */
+  readonly key: string;
+  readonly userId: string;
+  readonly contactId: string | null;
+  readonly channel: Channel;
+  /** Type principal : monthly_summary, new_due, due_soon, settled, expiring, invitation. */
+  readonly eventType: string;
+  readonly kind: NotificationKind;
+  readonly template: string | null;
+  /** Métadonnées sans donnée personnelle. */
+  readonly payload: { readonly eventIds: readonly string[]; readonly dueIds: readonly string[] };
+  /** Texte envoyé (chiffré en base). */
+  readonly messageText: string;
+  /** Unique en base : un résumé par personne et par mois. */
+  readonly dedupeKey: string | null;
+};
+
+export type DeliveryInput = {
+  readonly dueEventId: string;
+  readonly userId: string;
+  readonly outcome: DeliveryOutcome;
+  readonly notificationKey: string | null;
+};
+
+/** Notification à (r)envoyer : le numéro ou l'adresse est relu au moment de l'envoi. */
+export type UnsentNotification = {
+  readonly id: string;
+  readonly userId: string;
+  readonly contactId: string | null;
+  readonly channel: Channel;
+  readonly eventType: string;
+  readonly template: string | null;
+  /** Numéro (WhatsApp) ou adresse (email) ; null s'il n'est plus joignable (compte supprimé, STOP…). */
+  readonly to: string | null;
+  /** Prénom de la personne : objet de l'email envoyé à un proche (« Rappel des factures de … »). */
+  readonly ownerName: string | null;
+  readonly messageText: string;
+  readonly attempts: number;
+  readonly createdAt: Date;
+};
+
+export type InvitationToSend = {
+  readonly contactId: string;
+  /** WhatsApp : message [Accepter] [Refuser] ; email : premier email (qui vous a ajouté, lien « Ne plus recevoir »). */
+  readonly channel: Channel;
+  readonly address: string;
+  readonly inviterName: string | null;
+};
+
+export class DuplicateDeliveryError extends Error {
+  override readonly name = "DuplicateDeliveryError";
+}
+
+export interface NotificationStore {
+  /** Événements dont DueEvent.notifiedAt est vide, du plus ancien au plus récent. */
+  listPendingEvents(limit: number): Promise<PendingEvent[]>;
+  /** Suivis de ces comptes. */
+  listFollowers(accountIds: readonly string[]): Promise<FollowRecord[]>;
+  getRecipients(userIds: readonly string[]): Promise<RecipientRecord[]>;
+  /**
+   * Personnes dont le jour du résumé fait partie de `days`, qui ont un numéro vérifié et
+   * n'ont pas encore reçu le résumé du mois (`dedupeKey` se terminant par `:monthKey`).
+   */
+  listSummaryCandidates(input: { days: readonly number[]; monthKey: string }): Promise<string[]>;
+  /**
+   * EN UNE TRANSACTION : crée les notifications (statut « queued ») et les traces de livraison.
+   * DuplicateDeliveryError si une trace (événement, personne) ou une clé de déduplication existe
+   * déjà : rien n'est alors enregistré, et rien ne sera envoyé deux fois.
+   * Renvoie l'identifiant créé pour chaque clé locale.
+   */
+  recordDispatch(
+    input: { notifications: readonly NewNotification[]; deliveries: readonly DeliveryInput[] },
+    now: Date,
+  ): Promise<ReadonlyMap<string, string>>;
+  markEventsNotified(eventIds: readonly string[], now: Date): Promise<void>;
+  /** Notifications en attente (queued) ou en échec, créées après `since`, essayées moins de `maxAttempts` fois. */
+  listUnsent(input: { since: Date; maxAttempts: number; createdBefore: Date }): Promise<UnsentNotification[]>;
+  /** Résultat d'un envoi ; le nombre de tentatives augmente de 1. */
+  markNotification(id: string, result: { status: "sent" | "failed"; error: string | null }, now: Date): Promise<void>;
+
+  /** Destinataires invités (PENDING) depuis `createdAfter`, à qui l'invitation n'a pas encore été envoyée. */
+  listInvitationsToSend(input: { limit: number; createdAfter: Date; channels: readonly Channel[] }): Promise<InvitationToSend[]>;
+  /** Invitation envoyée. `activate` (email) : le proche est joignable dès ce premier email. */
+  markInvited(contactId: string, now: Date, options?: { activate?: boolean }): Promise<void>;
+}
+
+/** Envoi d'un message ; une erreur = échec (réessayé plus tard). */
+export interface MessageSender {
+  sendText(to: string, body: string): Promise<void>;
+  sendButtons(to: string, body: string, buttons: readonly { readonly id: string; readonly title: string }[]): Promise<void>;
+}
+
+/** Envoi d'un rappel par email ; une erreur = échec (réessayé plus tard). */
+export interface EmailNotificationSender {
+  /** `text` est le texte du message WhatsApp (*gras*, liens) : l'adaptateur le met en forme. */
+  sendNotification(
+    to: string,
+    message: {
+      readonly subject: string;
+      readonly text: string;
+      /** Emails aux proches : lien « Ne plus recevoir » (en-têtes List-Unsubscribe, désinscription en un clic). */
+      readonly unsubscribeUrl?: string;
+    },
+  ): Promise<void>;
+}
+
+export type NotificationDeps = {
+  readonly store: NotificationStore;
+  /** Comptes, échéances, liens de paiement, analytics, horloge. */
+  readonly services: ServiceDeps;
+  /** WhatsApp (ou le simulateur en développement). */
+  readonly sender: MessageSender;
+  /** false : WhatsApp mis en pause (WHATSAPP_ENABLED=false) ; rien ne part sur WhatsApp. Par défaut : true. */
+  readonly whatsappEnabled?: boolean;
+  /** Email (personne et proches). Absent : pas d'email. */
+  readonly emailSender?: EmailNotificationSender | null;
+  /** Adresse du site, sans « / » final (liens dans les messages). */
+  readonly appUrl: string;
+};

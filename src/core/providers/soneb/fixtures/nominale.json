@@ -1,0 +1,45 @@
+{
+  "description": "Deux factures : une impayée, une déjà soldée (ignorée).",
+  "source": "Forme de l'exemple de la documentation (idéé.md §3), valeurs fictives",
+  "reference": "123456789012AB",
+  "response": {
+    "status": 200,
+    "body": {
+      "result": [
+        {
+          "piecab": "FE800000000001",
+          "refeab": "123456789012AB",
+          "periab": 202610,
+          "montab": 15230,
+          "soldab": 15230,
+          "dtliab": 20261207,
+          "nomaab": "TESTEUR KPODA   ",
+          "codrab": "001"
+        },
+        {
+          "piecab": "FE800000000000",
+          "refeab": "123456789012AB",
+          "periab": 202609,
+          "montab": 14100,
+          "soldab": 0,
+          "dtliab": 20261107,
+          "nomaab": "TESTEUR KPODA   ",
+          "codrab": "001"
+        }
+      ]
+    }
+  },
+  "expect": {
+    "holderName": "TESTEUR KPODA",
+    "dues": [
+      {
+        "externalId": "FE800000000001",
+        "title": "Facture d'octobre 2026",
+        "periodStart": "2026-10-01",
+        "amount": 15230,
+        "balance": 15230,
+        "dueDate": "2026-12-07"
+      }
+    ]
+  }
+}

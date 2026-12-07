@@ -37,9 +37,524 @@
 
 ## Journal
 
+### 2026-12-07 · Une seule commande pour tout lancer : `pnpm lancer`
+**Type** : Configuration
+**Commit** : non commité
+
+**Quoi** :
+- `scripts/lancer.ts` (nouveau) et script `pnpm lancer` dans `package.json`. Dans un seul terminal :
+  1. vérifie `.env` (fichier présent, `DATABASE_URL` et `APP_URL` bien écrites), les dépendances et le client Prisma ;
+  2. démarre la base locale (`prisma dev`) si `DATABASE_URL` pointe vers `localhost`, et attend qu'elle réponde (60 s au plus) ;
+  3. applique les migrations en attente (`prisma migrate deploy`) ; s'arrête si elles échouent ;
+  4. lance ensemble le site (`next dev`), le worker (`tsx watch`) et le tunnel ngrok (seulement si `APP_URL` est une adresse `https` publique et que ngrok est installé).
+- Chaque ligne est préfixée par son programme (`[site]`, `[worker]`, `[tunnel]`…). `Ctrl+C` arrête tout ; si le site s'arrête, tout s'arrête ; si le worker ou le tunnel s'arrête, le site continue.
+- Options : `--sans-worker`, `--sans-tunnel`, `--sans-migration`. Avec la base locale, le worker n'est pas lancé (une seule connexion à la fois).
+- Le script n'affiche **jamais** une valeur de `.env` : le journal de ngrok est limité aux avertissements pour ne pas répéter l'adresse du tunnel.
+- Les programmes sont lancés directement avec Node (pas de `shell`), ce qui évite les soucis de `pnpm.cmd` sous Windows et permet de les arrêter proprement (`taskkill /T`, qui arrête aussi les programmes qu'ils ont lancés).
+- README : section « Une seule commande : `pnpm lancer` » et ligne dans le tableau des scripts. `pnpm dev` et `pnpm worker` restent disponibles séparément.
+
+**Pourquoi** : l'utilisateur veut une seule commande pour lancer le site, le worker et le reste, au lieu de plusieurs terminaux.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Lint : `security/detect-non-literal-fs-filename` sur `existsSync(path)` | Les chemins viennent d'une boucle sur la liste des programmes | Chemins fixes du projet : exception commentée sur cette ligne |
+| `prisma migrate status` : `P1001: Can't reach database server` (une fois) | Coupure isolée de la base en ligne, déjà connue | Relancer ; le script le rappelle si les migrations échouent |
+
+**Vérifié** : essai avec `--sans-worker --sans-migration` : site prêt sur http://localhost:3000, port libéré à l'arrêt. Lint OK.
+
+**Reste à faire / points d'attention** : pour un futur programme (ex. le webhook WhatsApp de l'étape 8 passe par le site et le tunnel, rien à ajouter), l'ajouter dans `scripts/lancer.ts`, étape 4.
+
+### 2026-12-07 · Ménage des branches git
+**Type** : Configuration
+**Commit** : aucun (opération sur les branches, pas sur les fichiers)
+
+**Quoi** : suppression de toutes les branches déjà fusionnées dans `develop`, vérifiées avec `git branch --merged develop` (aucune branche non fusionnée) :
+- en local : `etape-0-fondations`, `etape-1-socle`, `etape-2-design-system`, `etape-3-authentification`, `etape-4-fournisseurs`, `etape-5-moteurs`, `etape-6-web`, `etape-7-automatisation`, `etape-7bis-canalbox`, `rappels-par-email`, `profil-et-canaux` (avec `git branch -d`, qui refuse une branche non fusionnée) ;
+- sur GitHub : `etape-0-fondations`, `etape-1-socle`, `etape-2-design-system`, `etape-6-web`.
+
+Il reste `main` et `develop`, en local et sur GitHub. Aucun travail perdu : tous les commits de ces branches sont dans `develop`.
+
+**Pourquoi** : faire de l'ordre, à la demande de l'utilisateur.
+
+**Reste à faire / points d'attention** : chaque nouvelle étape part de `develop` dans une nouvelle branche, à supprimer une fois fusionnée.
+
+### 2026-12-06 · Proches par email et/ou WhatsApp (partie 2)
+**Type** : Fonctionnalité · Données · Sécurité
+**Commit** : `9d58c06` – add & fix : Proches par email et/ou WhatsApp (partie 2) (contient aussi la partie 1)
+
+**Quoi** :
+- **Un proche = un email, un numéro WhatsApp, ou les deux** : une ligne `Contact` par moyen (`channel` « email » ou « whatsapp »), reliées par la nouvelle colonne `Contact.personId` (l'id de la première ligne). Il compte pour **un** proche (2 au plus). Retirer un proche retire ses deux moyens. Ajout dans la même migration `20261206120000_profil_et_canaux`.
+- **Page « Proches »** (`/destinataires`, composant `ContactWays`) : nom, puis cases « Par email » / « Sur WhatsApp » qui font apparaître leur champ. Statut affiché pour chaque moyen. Pendant la pause WhatsApp, seule la case email est utilisable.
+- **Par email, sans page accepter/refuser** (décision de l'utilisateur) : le worker (`sendContactInvitations`) envoie d'abord un premier email « Awa vous a ajouté sur Kpoda » ; le proche devient alors joignable et reçoit le résumé des rappels (« Rappel des factures de Awa »). Les emails partent même pendant la pause WhatsApp.
+- **Chaque message à un proche** finit par une invitation à découvrir Kpoda (« Vous aussi, suivez vos factures… » + lien) et par le moyen d'arrêter : « Répondez STOP » sur WhatsApp, lien **« Ne plus recevoir »** par email.
+- **« Ne plus recevoir »** : jeton = id de la ligne + signature HMAC (`contactUnsubscribeToken`, rien de stocké, comparaison à temps constant). Page publique `/arret/<jeton>` avec un bouton ; en-têtes `List-Unsubscribe` et `List-Unsubscribe-Post` (Brevo) pour le bouton « Se désabonner » de Gmail/Outlook, qui appelle `POST /api/arret/<jeton>`. Vaut pour tout le monde : plus aucun email à cette adresse, plus de réinvitation.
+- Textes : « Destinataires » devient « Proches » (Réglages, Aide, inscription) ; Confidentialité mentionne les adresses email des proches. L'export de mes données inclut le moyen (`channel`) et la date du premier message.
+- Tests : 6 nouveaux (email + numéro = un proche, limite de 2, jeton signé et « Ne plus recevoir », premier email puis résumé, proche désinscrit, envoi d'emails absent). 310 tests passent ; typecheck, lint et build OK.
+
+**Pourquoi** : l'utilisateur veut que les proches puissent être prévenus par email (WhatsApp est en pause), avec juste un résumé et un message qui donne envie d'essayer Kpoda. Le premier email et le lien « Ne plus recevoir » ont été acceptés pour respecter les personnes ajoutées et éviter que les emails de Kpoda soient classés comme indésirables.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Script Node de remplacement : `absent: export type ContactRecord…` | Les fichiers sont en CRLF, le texte cherché en LF | Le script convertit en LF, remplace, puis remet en CRLF |
+| Le remplacement dans `compose.ts` ne trouvait pas son texte | Heredoc : les `\n` du texte cherché sont mal transmis | Modification faite avec l'outil d'édition |
+
+**Reste à faire / points d'attention** :
+- `pnpm db:deploy` (la migration contient aussi `personId`), puis relancer `pnpm dev` et `pnpm worker`.
+- Avant le lancement : domaine d'envoi à soi (SPF, DKIM, DMARC) ; la désinscription en un clic de Gmail ne s'affiche qu'avec un domaine authentifié.
+
+### 2026-12-06 · Profil et canaux de réception (partie 1)
+**Type** : Fonctionnalité · Données · Sécurité
+**Commit** : `9d58c06` – add & fix : Proches par email et/ou WhatsApp (partie 2) (parties 1 et 2 dans le même commit)
+
+**Quoi** :
+- **Choix des canaux** : `User.notifyByEmail` et `User.notifyByWhatsapp` (cochés par défaut). Composant `ChannelChoices` (« Recevoir mes rappels par » ☑ Email ☑ WhatsApp) dans les Réglages et à l'inscription. Une case grisée (pas d'adresse, WhatsApp en pause) ne change pas le choix enregistré : seules les cases utilisables sont envoyées (champ caché `channels`). Tout décocher est enregistré, avec un avertissement.
+- **Envoi** (`src/core/notifications/dispatch.ts`) : `userChannelFor` (un seul canal) devient `userChannelsFor` (tous les canaux cochés, vérifiés et disponibles). **Les deux cochés → le même rappel part des deux côtés** : une notification par canal, et le résumé du mois une fois par canal (`monthly_summary:<user>:<canal>:<mois>`). L'affichage suit la même règle (`effectiveChannels`, accueil et Réglages).
+- **Profil** : nom de famille `User.lastName` (chiffré, contrainte CHECK `enc:v…`, `LAST_NAME_MAX = 60`), en plus du prénom. Section « Mon profil » remise en tête des Réglages.
+- **Ajouter ou changer son email** (`src/core/auth/email-verify.ts`, page `/parametres/email`, composant `EmailChange`) : code de 6 chiffres envoyé à la nouvelle adresse (jeton `email_verify` lié au compte, limites par adresse et par IP, essais comptés). À la confirmation, l'adresse remplace l'ancienne et l'ancienne ne permet plus de se connecter. Une adresse déjà prise par un autre compte est refusée. Audit `email.change`. L'email du code a un objet propre (« Confirmez votre adresse email sur Kpoda »).
+- **Inscription** : nouvelle étape 1 « Vous » (`/bienvenue/vous` : prénom obligatoire, nom, canaux). WhatsApp coché sans numéro → étape « Votre numéro » ; sinon « Votre premier service ».
+- **Proches** : au plus **2** par compte (`DEFAULT_LIMITS.maxContactsPerUser`, c'était 5).
+- « Télécharger mes données » inclut le nom et les canaux ; la suppression efface le nom.
+- Migration `20261206120000_profil_et_canaux`.
+- Tests : 11 nouveaux (les deux canaux, une case ou aucune, résumé du mois par canal, changement d'email ×5, nom de famille, canaux du profil, canaux effectifs). 304 tests passent ; typecheck, lint et build OK.
+
+**Pourquoi** : l'utilisateur veut que chacun choisisse où recevoir ses rappels (email, WhatsApp, ou les deux, « le même rappel des deux côtés »), puisse renseigner nom et prénom, et ajouter un email même s'il s'est inscrit autrement. Proches limités à 2 pour l'instant.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Test « faux codes » : `expected to throw error matching /Code incorrect/ but got 'Connexion refusée : invalid_code'` | `AuthError.message` est technique ; le texte pour la personne est dans `userMessage` | Le test vérifie `userMessage` (`toMatchObject({ userMessage: … })`) |
+| Une commande Node écrite par heredoc n'avait rien modifié | Le heredoc de Git Bash mange les barres obliques inverses des expressions régulières | Lignes concernées modifiées avec l'outil d'édition |
+| Vérification des fins de ligne : `ENOENT … "documentation\id\303\251\303\251.md"` | `git diff --name-only` met entre guillemets les noms avec accents | `git -c core.quotepath=off` |
+
+**Reste à faire / points d'attention** :
+- Appliquer la migration : `pnpm db:deploy`, puis relancer `pnpm dev` et `pnpm worker`.
+- Partie 2 : proches par email et/ou WhatsApp (résumé + invitation à découvrir Kpoda, sans page accepter/refuser). Recommandé : un lien « Ne plus recevoir » en un clic dans chaque email, et un premier email qui dit qui a ajouté la personne.
+
+### 2026-12-06 · Rappels par email et WhatsApp « en pause » (en attendant le branchement Meta)
+**Type** : Fonctionnalité · Configuration
+**Commit** : `7e62f99` – add:  Rappels par email et WhatsApp « en pause » (en attendant le branchement Meta) (branche `rappels-par-email`, créée depuis `etape-7bis-canalbox` à `3e83214`)
+
+**Quoi** :
+- **Interrupteur `WHATSAPP_ENABLED`** (`src/lib/config.ts`, `.env.example`, `true` par défaut ; mis à `false` dans le `.env` local). Quand il vaut `false`, tout ce qui passe par WhatsApp est fermé proprement (`src/lib/whatsapp-pause.ts`, textes au même endroit) :
+  - **connexion** : le bouton « Continuer avec WhatsApp » est remplacé par « WhatsApp : bientôt disponible » ; `/connexion/whatsapp`, `startWhatsAppAction` et le code par WhatsApp (repli) renvoient vers l'email (`?erreur=whatsapp_indisponible`) ;
+  - **numéro** : l'étape « Votre numéro WhatsApp » de l'inscription est sautée ; « Relier mon numéro » (Réglages) affiche un message au lieu du bouton ; `startPhoneVerificationAction` refuse ;
+  - **destinataires** : le formulaire d'ajout est remplacé par un message, `inviteContactAction` refuse, les invitations attendent (elles restent valables 7 jours) ;
+  - **webhook** : la vérification GET reste ouverte (on peut brancher Meta pendant la pause), les messages POST sont ignorés avec un 200 ;
+  - **alertes à l'équipe** : seulement dans le journal et l'audit ;
+  - en production, les clés `WA_*` ne sont plus exigées pendant la pause.
+- **Canal email pour les rappels** (`src/core/notifications`) : `userChannelFor` choisit **WhatsApp si possible** (numéro vérifié et WhatsApp actif), **sinon l'email vérifié**, sinon rien (`no_channel`). C'est la même règle quand WhatsApp est actif : une personne inscrite par email ou Google, sans numéro, reçoit désormais ses rappels par email. Les proches restent sur WhatsApp seulement.
+  - `Notification.channel` vaut maintenant `whatsapp` ou `email` (la colonne existait, elle était toujours « whatsapp ») ; un email en échec est réessayé par email (`listUnsent` relit l'adresse vérifiée) ; le résumé du mois part aussi par email.
+  - Objet de l'email selon le message (`emailSubject` : « Kpoda · Rappel : une date limite approche », « Kpoda · Votre point factures du mois »…).
+  - Mise en forme (`src/channels/email/render.ts`) : le texte est celui de WhatsApp ; `*gras*` devient du gras, **seuls les liens vers Kpoda sont cliquables** (un nom de service saisi ne peut pas glisser un lien vers un autre site), tout le reste est échappé.
+  - Envoi par Brevo (`sendNotification`, étiquette `rappel`) ; sans clé en développement, le message s'affiche dans le terminal.
+  - Analytics : `reminder.sent` porte le canal.
+- **Écrans** : l'accueil et les Réglages disent où arrivent les rappels (« par email », « sur WhatsApp ») ; libellés neutres « Messages à recevoir (WhatsApp ou email) » et « Messages pour ce service » ; page publique : « sur WhatsApp ou par email ».
+- **Commande de test** : `pnpm kpoda email-test <adresse>` envoie un rappel d'**exemple** (données fictives) par le même chemin que le worker. Le script `kpoda` tourne désormais avec `--conditions=react-server`, comme le worker, pour charger les modules serveur.
+- Tests : 9 nouveaux (canal choisi, pause, numéro seul, proches, réessai d'un email, résumé du mois, objets, HTML échappé). 293 tests passent.
+
+**Pourquoi** : le branchement complet de WhatsApp (application Meta, webhook, modèles) prend du temps. L'utilisateur veut une application **utilisable tout de suite** : connexion par email (ou Google) et rappels par email, la connexion WhatsApp étant affichée « temporairement indisponible ». Remettre `WHATSAPP_ENABLED=true` rouvre tout sans autre changement.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `python: Invalid request code` (exit 126) | Pas de Python sur la machine : seul l'alias du Microsoft Store existe | Modifications faites avec l'outil d'édition |
+| Test « email en échec réessayé » : l'email était déjà parti | Le test lançait le worker deux fois : le second passage réessaie l'envoi en échec, comme prévu | Le test lance le worker une seule fois avant de vérifier l'échec |
+| `curl` vers Brevo : `HTTP 000` | `curl` de Git Bash n'arrive pas à se connecter (certificats) | Vérification avec `fetch` de Node : HTTP 200, la clé Brevo est acceptée |
+| Fichiers en fins de ligne mélangées (LF et CRLF) | Insertion de lignes par `sed` | Tous les fichiers modifiés remis en CRLF |
+| `pnpm build` : `Export encountered an error on /connexion/whatsapp` · `ConfigError: Configuration manquante en production : TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY` | La page lisait la configuration **avant** le cookie : Next.js la pré-rendait au build, en mode production, où les clés Turnstile vides sont une erreur. La page publique avait le même défaut | Cookie lu d'abord sur `/connexion/whatsapp` ; bouton WhatsApp de la page publique dans un composant rendu à la demande (`connection()`). Build : OK |
+
+**Reste à faire / points d'attention** :
+- Relancer `pnpm dev` et `pnpm worker` pour que `WHATSAPP_ENABLED=false` soit pris en compte.
+- Une personne inscrite **uniquement par WhatsApp** (sans email) ne reçoit rien pendant la pause : l'accueil le lui dit. Ajouter un email depuis les Réglages n'existe pas encore.
+- `EMAIL_FROM` est une adresse Gmail : les emails risquent d'arriver dans les indésirables. Avant le lancement, utiliser un domaine à soi, authentifié dans Brevo (SPF, DKIM, DMARC).
+- Aucune migration : la colonne `Notification.channel` existait déjà.
+
+### 2026-12-05 · Étape 7 bis – Abonnements (CanalBox) et messages choisis par service
+**Type** : Fonctionnalité · Données · Sécurité
+**Commit** : `3e83214` – add:Étape 7 bis – Abonnements (CanalBox) et messages choisis par service (branche `etape-7bis-canalbox`, créée depuis `etape-7-automatisation` à `6c7470f`)
+
+**Quoi** :
+- **Fournisseur CanalBox** (`src/core/providers/canalbox/`, famille `SUBSCRIPTION`) : lit la page de réabonnement `canalbox.ppay.link/<code>` (plateforme pawaPay), qui contient `var globalData = {…}`. On en tire la date de fin, l'état de la connexion (Active / Inactive), la formule, le débit, le prix d'un mois et le nom masqué. Le code peut être tapé ou collé avec le lien entier. Le bouton « Renouveler » ouvre directement cette page de paiement.
+- 9 pages enregistrées **aux données fictives** (`fixtures/`) : nominale, coupée, lien collé, code inconnu, erreur inconnue, page sans données, date illisible, page d'un autre box, panne. Le test de contrat commun accepte désormais les abonnements (`expect.state`).
+- **Rappels d'abonnement** : J-7, J-3, J-1, le jour J (`reminders.daysBefore: [7, 3, 1, 0]`), puis « ⛔ abonnement expiré… Renouvelez-le » et « ✅ renouvelé jusqu'au … ». Jamais « en retard » (`reminderFor`) ni « nouvelle facture » (`preferenceFor` : `appeared` d'un `RENEWAL` → aucun message). « Expiré » n'est plus envoyé si l'abonnement a été renouvelé entre-temps. Un changement de formule avant paiement met à jour le montant.
+- **Deux cases par service** : `Follow.notifyNew` (« Nouvelle facture disponible ») et `Follow.notifyReminders` (« Rappel avant la date »), cochées par défaut. Migration `20261205120000_alertes_par_service`. Contrôlées dans `dispatchNotifications` (`followSwitchFor`), réglables sur la page du service (`serviceAlertsAction`), incluses dans « Télécharger mes données ».
+- **Page du service** : pour un abonnement, fin de l'abonnement, badge « Connexion active / coupée », formule et prix, bouton « Renouveler sur le site officiel ». Le nom de la référence vient du fournisseur (« Code de réabonnement »). À l'ajout, l'aperçu montre la date de fin au lieu de « aucune facture ».
+- `InvalidReferenceError` : on peut dire où retrouver sa référence (« sur votre lien de réabonnement CanalBox »).
+- Stockage : `ServiceAccount.state` est écrit en JSON pur (dates en texte ISO) ; `readSubscriptionState` relit la date en texte comme en `Date`.
+- Documentation : `documentation/idéé.md` (sections 7.7, 9.2, 11.6) et `documentation/pipeline.md` (étape 7 bis).
+
+**Pourquoi** : l'utilisateur veut des rappels avant la date de fin de ses services prépayés (CanalBox d'abord), et choisir service par service entre « facture disponible » et « rappel avant la date ». CanalBox n'a pas d'API, mais sa page de réabonnement contient les données sous forme de JSON. C'est le premier fournisseur de la famille `SUBSCRIPTION`, prévue depuis l'étape 5.
+
+**Décisions** :
+- CanalBox est classé en `SUBSCRIPTION` (date de fin), pas en `PREPAID`, réservé à un solde (compteur prépayé).
+- Le nom complet que la page affiche (`accountName`) n'est jamais lu : on garde seulement le nom déjà masqué par CanalBox.
+- La casse du code est gardée telle que saisie : l'utilisateur constate que le lien s'écrit toujours sous la forme « DBA08a87 ». La clé de compte l'ignore, donc deux personnes qui suivent le même box partagent le même compte.
+- Les références réelles fournies par l'utilisateur ne sont pas dans le dépôt : tous les exemples sont fictifs (`AB12cd34`).
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Code CanalBox inconnu : réponse « 200 OK » quand même | La page affiche son erreur dans un script (`var errorType = "VERIFY_ERROR_WRONG_BOX_NO"`) | Ce script est lu avant les données ; `WRONG_BOX` → « référence introuvable », toute autre erreur → « format inattendu » |
+| Risque : `state.expiresAt` (Date) mal enregistré dans une colonne JSON | Prisma attend du JSON pur | Aller-retour `JSON.stringify` avant l'écriture ; lecture tolérante (`readSubscriptionState`) |
+| `\d` devenu `d` dans `dispatch.ts` | Script d'édition passé par un heredoc (barres obliques inverses perdues, piège déjà connu) | Corrigé avec l'outil Edit |
+| Test « case décochée » : un message reçu quand même le 25/12 | C'était le **résumé du mois** (jour 25 par défaut), qui ne dépend pas de la case | Comportement voulu ; le test place le résumé le 15 |
+
+**Reste à faire / points d'attention** :
+- Appliquer la migration (`pnpm db:deploy`), puis `pnpm db:seed` (crée CANALBOX en BETA) et `pnpm kpoda activer CANALBOX`.
+- Tester avec un vrai code CanalBox depuis le site : « Ajouter un service » → CanalBox → « Vérifier ».
+- Page non officielle : elle peut changer sans préavis. L'alerte « fournisseur en panne » de l'étape 7 le signalera. Idéalement, demander un jour à CanalBox ou pawaPay si cet usage leur convient.
+- Le résumé du mois parle encore de « factures » pour un abonnement (« 1 facture ») : formulation à revoir avec les modèles Meta (étape 8).
+
+---
+
+### 2026-12-04 · Tester l'application depuis un téléphone (tunnel)
+**Type** : Configuration
+**Commit** : `6c7470f` – add: Tester l'application depuis un téléphone (tunnel) (même commit que l'étape 7)
+
+**Quoi** :
+- `next.config.ts` : si `APP_URL` n'est pas `localhost`, son hôte est ajouté à `allowedDevOrigins` et à `experimental.serverActions.allowedOrigins`.
+- `.env.example` : mode d'emploi du tunnel.
+
+**Pourquoi** : l'utilisateur voulait ouvrir le site sur son téléphone. Le transfert de port de l'éditeur Antigravity échoue (`spawn …\code-tunnel.exe ENOENT` : l'outil de tunnel n'est pas installé avec l'éditeur). On passe donc par un tunnel ngrok à adresse fixe, qui servira aussi au webhook WhatsApp de Meta (étape 8).
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `Unable to forward localhost:3000. spawn …\code-tunnel.exe ENOENT` | Le transfert de port de l'éditeur s'appuie sur `code-tunnel.exe`, absent de l'installation | Tunnel ngrok indépendant de l'éditeur |
+| Risque : formulaires refusés et fichiers de développement bloqués depuis l'adresse du tunnel | Next.js ne fait confiance qu'à `localhost` (protection CSRF des Server Actions, `allowedDevOrigins`) | Hôte d'`APP_URL` autorisé, et lui seul |
+
+---
+
+### 2026-12-04 · Étape 7 – Automatisation (worker pg-boss, rappels WhatsApp, purge, surveillance)
+**Type** : Fonctionnalité · Données · Sécurité
+**Commit** : `6c7470f` – add: Tester l'application depuis un téléphone (tunnel) (branche `etape-7-automatisation`, créée depuis `develop` à `ec425ef` ; ce commit contient aussi l'étape 7)
+
+**Quoi**
+- **Noyau des notifications** (`src/core/notifications/`) :
+  - `schedule.ts` : créneau d'envoi de chaque personne, de l'heure choisie jusqu'à 20 h ; résumé du mois le jour choisi, rattrapé 2 jours au plus.
+  - `compose.ts` : textes simples, une ligne par échéance, avec un lien « Payer » (`/p/…`). Jamais de référence abonné ni de nom de titulaire.
+  - `dispatch.ts` : chaque événement est envoyé, écarté ou mis en attente. Ce qui part pour une personne est regroupé en un seul message, résumé du mois compris. Les proches ont leur propre message (avec STOP). Un envoi en échec est réessayé 3 fois au plus.
+  - `invitations.ts` : invitation des destinataires avec les boutons [Accepter] / [Refuser], une seule fois, de 8 h à 20 h.
+  - Stockage mémoire de référence.
+- **Tâches du noyau** (`src/core/automation/`) :
+  - comptes à synchroniser ;
+  - échéances manuelles et rappels du jour ;
+  - durées de conservation ;
+  - seuils de la surveillance (sécurité et fournisseurs).
+- **Stockage PostgreSQL** : `src/lib/stores/notifications.ts` et `src/lib/stores/automation.ts` (sélections, purge, comptages).
+- **Worker** (`worker.ts`, `src/jobs/`) : 9 tâches pg-boss à l'heure du Bénin.
+  - Toutes les 15 min : `plan-sync` (qui met en file `sync-account`, une à la fois par fournisseur), `dispatch-notifications` et `send-invitations`.
+  - Chaque jour : `generate-manual-dues` (4 h), `daily-reminders` (7 h 30), `retention-purge` (2 h 30).
+  - `security-watch` toutes les 5 min, `provider-health` chaque heure.
+  - Alertes : journal, audit `security.alert`, et WhatsApp au numéro `ADMIN_ALERT_PHONE`, au plus une par heure et par sujet.
+  - Commandes : `pnpm worker` et `pnpm worker:start`.
+- **Bot** : réponses aux invitations et mot STOP (aussi « Arrêt »).
+- **Simulateur WhatsApp** : la boîte d'envoi est un fichier du dossier temporaire du système, pour voir aussi les messages envoyés par le worker.
+- **Données** : migration `20261204210000_automatisation`, **non appliquée** (`pnpm db:deploy`).
+  - Nouvelle table `EventDelivery` : une trace par événement et par personne, qui empêche tout doublon.
+  - `Notification` : `messageText` 🔒 (chiffré, avec une contrainte CHECK), `dedupeKey`, `attempts`.
+  - `Contact.invitedAt`, et un index `AuditLog(action, createdAt)`.
+- **Suppression de compte** : efface aussi les traces `EventDelivery`.
+- **Tests** : `tests/core/notifications.test.ts` (15 tests, dont la simulation de 7 jours). Total : 259 tests ; types, lint et `pnpm build` sans erreur.
+
+**Pourquoi** : étape 7 du pipeline. L'utilisateur voulait aussi que les messages partent automatiquement au jour et à l'heure choisis, sans passer par le bot.
+
+**Décisions**
+- L'« heure des messages » des réglages s'applique à tous les messages, pas seulement au résumé du mois. Les heures silencieuses (20 h – 8 h) ne concernent que les messages sans heure choisie, et `QUIET_HOURS` est retiré de `.env.example`.
+- Une personne qui commence à suivre un compte ne reçoit pas les événements d'avant : sinon, elle recevrait « nouvelle facture » juste après l'avoir ajoutée.
+- Un « J'ai payé » déclaré par la personne ne déclenche pas de message « réglée ».
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `This module cannot be imported from a Client Component module` en lançant un module serveur avec `tsx` | Le paquet `server-only` lève une erreur hors de Next.js | Worker lancé avec `--conditions=react-server`, qui charge la version vide de `server-only` |
+| Le simulateur n'aurait pas vu les messages du worker | Boîte d'envoi en mémoire, propre à chaque processus | Boîte d'envoi dans un fichier partagé (développement seulement) |
+| Textes du bot coupés et expression régulière STOP cassée (`\s` devenu `s`) | Les barres obliques inverses étaient perdues dans un script d'édition passé par la console | Corrigé directement dans le fichier ; plus de scripts de ce type pour du code contenant `\` |
+| Tests : montants différents alors que le texte semblait identique | Espaces insécables de `formatFcfa` | Comparaison après normalisation des espaces |
+| Simulation de 7 jours : `Test timed out in 5000ms` avec toute la suite | 672 quarts d'heure, plus longs que le délai par défaut quand les tests tournent en parallèle | Délai du test porté à 60 s |
+| Lint : `security/detect-non-literal-fs-filename` | Chemin de la boîte d'envoi calculé | Exception commentée (chemin fixe, développement seulement) |
+
+**Reste à faire / points d'attention**
+- Appliquer la migration (`pnpm db:deploy`), puis lancer `pnpm worker` sur une base qui accepte plusieurs connexions : la base locale `prisma dev` n'en accepte qu'une.
+- Étape 8 : avec la vraie API Meta, il faudra des modèles approuvés pour écrire en premier ; les textes de `compose.ts` servent de base.
+- Le numéro d'astreinte `ADMIN_ALERT_PHONE` est à renseigner pour recevoir les alertes sur WhatsApp.
+
+---
+
+### 2026-12-04 · Configuration locale : emails (Brevo) et connexion Google
+**Type** : Configuration
+**Commit** : `ec425ef` – add: Configuration locale : emails (Brevo) et connexion Google (seule cette entrée est commitée ; le fichier `.env` ne l'est jamais)
+
+**Quoi** :
+- Ajout dans `.env` des variables Google, Brevo, WhatsApp et Turnstile, laissées vides au départ.
+- L'utilisateur a rempli `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `BREVO_API_KEY` et `EMAIL_FROM` (adresse validée dans Brevo).
+- Formats vérifiés sans lire les valeurs : ID Google en `.apps.googleusercontent.com`, clé Brevo en `xkeysib-`, `EMAIL_FROM` au format `Nom <adresse>`, `APP_URL` à `http://localhost:3000`.
+
+**Pourquoi** : rendre la connexion par Google et par code email réellement utilisable. Sans ces clés, le bouton Google est masqué et le code email ne s'affiche que dans le terminal.
+
+**Reste à faire / points d'attention**
+- WhatsApp (Meta) : reporté, faute de compte développeur Meta pour l'instant ; le simulateur `/simulateur-whatsapp` le remplace en développement.
+- Turnstile : à configurer avant la mise en production.
+- Production : ajouter l'URI de redirection Google du domaine définitif et authentifier le domaine d'envoi dans Brevo (SPF, DKIM, DMARC).
+
+---
+
+### 2026-12-04 · Étape 6 – Application web (inscription, services, réglages, mes données, pages publiques)
+**Type** : Fonctionnalité · Sécurité · Données
+**Commit** : `6d05974` – add: Étape 6 – Application web (inscription, services, réglages, mes données, pages publiques) (branche `etape-6-web`, créée depuis `develop` à `57b8b22`)
+
+**Quoi**
+- **Inscription en 3 étapes** (`src/app/(auth)/bienvenue/`) :
+  - `numero` : relier son numéro WhatsApp ;
+  - `service` : ajouter un premier service ;
+  - `rappels` : choisir le jour et l'heure des rappels ;
+  - `/accueil` renvoie vers l'inscription tant qu'elle n'est pas terminée.
+- **Vérification du numéro par message WhatsApp prérempli** (`src/core/auth/phone-verify.ts`, `src/bot/inbound.ts`) :
+  - la personne envoie « … Code : XXXX-XXXX », puis le bot demande « Oui, c'est moi » ;
+  - un numéro ne peut appartenir qu'à un seul compte ;
+  - la demande expire après 10 minutes, avec au plus 5 demandes par heure ;
+  - le changement est inscrit à l'audit (`phone.change`).
+- **Espace client** :
+  - accueil ;
+  - services : liste, ajout (vérifier, confirmer, corriger), détail avec historique et graphique des montants ;
+  - page d'une échéance, avec ses événements en phrases simples ;
+  - destinataires ;
+  - réglages : rappels, profil, numéro WhatsApp ;
+  - aide : FAQ, état des fournisseurs, « Nous contacter ».
+- **Mes données** (`src/server/account/data-rights.ts`) :
+  - consentements (`analytics` oui par défaut, `model_training` et `marketing` non) ;
+  - export JSON (POST avec vérification de l'origine, 3 par jour) ;
+  - suppression du compte après avoir écrit « SUPPRIMER ». La suppression se fait en une transaction : données retirées ou anonymisées, compteurs que plus personne ne suit anonymisés, pseudonyme retiré des événements analytics, audit et `DataRequest` gardés.
+- **Liens de paiement** (`src/core/use-cases/payments.ts`, page publique `/p/[token]`) :
+  - jeton aléatoire, dont seule l'empreinte SHA-256 est stockée ;
+  - valable 30 jours ;
+  - la page n'affiche aucun nom, n'est pas indexée et n'envoie pas de référent au site du fournisseur.
+- **Pages publiques** : accueil, conditions, confidentialité (`legal-page.tsx`).
+- **Noyau** :
+  - `src/core/profile/` : rappels, profil, fin d'inscription et consentements ;
+  - `src/core/service-status.ts` ;
+  - `getDueDetail` et `describeDueEvent` ;
+  - nouvelles limites : `phoneVerifyStartPerUserHour`, `dataExportPerUserDay`, `supportTicketPerUserDay`, `paymentLinkPerUserDay` ;
+  - nouveaux événements analytics : `user.onboarded`, `settings.updated`, `support.contacted`, `account.deleted`.
+- **Actions serveur** : `src/server/actions/` (`services.ts`, `contacts.ts`, `account.ts`, `helpers.ts`). Chaque action vérifie la session et la limite par minute.
+- **Données** :
+  - `SupportTicket.firstMessage` est chiffré, avec une contrainte `CHECK` ;
+  - migration `20261204180000_application_web`, **non appliquée** : `pnpm db:deploy`.
+- **Commande** : `pnpm kpoda activer <CODE…|tous>` et `pnpm kpoda statut <CODE> <ACTIVE|BETA|DISABLED>`. Les fournisseurs créés en BETA ne sont visibles que des testeurs.
+- **Tests** :
+  - `tests/core/profile.test.ts` et `tests/core/service-status.test.ts` (nouveaux) ;
+  - nouveaux blocs dans `auth.test.ts` et `use-cases.test.ts` ;
+  - total : 243 tests ; `pnpm build` réussi (42 pages).
+
+**Pourquoi** : étape 6 du pipeline. Critère de fin : une personne peu à l'aise avec le numérique ajoute seule sa facture SBEE en moins de 3 minutes. D'où une seule action principale par écran, des phrases simples et la photo d'aide pour trouver sa référence.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| TS : arguments de `AuthError` inversés | La signature est `(reason, userMessage)` | `new AuthError("inactive_account", "Compte introuvable.")` |
+| Test d'un montant en échec alors que le texte semblait identique | `formatFcfa` utilise des espaces insécables | L'attendu est calculé avec `formatFcfa(...)` |
+| TS1002 « Unterminated string literal » dans `src/bot/inbound.ts` | Les textes du bot contenaient de vrais sauts de ligne | Remplacés par `\n\n` |
+| Erreur Next : un fichier `"use server"` ne peut exporter que des fonctions async | `DELETE_CONFIRMATION` était exportée depuis `actions/account.ts` | Constante déplacée dans `src/server/account/data-rights.ts` |
+| Expression régulière avec le drapeau `v` refusée | Cible de compilation | Fonction `withoutControlChars` |
+| Lint : paramètre `_prev` inutilisé | `startPhoneVerificationAction` n'est pas liée à un formulaire | Paramètre retiré |
+| Accessibilité : barres du graphique focalisables dans un bloc `aria-hidden` | `tabIndex` sur les barres | `tabIndex` retiré ; un tableau est lu par les lecteurs d'écran |
+| L'écran d'attente de la vérification du numéro continuait d'interroger le serveur | La boucle ne regardait pas l'expiration | Arrêt dès que la demande a expiré |
+
+**Reste à faire / points d'attention**
+- Appliquer les migrations `20261204120000_moteurs_cas_usage` (si pas déjà fait) et `20261204180000_application_web` sur chaque base : `pnpm db:deploy`.
+- Rendre les fournisseurs visibles : `pnpm kpoda activer tous`.
+- Code de repli par modèle WhatsApp (OTP) pour relier un numéro : étape 8.
+- Invitations des destinataires : elles restent « en attente » jusqu'à l'envoi (étapes 7 et 8).
+- « Recevoir sur WhatsApp » ouvre wa.me avec « Mes factures », que le bot traitera à l'étape 8.
+- En cas d'erreur, le formulaire d'invitation se vide : React réinitialise les formulaires après une action.
+
+---
+
+### 2026-12-04 · Étape 5 – Moteurs, cas d'usage, analytics ; fournisseur « Abonnement »
+**Type** : Fonctionnalité · Sécurité · Données
+**Commit** : `57b8b22` – add: Étape 5 – Moteurs, cas d'usage, analytics ; fournisseur « Abonnement » (branche `etape-5-moteurs`, créée depuis `develop` à `e484176`)
+
+**Quoi**
+- `src/core/engines/` (fonctions pures) :
+  - `bills.ts` : apparue, payée en partie, réglée, rouverte. Délai de grâce de 7 jours après un « J'ai payé » sur une facture.
+  - `manual.ts` : échéances à 7 jours, récurrence mensuelle, trimestrielle, annuelle ou unique, jour 1 à 28, au plus 24 échéances rattrapées d'un coup.
+  - `reminders.ts` : J-3, jour J, J+1, J+8, J+15 ; un seul rappel par passage, clé de déduplication, jours à l'heure du Bénin.
+  - `subscription.ts` (préparé) et `circuit-breaker.ts` (plus de 30 % de comptes vidés, au moins 10 comptes).
+- `src/core/use-cases/` : addService, previewService, refreshAccount, updateFollow, unfollowService, revealHolderName (bouton « œil »), getSummary, getServiceHistory, markDuePaid, contacts (inviter, répondre, STOP, retirer), syncAccount, runManualSchedule, scanReminders, settledNotificationsHeld. Stockage mémoire de référence.
+- `src/core/analytics/` : plan de suivi typé, schémas **stricts**, pseudonyme ou aucun rattachement en cas d'opposition ; une panne d'enregistrement ne bloque jamais l'action.
+- `src/lib/stores/services.ts` (PostgreSQL, `applyChanges` en une transaction) et `src/server/services/deps.ts` (`serviceDeps()`).
+- Migration `20261204120000_moteurs_cas_usage` : `SyncRun.openBefore`, index `Contact.addressHash`. **Non appliquée** : `pnpm db:deploy`.
+- Fournisseur manuel `ABONNEMENT` 🔁 (catégorie `subscription`) ; limite `contactInvitePerUserDay` ; `maskName` déplacé dans `src/core/format/name.ts`.
+- Tests : `tests/core/engines.test.ts` et `tests/core/use-cases.test.ts`, avec les scénarios complets demandés par le pipeline. Total : 222 tests.
+
+**Pourquoi** : étape 5 du pipeline. Demandes de l'utilisateur :
+- nom du titulaire masqué par défaut, avec un bouton « œil » pour l'afficher. Le nom complet n'est envoyé qu'au clic, après vérification que la personne suit ce compteur ;
+- ajouter « Abonnement » aux fournisseurs.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `PARSE_ERROR Invalid Character` sur `tests/core/use-cases.test.ts` | La session s'est coupée pendant l'écriture : fichier rempli d'octets nuls | Fichier supprimé puis réécrit ; vérification qu'aucun autre fichier n'était touché |
+| Test STOP : `expected … /choisi de ne pas recevoir/ but got 'Conflit : invitation refusée'` | `toThrow(regex)` lit le message technique, pas `userMessage` | Test corrigé (`toMatchObject({ userMessage })`) |
+| TS2322 sur `serviceAccount.updateMany` (`state: null`) | Un champ JSON n'accepte pas `null` : il faut `Prisma.DbNull` | `state` séparé et converti par `json()` |
+| Risque relevé en relecture : retirer un destinataire qui a dit STOP permettait de le réinviter | Suppression de la ligne qui portait le refus | Un refus reste enregistré ; un STOP bloque les invitations de tout le monde |
+| Risque relevé en relecture : une donnée personnelle ajoutée par erreur à un événement analytics aurait été retirée en silence | `z.object` ignore les clés inconnues | `z.strictObject` : erreur dès les tests |
+| `-0` dans `daysLate` | `-calendarDaysFrom(...)` vaut `-0` le jour même | `calendarDaysFrom(dueDate, now)` |
+
+**Reste à faire / points d'attention**
+- Appliquer la migration (`pnpm db:deploy`) sur chaque base.
+- Option « double confirmation » (`PAID_DOUBLE_CHECK`) non codée.
+- Envoi des invitations et des rappels : étape 7 (worker).
+
+### 2026-12-04 · Étape 4 – Fournisseurs : contrat, SBEE, SONEB, échéances manuelles, diagnostic
+**Type** : Fonctionnalité · Sécurité · Documentation
+**Commit** : `e484176` – add: Étape 4 – Fournisseurs : contrat, SBEE, SONEB, échéances manuelles, diagnostic (sur `develop`)
+
+**Quoi**
+- `src/core/providers/contract.ts` : contrat commun (`ProviderDefinition`, `ProviderField` avec exemple fictif, `NormalizedDue`, `FetchResult`, `ProviderContext` avec `http` et `now`), `defineProvider`, `parseIdentifiers` (normalise puis vérifie le format ; sinon `ValidationError`), `isAutomatic`.
+- `src/core/providers/_service-public-bj/` : base commune SBEE / SONEB. Traduction des réponses (tableau dans idéé.md §3), normalisation (clés en majuscules ou minuscules, nombres ou texte), montants entiers ≥ 0, dates UTC vérifiées, titre « Facture d'octobre 2026 », doublons retirés, factures soldées ignorées, nom du titulaire nettoyé.
+- `sbee/`, `soneb/` (une définition chacun + 10 fixtures fictives ou capturées), `manual/` (LOYER, SCOLARITE, TONTINE, AUTRE), `registry.ts` (`providers`, `findProvider`, `getProvider`, codes vérifiés et uniques).
+- `src/core/errors.ts` : `InvalidReferenceError` (INVALID_REFERENCE) et `ProviderFormatError` (PROVIDER_FORMAT).
+- `src/lib/providers/http.ts` : GET HTTPS seulement, sans redirection, délai de 15 s, requêtes espacées par hôte (`PROVIDER_MIN_INTERVAL_MS`), réponse limitée à 1 Mo, User-Agent générique ; toute erreur réseau devient `ProviderUnavailableError`.
+- `src/lib/providers/catalog.ts` + `prisma/seed.ts` : la table Provider est synchronisée depuis le registre (création en BETA ; statut et ordre réglés dans l'admin jamais écrasés ; codes orphelins signalés). La liste codée en dur du seed est supprimée.
+- `scripts/kpoda.ts` (`pnpm kpoda providers`, `pnpm kpoda sync <CODE> <référence>`) : interroge le fournisseur sans rien écrire en base, nom du titulaire masqué.
+- Tests : `tests/providers/contract.test.ts` (contrat commun appliqué à tout le registre, rejeu des fixtures, invariants : montants entiers, BILLS non soldées, `externalId` unique, aucun nom ni référence dans `raw`) et `tests/lib/provider-http.test.ts`. Total : 166 tests.
+- Documentation : pipeline.md (étape 4 cochée), idéé.md §3 (points vérifiés, réponses constatées, tableau de traduction) et §19 (format des fixtures, étape `pnpm kpoda sync`).
+
+**Pourquoi** : étape 4 du pipeline. Ajouter un fournisseur ne demande plus qu'un dossier et une ligne dans le registre, sans migration.
+
+**Constats sur l'API (2026-12-04)**
+- Référence inconnue : HTTP 200 avec `error.code = SUBSCRIBER_NOT_EXIST` ; référence mal formée : HTTP 400 `INVALID_SUBSCRIBER` (SBEE et SONEB).
+- Pages officielles : pas de préremplissage possible (application d'une seule page, aucun paramètre lu) ; la référence sera affichée avec un bouton « Copier ».
+- `pnpm kpoda sync` a lu et normalisé une facture réelle SBEE et une facture réelle SONEB (références fournies par l'utilisateur, non conservées dans le dépôt).
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `curl` : `SEC_E_ILLEGAL_MESSAGE` vers soneb-api.service-public.bj | Le TLS de Windows (schannel) refuse la négociation avec ce serveur | Sondage avec `fetch` de Node, qui fonctionne (c'est aussi ce qu'utilise l'application) |
+| Test « retire le nom et la référence de raw » : `ProviderFormatError … n° de facture (piecab) invalide` | Le test utilisait un n° de facture trop court (« FE1 ») | Test corrigé (« FE0001 ») ; la règle (4 à 40 caractères) est gardée |
+| `pnpm kpoda sync SBEE …` : « référence introuvable » | Faute de frappe dans la référence essayée (un chiffre) | Avec la bonne référence, la facture s'affiche ; le message d'erreur était le bon |
+| `pnpm kpoda` coupé par un délai de 60 s | Démarrage de `tsx` lent sur ce poste (environ 28 s) ; pas de blocage | Aucune ; prévoir ce délai |
+| Vraie référence SBEE, vrais n° de facture et référence SONEB d'exemple présents dans idéé.md §3, `field-with-help.tsx` et `tests/lib/logger.test.ts` | Exemples copiés de vraies réponses lors de la découverte de l'API | Remplacés par des valeurs fictives (`123456789012AB`, `987654321098AB`, `FE900000000001`…). ⚠️ Elles restent dans l'historique git déjà poussé. |
+
+**Reste à faire / points d'attention**
+- Photos d'aide `public/aide/sbee-reference.jpg` et `soneb-reference.jpg` (référencées par les champs, pas encore fournies).
+- Lancer `pnpm db:seed` sur chaque base pour passer au catalogue issu du registre.
+- Limitation de débit de l'API non testée (volontairement).
+- Données réelles dans l'historique git : décider s'il faut réécrire l'historique (opération lourde sur un dépôt partagé) ou l'accepter.
+
+### 2026-12-03 · Étape 3 – Authentification : Google, code email, WhatsApp, sessions
+**Type** : Sécurité · Fonctionnalité · Données · Dépendances
+**Commit** : `afb891d` – fix: Étape 3 – Authentification : Google, code email, WhatsApp, sessions (sur `develop`)
+
+**Quoi**
+- **Décisions** : envoi des emails par **Brevo** ; connexion WhatsApp codée et testée avec un **simulateur** en attendant le numéro de test Meta (choix de l'utilisateur, 2026-12-03).
+- **Base** : deux migrations appliquées sur la base en ligne, sans écart avec le schéma.
+  - `20261203160000_authentification` :
+    - `User` : numéro facultatif, plus `email` 🔒, `emailHash` et `emailVerifiedAt` ;
+    - nouveau modèle `AuthIdentity` ;
+    - `AuthToken` : `phoneHash` renommé `targetHash`, plus `channel`, `target` 🔒, `browserHash`, `device`, `userId` et `confirmedAt` ;
+    - `Session.method` ;
+    - `StaffUser.email` renommé `workEmail` ;
+    - contraintes CHECK : `User_email_chiffre`, `AuthToken_target_chiffre`, et deux listes de valeurs autorisées (`method`, `channel`).
+  - `20261203170000_noms_champs_chiffres` : `TicketNote.body` et `CannedResponse.body` deviennent `text`.
+- **Noyau** `src/core/auth/` (pur, testé sans base) :
+  - `login-code.ts` : code à 6 chiffres par email ou WhatsApp, 10 min, 5 essais, usage unique, lié à sa cible. Limites par adresse, numéro et IP ; blocage 1 h après 10 codes faux par adresse ou numéro, ou 20 par IP.
+  - `whatsapp-login.ts` : message prérempli → confirmation « Oui, c'est moi » par le titulaire → session pour le seul navigateur qui a lancé la demande.
+  - `google.ts` : émetteur, audience, expiration et adresse vérifiée exigée.
+  - `accounts.ts` : rattachement, une même adresse donnant le même compte ; jamais d'adresse ou de numéro non prouvé.
+  - `sessions.ts` : jeton de 256 bits haché, 30 jours glissants, révocation.
+  - `identity.ts` (email, appareil) et `memory-store.ts`.
+- **Consentements** `src/core/consent/` : conditions et confidentialité obligatoires, versionnées ; amélioration par l'IA facultative et décochée.
+- **Serveur** :
+  - `src/lib/stores/auth.ts` (PostgreSQL, opérations « une seule fois » atomiques) ;
+  - `src/lib/config.ts` : clés lues à l'usage ; mode local en développement, toutes obligatoires en production ;
+  - `src/server/auth/` (dépendances, cookies, session avec `cache`, Google via Arctic, Turnstile, demandes en cours) ;
+  - `src/server/actions/auth.ts` ;
+  - `src/lib/safe-path.ts` (pas de redirection ouverte) et `src/lib/login-errors.ts`.
+- **Canaux** :
+  - `src/channels/email` : Brevo, ou le terminal en développement ;
+  - `src/channels/whatsapp` : signature du webhook, lecture des messages, envoi via la Cloud API ou une boîte en mémoire ;
+  - `src/bot/inbound.ts` : connexion uniquement, idempotent, limité.
+- **Écrans** :
+  - `/connexion` (Google, WhatsApp, code email), `/connexion/code`, `/connexion/whatsapp` (avec repli « recevoir un code ») ;
+  - routes `/connexion/google` et `/connexion/google/retour` ;
+  - `/bienvenue` (conditions) ;
+  - `/parametres` (apparence, déconnexion) et `/parametres/appareils` ;
+  - espace client protégé par la mise en page ;
+  - `src/proxy.ts` ; webhook `/api/webhooks/whatsapp` ;
+  - simulateur `/simulateur-whatsapp`, en développement seulement.
+- **Tests** : `tests/core/auth.test.ts` (33 tests, dont les tests d'attaque de la pipeline) et un test qui vérifie que chaque nom de champ chiffré est unique dans le schéma. 109 tests au vert. `pnpm db:check-security` vérifie aussi les deux nouvelles contraintes.
+- **Dépendance** : `arctic` ^3.7.0.
+
+**Pourquoi** : étape 3 de la pipeline (décision D15) : se connecter sans mot de passe, de la façon que chacun connaît, sans affaiblir la sécurité des comptes.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Conflit de noms : un `User.email` chiffré aurait cassé `StaffUser.email` (filtres refusés) | L'extension de chiffrement reconnaît un champ par son nom seul | `StaffUser.email` renommé `workEmail` (table vide) ; test permanent d'unicité des noms |
+| Le test d'unicité a révélé une erreur existante : `TicketNote.body` et `CannedResponse.body` portaient le nom du champ chiffré `Message.body` | Même cause, présente depuis l'étape 1 ; une note créée depuis un ticket aurait été refusée | Migration `20261203170000_noms_champs_chiffres` : colonnes renommées `text` |
+| Fonctions de lecture des cookies exportées depuis un fichier `"use server"` | Toute fonction exportée d'un tel fichier devient une action appelable depuis le navigateur | Déplacées dans `src/server/auth/pending.ts` (`server-only`) |
+| Message d'erreur en clair dans l'adresse de `/connexion` | Un lien piégé aurait pu afficher un faux message (« appelez le … ») sur le site | Seuls des codes connus passent dans l'adresse (`src/lib/login-errors.ts`) |
+| Risque d'hameçonnage de la connexion WhatsApp | Un tiers peut faire envoyer son propre code par la victime | Confirmation « Oui, c'est moi » avec le nom de l'appareil ; seul le numéro expéditeur peut confirmer |
+| Build : `Error occurred prerendering page "/connexion/google"` puis `ConfigError: Configuration manquante en production` | Avec `cacheComponents`, une route `GET` qui ne lit pas la requête avant la configuration est pré-rendue au build ; or le build tourne en mode production, où toutes les clés sont exigées | `await connection()` en tête des routes `GET` (Google, webhook) : exécutées seulement à la requête. Les clés restent obligatoires au démarrage en production, mais plus au build (la CI n'en a pas) |
+| En développement, après connexion : `Route "/accueil": Next.js encountered the unstable value new Date() while prerendering` (signalé par l'utilisateur) | Navigations instantanées (Next 16.3+) : la page est aussi pré-rendue par session, cookies disponibles ; la validation de session lisait alors l'heure pendant ce pré-rendu | `await io()` (`next/cache`) dans `getCurrentSession()` avant la validation : elle ne s'exécute qu'à la requête. Couvre aussi les pages qui lisent l'heure après la session (« Mes appareils ») |
+| `TS2554` dans un test (`consents.append`) | Paramètre `channel` oublié | Corrigé |
+| Lint : `security/detect-non-literal-fs-filename` sur la lecture du schéma dans un test | Chemin construit à partir de `import.meta.url` | Commentaire de justification (chemin fixe du dépôt) |
+| Couleur WhatsApp `#1F8F4E` : contraste de 4,1 avec le blanc | Sous le seuil de 4,5 (WCAG AA) | `#157A3F` (contraste 5,4) |
+
+**Reste à faire / points d'attention**
+- **Activer les services** (aucune clé dans le dépôt) :
+  - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, avec l'URI de retour `<APP_URL>/connexion/google/retour` ;
+  - `BREVO_API_KEY`, plus SPF, DKIM et DMARC sur le domaine ;
+  - `TURNSTILE_*` ;
+  - `WA_*` et le modèle « Authentication » `kpoda_code_connexion` approuvé par Meta.
+- Le webhook traite les messages directement ; la file pg-boss arrive avec l'étape WhatsApp.
+- Non fait à cette étape : alerte WhatsApp « nouvel appareil connecté » (securite.md 4.1, échange de carte SIM), en-têtes CSP avec nonce (3.2, à prévoir avant l'ouverture, Turnstile compris), purge des `AuthToken` expirés (tâche planifiée), connexion de l'équipe (`/admin` renvoie 404 en production).
+- `AUTH_SECRET` n'est plus utilisé : les sessions reposent sur des jetons aléatoires hachés en base.
+
+### 2026-12-03 · Étape 2 – Design system : thème clair/sombre, composants, mises en page
+**Type** : Design · Fonctionnalité · Dépendances
+**Commit** : `84ae3f6` – fix: Étape 2 – Design system : thème clair/sombre, composants, mises en page (branches `etape-2-design-system` et `develop`)
+
+**Quoi**
+- **Thème clair / sombre** :
+  - `src/lib/theme.ts` : préférence « Automatique / Clair / Sombre » mémorisée dans le navigateur (`kpoda-theme`) ;
+  - script d'en-tête (`theme-script.tsx`) qui applique le thème avant le premier affichage, sans flash (méthode du guide Next.js) ;
+  - `theme.tsx` : hooks `useThemePreference` et `useResolvedTheme` (`useSyncExternalStore`), `ThemeWatcher` ;
+  - `ThemeSwitcher` : trois tuiles radio natives.
+- **shadcn/ui** : card, input, label, sonner, tabs, separator, skeleton, radio-group, badge, dialog, sheet. Bouton, champ et carte adaptés à la charte : 48 px de haut, texte 16 px, arrondis 12/16 px, ombre douce en clair et aucune en sombre (`--shadow-card`).
+- **Règle d'affichage d'une échéance** (`src/core/due-display.ts`) : Réglée, À payer, Bientôt (≤ 3 jours), En retard, Expiré, Indisponible. Une seule règle pour le web, le bot et les rappels.
+- **Composants Kpoda** (`src/components/kpoda/`) : `StatusBadge` (toujours couleur + icône + mot), `Amount`, `CategoryIcon`, `Wordmark`, `TotalCard`, `ServiceCard` (toute la carte cliquable, actions à part), `ProviderTile` (lien ou radio de formulaire), `FieldWithHelp` (aide dépliable sans JavaScript, `aria-describedby`), `SyncStamp`, `BottomNav` et `TopNav`, `SkipLink`.
+- **Mises en page** :
+  - `(public)` : en-tête avec « Se connecter », pied « Kpoda – développé par lk.corp solution » ;
+  - `(auth)` : une colonne centrée ;
+  - `(app)` : en-tête, plus barre du bas sur mobile ou navigation dans l'en-tête sur écran large.
+- **Page de démonstration** `/design` (`src/app/(dev)/design`) : tous les composants avec des données fictives et des dates fixes. Elle renvoie une 404 en production.
+- **Tests** : `tests/core/due-display.test.ts`, `tests/lib/theme.test.ts`. On vérifie notamment que le script d'en-tête donne le même résultat que `resolveTheme`. 68 tests au vert (dont `tests/core/app-nav.test.ts`).
+
+**Pourquoi** : poser une base visuelle commune avant les écrans réels (étapes 3 et suivantes), conforme à la charte v1.1 : lisible pour un public peu habitué au numérique, accessible, dans les deux modes.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `shadcn add sonner` a installé `next-themes` | Le composant généré dépend de next-themes | `sonner.tsx` réécrit sur `useResolvedTheme`, `next-themes` désinstallé (une seule source de vérité pour le thème) |
+| Risque de flash du mode sombre vers le clair à l'hydratation | Le premier `ThemeWatcher` réappliquait l'état React, encore à « system » au premier rendu | `ThemeWatcher` relit `localStorage` au lieu de l'état |
+| Icônes Lucide sous d'anciens noms (alias) | Alias dépréciés dans lucide-react 1.x | Noms canoniques (`CircleCheck`, `TriangleAlert`, `House`…) |
+| Pages provisoires illisibles en sombre | `PagePlaceholder` utilisait `text-ink` / `text-ink-soft`, des couleurs du mode clair uniquement | Passage à `text-foreground` / `text-muted-foreground` ; le `<main>` est maintenant fourni par les mises en page |
+| Build : `Route "/echeances/[id]": Next.js encountered URL data usePathname() in a Client Component outside of <Suspense>` (`CLIENT_HOOK_DYNAMIC`) | Avec `cacheComponents`, l'adresse d'une page à paramètre inconnu au build n'existe qu'à la requête ; la navigation de `(app)` la lisait hors `<Suspense>` | `BottomNav` et `TopNav` lisent `usePathname()` sous `<Suspense>` ; le repli est la même barre, sans onglet actif. Logique `isNavActive` testée (`tests/core/app-nav.test.ts`) |
+| Bouton-lien avec le `Button` Base UI | Base UI rend un `<button>` ; un lien demanderait `render` + `nativeButton={false}` | Les liens stylés en bouton utilisent `buttonVariants()` sur `<Link>` |
+
+**Reste à faire / points d'attention**
+- Valider `/design` à l'œil : clair et sombre, à 360 px de large (outils de développement du navigateur, mode appareil).
+- L'aide « Où trouver ma référence ? » attend des photos de factures anonymisées (étape 4).
+- La vérification de session dans `(app)` arrive à l'étape 3.
+
 ### 2026-12-03 · Étape 1 – Socle technique : chiffrement, formats, journaux, limites, audit
 **Type** : Sécurité · Fonctionnalité · Données
-**Commit** : non commité (branche `etape-1-socle`)
+**Commit** : `55da93b` – fix:tape 1 – Socle technique : chiffrement, formats, journaux, limites, audit · fusionné dans `main` par la PR #2 (`b56ab36`)
 
 **Quoi**
 - **Chiffrement** (`src/lib/crypto/`) :

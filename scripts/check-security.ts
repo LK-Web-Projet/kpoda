@@ -80,6 +80,26 @@ async function main() {
     ),
   );
 
+  await check("Base : une adresse email en clair est refusée (contrainte CHECK)", () =>
+    expectRejected(
+      () =>
+        inRollback(async (tx) => {
+          await tx.$executeRaw`INSERT INTO "User" ("id", "email", "emailHash") VALUES ('check-email', 'clair@example.com', 'check-email')`;
+        }),
+      /User_email_chiffre|check constraint/i,
+    ),
+  );
+
+  await check("Base : le destinataire d'un code en clair est refusé (contrainte CHECK)", () =>
+    expectRejected(
+      () =>
+        inRollback(async (tx) => {
+          await tx.$executeRaw`INSERT INTO "AuthToken" ("id", "kind", "channel", "target", "codeHash", "expiresAt") VALUES ('check-jeton', 'login_code', 'email', 'clair@example.com', 'x', NOW())`;
+        }),
+      /AuthToken_target_chiffre|check constraint/i,
+    ),
+  );
+
   await check("Application : un filtre sur un champ chiffré est refusé", () =>
     expectRejected(async () => {
       await db.user.findFirst({ where: { phone: testPhone } });

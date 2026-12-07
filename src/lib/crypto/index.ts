@@ -12,7 +12,7 @@ import { getSecrets } from "./keys";
 
 export { decrypt, DecryptionError, encrypt, isEncrypted, needsReencryption } from "./aead";
 export { ENCRYPTED_FIELDS, EncryptedFieldMisuseError, type EncryptedField } from "./fields";
-export { generateOtp, hashToken, randomToken, safeEqual } from "./hash";
+export { generateOtp, generateReadableCode, hashToken, randomToken, safeEqual } from "./hash";
 export { getSecrets, parseSecrets, SecretsConfigError, type Keyring, type Secrets } from "./keys";
 
 /** Chiffre une valeur sensible à la main (écritures imbriquées). */

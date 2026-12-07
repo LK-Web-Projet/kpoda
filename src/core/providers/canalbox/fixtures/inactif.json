@@ -1,0 +1,22 @@
+{
+  "description": "Abonnement coupé (Inactive), date de fin passée, formule Premium, jours offerts.",
+  "source": "Réponse fabriquée sur le modèle de la page réelle",
+  "reference": "AB12cd34",
+  "response": {
+    "status": 200,
+    "contentType": "text/html",
+    "body": "<!DOCTYPE html>\n<html lan g=\" en \">\n  <head>\n    <meta charset=\"utf-8\" />\n    <link href=\"/assets/css/bootstrap5.css\" rel=\"stylesheet\" />\n    <title></title>\n     <script>var globalData = {\"user\":{\"status\":\"Inactive\",\"previousOffer\":\"Premium\",\"name\":\"Awa Koff****\",\"inMoveProcess\":false,\"endDate\":\"2026-11-20\",\"currentCurrency\":\"XOF\",\"countrycodeValue\":\"BJ\",\"boxNumber\":\"ZTEG:AB12CD34\",\"freeDays\":3},\"offers\":[{\"price\":30000,\"name\":\"Premium\",\"description\":\"200Mb/s\",\"currentCurrency\":\"XOF\"},{\"price\":15000,\"name\":\"Start\",\"description\":\"50Mb/s\",\"currentCurrency\":\"XOF\"}],\"currentAmount\":{\"success\":true,\"previewDateTime\":\"2026-12-05 10:41:11\",\"oldOffer\":\"Start\",\"newOffer\":\"Start\",\"currentCurrency\":\"XOF\",\"currentCountryCode\":\"BJ\",\"currentBoxNumber\":\"ZTEG:AB12CD34\",\"amount\":\"30000\",\"accountName\":\"Awa KOFFI EXEMPLE\"},\"language\":\"fr\"}</script>\n  </head>\n  <body>\n    <div class=\"CenterContainer\"><img src=\"/assets/images/canalbox.svg\" id=\"canalBoxLogo\" /></div>\n    <script src=\"/assets/js/app.js\"></script>\n  </body>\n</html>\n"
+  },
+  "expect": {
+    "holderName": "Awa Koff****",
+    "state": {
+      "expiresAt": "2026-11-20",
+      "amount": 30000,
+      "title": "Réabonnement Premium (1 mois)",
+      "formula": "Premium",
+      "speed": "200Mb/s",
+      "active": false,
+      "freeDays": 3
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "description": "Serveur en panne : indisponible, nouvel essai plus tard.",
+  "source": "Réponse fabriquée",
+  "reference": "123456789012AB",
+  "response": {
+    "status": 503,
+    "contentType": "text/html",
+    "body": "Service Unavailable"
+  },
+  "expect": {
+    "error": "PROVIDER_UNAVAILABLE"
+  }
+}
