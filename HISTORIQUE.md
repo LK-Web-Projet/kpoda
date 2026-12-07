@@ -37,6 +37,34 @@
 
 ## Journal
 
+### 2026-12-07 · Une seule commande pour tout lancer : `pnpm lancer`
+**Type** : Configuration
+**Commit** : non commité
+
+**Quoi** :
+- `scripts/lancer.ts` (nouveau) et script `pnpm lancer` dans `package.json`. Dans un seul terminal :
+  1. vérifie `.env` (fichier présent, `DATABASE_URL` et `APP_URL` bien écrites), les dépendances et le client Prisma ;
+  2. démarre la base locale (`prisma dev`) si `DATABASE_URL` pointe vers `localhost`, et attend qu'elle réponde (60 s au plus) ;
+  3. applique les migrations en attente (`prisma migrate deploy`) ; s'arrête si elles échouent ;
+  4. lance ensemble le site (`next dev`), le worker (`tsx watch`) et le tunnel ngrok (seulement si `APP_URL` est une adresse `https` publique et que ngrok est installé).
+- Chaque ligne est préfixée par son programme (`[site]`, `[worker]`, `[tunnel]`…). `Ctrl+C` arrête tout ; si le site s'arrête, tout s'arrête ; si le worker ou le tunnel s'arrête, le site continue.
+- Options : `--sans-worker`, `--sans-tunnel`, `--sans-migration`. Avec la base locale, le worker n'est pas lancé (une seule connexion à la fois).
+- Le script n'affiche **jamais** une valeur de `.env` : le journal de ngrok est limité aux avertissements pour ne pas répéter l'adresse du tunnel.
+- Les programmes sont lancés directement avec Node (pas de `shell`), ce qui évite les soucis de `pnpm.cmd` sous Windows et permet de les arrêter proprement (`taskkill /T`, qui arrête aussi les programmes qu'ils ont lancés).
+- README : section « Une seule commande : `pnpm lancer` » et ligne dans le tableau des scripts. `pnpm dev` et `pnpm worker` restent disponibles séparément.
+
+**Pourquoi** : l'utilisateur veut une seule commande pour lancer le site, le worker et le reste, au lieu de plusieurs terminaux.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Lint : `security/detect-non-literal-fs-filename` sur `existsSync(path)` | Les chemins viennent d'une boucle sur la liste des programmes | Chemins fixes du projet : exception commentée sur cette ligne |
+| `prisma migrate status` : `P1001: Can't reach database server` (une fois) | Coupure isolée de la base en ligne, déjà connue | Relancer ; le script le rappelle si les migrations échouent |
+
+**Vérifié** : essai avec `--sans-worker --sans-migration` : site prêt sur http://localhost:3000, port libéré à l'arrêt. Lint OK.
+
+**Reste à faire / points d'attention** : pour un futur programme (ex. le webhook WhatsApp de l'étape 8 passe par le site et le tunnel, rien à ajouter), l'ajouter dans `scripts/lancer.ts`, étape 4.
+
 ### 2026-12-07 · Ménage des branches git
 **Type** : Configuration
 **Commit** : aucun (opération sur les branches, pas sur les fichiers)
