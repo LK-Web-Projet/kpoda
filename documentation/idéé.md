@@ -1321,7 +1321,8 @@ Un message part seulement si le type est activé dans les Réglages **et** la ca
 |---|---|
 | **Accueil** | Total à payer (en très grand), alertes de retard, une carte par service, prochaine échéance, bouton « Recevoir sur WhatsApp » |
 | **Services** | Liste + bouton central « Ajouter » |
-| **Service** (ex. SONEB – Maison Calavi) | État actuel (`display` du fournisseur), échéances en cours, **historique**, statistiques simples, [Actualiser] [Payer] |
+| **Service** (ex. SONEB – Maison Calavi) | État actuel (`display` du fournisseur), échéances en cours, **statistiques sur 12 mois** (total, moyenne, paiements à temps, plus haute / plus basse) avec [Voir toutes les statistiques], **historique**, [Actualiser] [Payer] |
+| **Mes dépenses** (`/depenses`) | Filtres : un service ou tous, période (3, 6, 12 mois, année en cours). Dépenses de la période et reste à payer, moyenne par mois et tendance par rapport à la période d'avant, facture la plus haute / la plus basse, paiements à temps, graphique mois par mois (avec détail), répartition par service. Accès depuis l'accueil et depuis chaque service |
 | **Échéance** | Montant, solde, période, dates, chronologie des événements, [J'ai payé] pour une échéance manuelle |
 | **Destinataires** | Ajouter (invitation WhatsApp), statut (en attente / actif / refusé), retirer |
 | **Paramètres** | Jour et heure du rappel, préférences, profil (commune, foyer) |

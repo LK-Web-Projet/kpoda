@@ -15,7 +15,7 @@ const production = process.env.NODE_ENV === "production";
 const SESSION_COOKIE = `${production ? "__Host-" : ""}kpoda-session`;
 const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
 
-const PROTECTED_PREFIXES = ["/accueil", "/services", "/echeances", "/destinataires", "/parametres", "/aide", "/bienvenue"];
+const PROTECTED_PREFIXES = ["/accueil", "/services", "/depenses", "/echeances", "/destinataires", "/parametres", "/aide", "/bienvenue"];
 
 const isProtected = (pathname: string) =>
   PROTECTED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));

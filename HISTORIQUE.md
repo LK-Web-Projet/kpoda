@@ -37,6 +37,50 @@
 
 ## Journal
 
+### 2026-12-09 · Statistiques de dépenses : page « Mes dépenses » et récap par service
+**Type** : Fonctionnalité
+**Commit** : non commité (branche `etape-8-whatsapp`)
+
+**Quoi** :
+- **Noyau** : `src/core/use-cases/spending.ts` (nouveau).
+  - `getSpendingStats` (autorisation : seulement ses services ; le service d'un autre donne NotFoundError) s'appuie sur `computeSpending` (calcul pur).
+  - Filtres : un service ou tous ; période de 3, 6 ou 12 mois glissants (mois en cours compris), ou « année » depuis janvier.
+  - Une facture compte dans le mois qu'elle concerne : mois de consommation, sinon mois de la date limite, sinon mois où Kpoda l'a vue. Annulées et expirées exclues.
+  - Résultats :
+    - dépenses de la période et reste à payer ;
+    - moyenne par mois (sur les mois qui ont des factures) et tendance par rapport à la période d'avant (rien n'est inventé s'il n'y a pas de période d'avant) ;
+    - facture la plus haute et la plus basse ;
+    - un point par mois ;
+    - répartition par service ;
+    - ponctualité : à temps, après la date limite, encore en retard, délai moyen de paiement (un jour de tolérance quand le paiement est détecté par la vérification du lendemain) ;
+    - `since` : début des données.
+- **Analytics** : événement `spending.viewed` (`via`, `place` page/service, période, filtré, nombre de services ; aucune donnée personnelle).
+- **Site** :
+  - page `src/app/(app)/depenses/page.tsx`, avec des filtres en liens (fonctionnent sans JavaScript, bouton retour du téléphone), 4 tuiles de chiffres clés, le graphique « Mois par mois » (une teinte, pas de barre pour un mois sans facture, montant du mois le plus cher écrit, bulle au survol ou au toucher, tableau pour lecteurs d'écran, détail dépliable), la répartition par service (barres horizontales triées) et une note sur le début de l'historique.
+  - Composants dans `src/components/kpoda/spending/`.
+  - Carte « Mes dépenses » sur l'accueil.
+  - Section « Statistiques » (12 mois) sur la page d'un service, avec « Voir toutes les statistiques » déjà filtré.
+  - Route protégée dans `src/proxy.ts`.
+  - Section de démonstration (données fictives) sur `/design`.
+- **Tests** : `tests/core/spending.test.ts`, 4 scénarios :
+  - totaux, mois, ponctualité et analytics ;
+  - tendance ;
+  - filtre et isolement entre personnes ;
+  - bornes des périodes.
+- **Docs** : `idéé.md` (pages, section 12.2), `pipeline.md`.
+
+**Pourquoi** : demande de l'utilisateur : des statistiques de dépenses par service (un compteur SBEE, par exemple) et globales, filtrables par service et par période. Il a choisi l'emplacement (page dédiée et récap par service, menu du bas inchangé) et les quatre familles de statistiques.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `TS2344 : "/depenses" does not satisfy AppRoutes` | Types de routes Next pas encore régénérés pour la nouvelle page | `next typegen` |
+| Gabarits `${…}` vidés dans des correctifs passés par le shell | Interprétation par bash | Correction avec l'outil d'édition |
+
+**Reste à faire / points d'attention** :
+- L'historique ne commence qu'au premier suivi du compteur : SBEE et SONEB ne renvoient pas les factures déjà payées. Les statistiques s'enrichissent donc avec le temps.
+- Pistes : statistiques dans le bot (« Mes dépenses »), export CSV, comparaison avec des foyers semblables.
+
 ### 2026-12-09 · Mode sombre harmonisé : « Nuit & Indigo » (fin de l'or)
 **Type** : Design
 **Commit** : non commité (branche `etape-8-whatsapp`)

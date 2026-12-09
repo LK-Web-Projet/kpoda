@@ -254,7 +254,7 @@ Découpée en trois parties (décision du 2026-12-07) :
 - Abonnement payé par Mobile Money (FedaPay / KkiaPay)
 - Nouveaux fournisseurs (Canal+, internet…) et famille `SUBSCRIPTION` automatique, puis `PREPAID`
 - Notes vocales et langues locales
-- Statistiques de consommation
+- Statistiques de consommation : ✅ première version le 09/12/2026 (page « Mes dépenses » + récap par service) ; à venir : comparaison avec des foyers semblables, export
 - IA : facture inhabituelle, prévision du prochain montant, meilleur moment de rappel, compréhension du texte libre dans le bot
 - Jeux de données versionnés (consentis) et leurs fiches
 - Annonces segmentées, page de statut publique, rôle `FINANCE`

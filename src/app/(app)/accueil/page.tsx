@@ -1,4 +1,4 @@
-import { BellOff, CircleCheck, Mail, MessageCircle, Plus, Send } from "lucide-react";
+import { BellOff, ChartColumn, ChevronRight, CircleCheck, Mail, MessageCircle, Plus, Send } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -125,10 +125,31 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
         </section>
       )}
 
+      {summary.services.length > 0 ? <SpendingLink /> : null}
+
       {summary.services.length > 0 ? <SummaryEmailCard hasEmail={profile.email !== null} /> : null}
 
       {lastSync ? <SyncStamp at={lastSync} now={now} /> : null}
     </div>
+  );
+}
+
+/** Accès à « Mes dépenses » : combien coûtent ses services, mois après mois. */
+function SpendingLink() {
+  return (
+    <Link
+      href="/depenses"
+      className="flex items-center gap-3 rounded-card bg-card p-4 ring-1 ring-border outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      <span className="flex size-12 shrink-0 items-center justify-center rounded-control bg-accent text-accent-foreground">
+        <ChartColumn aria-hidden className="size-6" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-heading text-lg font-bold">Mes dépenses</span>
+        <span className="block text-sm text-muted-foreground">Combien vous coûtent vos services, mois par mois.</span>
+      </span>
+      <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+    </Link>
   );
 }
 
