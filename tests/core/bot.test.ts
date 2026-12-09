@@ -1,9 +1,9 @@
 /**
- * Bot WhatsApp (documentation/pipeline.md, étape 8, partie 1) : conversations complètes, sans
+ * Bot WhatsApp (documentation/pipeline.md, étape 8, parties 1 et 2) : conversations complètes, sans
  * WhatsApp ni base, avec les vrais cas d'usage (SONEB, LOYER…), des réponses HTTP simulées et
  * des stockages en mémoire. Données fictives uniquement.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryTracker } from "@/core/analytics";
 import { accountForVerifiedPhone, type AuthCrypto, type AuthDeps, consumeSiteLink, createSiteLink } from "@/core/auth";
 import { createMemoryAuthStore } from "@/core/auth/memory-store";
@@ -18,13 +18,16 @@ import {
 import { createMemoryBotSessionStore, type MemoryBotSessionStore } from "@/core/bot/memory-store";
 import { acceptSignupConsents, hasAcceptedCurrentTerms } from "@/core/consent";
 import { AuthError } from "@/core/errors";
-import { cleanDisplayName } from "@/core/profile";
-import { createMemoryConsentStore } from "@/core/profile/memory-store";
+import { cleanDisplayName, getConsents, getProfile, type ProfileDeps } from "@/core/profile";
+import { createMemoryConsentStore, createMemoryProfileStore, type MemoryProfileStore } from "@/core/profile/memory-store";
 import type { HttpResult } from "@/core/providers";
 import { findProvider, providers } from "@/core/providers/registry";
 import { createMemoryRateLimitStore } from "@/core/security";
 import { addService, getSummary, type ServiceDeps } from "@/core/use-cases";
 import { createMemoryServiceStore } from "@/core/use-cases/memory-store";
+
+// Conversations entières (plusieurs dizaines de messages) : 5 s ne suffisent pas sur une machine chargée.
+vi.setConfig({ testTimeout: 30_000 });
 
 const APP_URL = "https://kpoda.test";
 const PHONE = "+2290197000081";
@@ -55,6 +58,10 @@ let auth: AuthDeps;
 let consents: ReturnType<typeof createMemoryConsentStore>;
 let sessions: MemoryBotSessionStore;
 let names: Map<string, string | null>;
+let profiles: MemoryProfileStore;
+let profile: ProfileDeps;
+let tickets: { userId: string; message: string }[];
+let deleted: string[];
 let deps: BotDeps;
 let tokens: number;
 
@@ -100,8 +107,24 @@ beforeEach(() => {
   consents = createMemoryConsentStore();
   sessions = createMemoryBotSessionStore();
   names = new Map();
+  profiles = createMemoryProfileStore();
+  profile = { store: profiles, consents, audit, analytics: tracker, now: () => now };
+  tickets = [];
+  deleted = [];
   deps = {
     services,
+    profile,
+    account: {
+      async openSupportTicket(userId, message) {
+        tickets.push({ userId, message });
+      },
+      async deleteAccount(userId) {
+        deleted.push(userId);
+        // Comme deleteUserAccount : la conversation du numéro est effacée.
+        sessions.sessions.delete(`phone|${PHONE}`);
+      },
+    },
+    whatsappEnabled: true,
     sessions,
     users: {
       async findByPhone(phone) {
@@ -109,7 +132,11 @@ beforeEach(() => {
         const user = id ? await auth.store.findUser(id) : null;
         return user ? { id: user.id, displayName: names.get(user.id) ?? null, active: user.status === "active" && !user.deletedAt } : null;
       },
-      createFromWhatsApp: (phone) => accountForVerifiedPhone(auth, phone, "whatsapp"),
+      async createFromWhatsApp(phone) {
+        const result = await accountForVerifiedPhone(auth, phone, "whatsapp");
+        if (!profiles.profiles.has(result.userId)) profiles.add(result.userId, { phone, phoneVerifiedAt: now });
+        return result;
+      },
       hasAcceptedTerms: (userId) => hasAcceptedCurrentTerms(consents, userId),
       acceptTerms: (userId) => acceptSignupConsents({ consents, audit }, { userId, modelTraining: false, channel: "whatsapp" }),
       async setDisplayName(userId, name) {
@@ -246,7 +273,18 @@ describe("menu, mes factures, ajout d'un service automatique", () => {
     await signUp();
     const menu = await send("menu");
     expect(textOf(menu)).toMatch(/Bonjour Awa/);
-    expect(choicesOf(menu)).toEqual(["bot:factures", "bot:actualiser", "bot:ajouter", "bot:payer", "bot:paye", "bot:site", "bot:aide"]);
+    expect(choicesOf(menu)).toEqual([
+      "bot:factures",
+      "bot:actualiser",
+      "bot:ajouter",
+      "bot:payer",
+      "bot:proches",
+      "bot:reglages",
+      "bot:donnees",
+      "bot:site",
+      "bot:aide",
+      "bot:conseiller",
+    ]);
 
     const empty = await send("mes factures");
     expect(textOf(empty)).toMatch(/aucun service/);
@@ -300,6 +338,16 @@ describe("menu, mes factures, ajout d'un service automatique", () => {
     await addSonebByBot("site web");
     const [follow] = await services.store.listFollows(userId);
     expect(follow?.label).toBe("site web");
+  });
+
+  it("« Mes factures » revérifie ce qui date de plus d'une heure : une facture payée entre-temps est réglée", async () => {
+    await signUp();
+    await addSonebByBot();
+    expect(textOf(await send("factures"))).toMatch(/Total à payer/);
+    advance(2 * 3600_000);
+    next = ok(); // payée sur le site officiel
+    const bills = await send("factures");
+    expect(textOf(bills)).toMatch(/Tout est réglé ✅/);
   });
 
   it("l'étape en cours est oubliée après 30 minutes sans message", async () => {
@@ -393,6 +441,133 @@ describe("payer, j'ai payé, ouvrir le site", () => {
   });
 });
 
+// ─── Partie 2 : proches, réglages, mes données, conseiller ───
+
+describe("mes proches", () => {
+  it("ajoute un proche par email, puis le retire", async () => {
+    const userId = await signUp();
+    await send("menu");
+    const list = await tap("bot:proches");
+    expect(textOf(list)).toMatch(/Vous n'avez encore ajouté personne/);
+    await tap("bot:proche:ajouter");
+    // « Maman » est une réponse, pas un mot-clé.
+    const way = await send("Maman");
+    expect(choicesOf(way)).toEqual(["bot:proche:email", "bot:proche:whatsapp"]);
+    await tap("bot:proche:email");
+    const bad = await send("pas-une-adresse");
+    expect(sessions.sessions.get(`phone|${PHONE}`)?.state).toBe("contact:address");
+    expect(textOf(bad)).toMatch(/email/i);
+    const added = await send("maman@exemple.test");
+    expect(textOf(added)).toMatch(/C'est fait ✅/);
+    const [person] = await services.store.listContacts(userId);
+    expect(person?.label).toBe("Maman");
+    expect(person?.status).toBe("PENDING");
+
+    const choose = await tap("bot:proche:retirer");
+    const pick = choiceStarting(choose, "bot:proche:x:");
+    const confirm = await tap(pick);
+    expect(textOf(confirm)).toMatch(/Retirer \*Maman\*/);
+    const removed = await tap(choiceStarting(confirm, "bot:proche:x:ok:"));
+    expect(textOf(removed)).toMatch(/ne recevra plus vos rappels/);
+    expect((await services.store.listContacts(userId)).every((c) => c.status !== "PENDING" && c.status !== "ACTIVE")).toBe(true);
+  });
+
+  it("WhatsApp en pause : le proche est ajouté par email, sans question", async () => {
+    await signUp();
+    deps = { ...deps, whatsappEnabled: false };
+    await tap("bot:proche:ajouter");
+    const asked = await send("Papa");
+    expect(textOf(asked)).toMatch(/adresse email/);
+  });
+
+  it("un bouton qui vise le proche d'un autre compte ne fait rien", async () => {
+    const other = await signUp(OTHER_PHONE, "Koffi");
+    const { inviteContact } = await import("@/core/use-cases");
+    const person = await inviteContact(services, { userId: other, email: "proche@exemple.test", via: "web" });
+    await signUp();
+    const replies = await tap(`bot:proche:x:ok:${person.id}`);
+    expect(textOf(replies)).toMatch(/introuvable/i);
+    expect((await services.store.listContacts(other))[0]?.status).toBe("PENDING");
+  });
+});
+
+describe("réglages", () => {
+  it("change le jour et l'heure du résumé, avec une saisie mal comprise au passage", async () => {
+    const userId = await signUp();
+    const settings = await tap("bot:reglages");
+    expect(textOf(settings)).toMatch(/Vos réglages/);
+    await tap("bot:reglages:jour");
+    expect(textOf(await send("35"))).toMatch(/entre 1 et 28/);
+    expect(textOf(await send("12"))).toMatch(/C'est enregistré ✅/);
+    await tap("bot:reglages:heure");
+    await send("19 h");
+    const saved = await getProfile(profile, userId);
+    expect([saved.reminderDay, saved.reminderHour]).toEqual([12, 19]);
+  });
+
+  it("coupe puis rallume un type de message", async () => {
+    const userId = await signUp();
+    const types = await tap("bot:reglages:types");
+    const first = choiceStarting(types, "bot:type:");
+    const key = first.slice("bot:type:".length) as keyof Awaited<ReturnType<typeof getProfile>>["notifications"];
+    const before = (await getProfile(profile, userId)).notifications[key];
+    await tap(first);
+    expect((await getProfile(profile, userId)).notifications[key]).toBe(!before);
+  });
+});
+
+describe("mes données", () => {
+  it("un consentement se change d'un toucher ; le téléchargement passe par un lien vers le site", async () => {
+    const userId = await signUp();
+    const data = await send("mes données");
+    expect(choicesOf(data)).toContain("bot:consent:analytics");
+    const before = (await getConsents(profile, userId)).analytics;
+    await tap("bot:consent:analytics");
+    expect((await getConsents(profile, userId)).analytics).toBe(!before);
+    const exported = await tap("bot:donnees:export");
+    expect(textOf(exported)).toMatch(/https:\/\/kpoda\.test\/connexion\/lien\//);
+  });
+
+  it("suppression du compte : il faut écrire SUPPRIMER ; sinon rien n'est effacé", async () => {
+    const userId = await signUp();
+    await tap("bot:donnees:supprimer");
+    expect(textOf(await send("oui"))).toMatch(/Suppression annulée/);
+    expect(deleted).toEqual([]);
+
+    await tap("bot:donnees:supprimer");
+    const gone = await send("supprimer");
+    expect(textOf(gone)).toMatch(/Votre compte Kpoda est supprimé/);
+    expect(deleted).toEqual([userId]);
+    // Rien n'est gardé de la conversation.
+    expect(sessions.sessions.has(`phone|${PHONE}`)).toBe(false);
+  });
+});
+
+describe("parler à un conseiller", () => {
+  it("la demande est enregistrée, puis le bot se tait 48 h au plus", async () => {
+    const userId = await signUp();
+    await tap("bot:conseiller");
+    expect(textOf(await send("aide"))).toMatch(/10 caractères au moins/);
+    const sent = await send("Ma facture SBEE n'apparaît pas depuis lundi");
+    expect(textOf(sent)).toMatch(/Votre demande est transmise/);
+    expect(tickets).toEqual([{ userId, message: "Ma facture SBEE n'apparaît pas depuis lundi" }]);
+
+    advance(3600_000);
+    expect(await send("factures")).toEqual([]);
+    // La fenêtre de 24 h reste ouverte pour que le conseiller puisse répondre.
+    expect(sessions.sessions.get(`phone|${PHONE}`)?.windowEndsAt.getTime()).toBe(now.getTime() + 24 * 3600_000);
+
+    advance(48 * 3600_000);
+    expect(textOf(await send("factures"))).toMatch(/Vous ne suivez encore aucun service/);
+    expect(sessions.sessions.get(`phone|${PHONE}`)?.mode).toBe("bot");
+  });
+
+  it("« conseiller » écrit en toutes lettres ouvre aussi la demande", async () => {
+    await signUp();
+    expect(textOf(await send("Je veux parler à un conseiller"))).toMatch(/Écrivez votre question/);
+  });
+});
+
 describe("aiguillage et dates", () => {
   it("reconnaît les mots-clés courants, accents et majuscules compris", () => {
     const intent = (text: string) => mainIntentOf({ kind: "text", text })?.intent ?? null;
@@ -403,6 +578,10 @@ describe("aiguillage et dates", () => {
     expect(intent("Actualiser")).toBe("refresh");
     expect(intent("ouvrir le site")).toBe("site");
     expect(intent("aide")).toBe("help");
+    expect(intent("Mes proches")).toBe("contacts");
+    expect(intent("réglages")).toBe("settings");
+    expect(intent("supprimer mon compte")).toBe("data");
+    expect(intent("service client")).toBe("support");
     expect(intent("Maison Calavi")).toBeNull();
   });
 

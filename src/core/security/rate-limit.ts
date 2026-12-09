@@ -45,7 +45,11 @@ export const RATE_LIMITS = {
   // Invitations de destinataires : un numéro inconnu reçoit un message en notre nom, donc plafond strict.
   contactInvitePerUserDay: { limit: 5, windowMs: DAY },
   paymentLinkPerUserDay: { limit: 20, windowMs: DAY },
+  // Modèles WhatsApp (payants, hors fenêtre de 24 h) : plafond par compte, proches compris (anti-fraude, coûts).
+  waTemplatePerUserDay: { limit: 20, windowMs: DAY },
   manualRefreshPerAccount: { limit: 1, windowMs: 10 * MINUTE },
+  // Actualisation à l'ouverture de l'app : des rechargements répétés n'appellent pas le fournisseur.
+  openRefreshPerAccount: { limit: 1, windowMs: 10 * MINUTE },
   botMessagesPerPhoneMinute: { limit: 30, windowMs: MINUTE },
   serverActionsPerSessionMinute: { limit: 60, windowMs: MINUTE },
   // Alertes à l'équipe (worker) : une par heure et par sujet, pas de rafale.

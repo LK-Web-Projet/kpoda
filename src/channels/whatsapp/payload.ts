@@ -35,7 +35,26 @@ const listReply = z.object({
   }),
 });
 
+/** Bouton « réponse rapide » d'un modèle (rappel hors fenêtre, invitation) : son `payload` est l'identifiant. */
+const templateButton = z.object({
+  from: z.string().regex(/^\d{6,15}$/),
+  id: z.string().min(1).max(256),
+  timestamp: z.string().optional(),
+  type: z.literal("button"),
+  button: z.object({ payload: z.string().max(256), text: z.string().max(64).optional() }),
+});
+
 const anyMessage = z.object({ id: z.string().min(1).max(256), from: z.string(), type: z.string() }).loose();
+
+/** Accusé d'un message envoyé : envoyé, reçu, lu, ou échec (code d'erreur seulement). */
+const status = z
+  .object({
+    id: z.string().min(1).max(256),
+    status: z.enum(["sent", "delivered", "read", "failed"]),
+    timestamp: z.string().regex(/^\d{1,12}$/),
+    errors: z.array(z.object({ code: z.number().int() }).loose()).max(10).optional(),
+  })
+  .loose();
 
 const notification = z.object({
   object: z.literal("whatsapp_business_account"),
@@ -45,13 +64,45 @@ const notification = z.object({
         changes: z.array(
           z.object({
             field: z.string(),
-            value: z.object({ messages: z.array(anyMessage).optional() }).loose(),
+            value: z.object({ messages: z.array(anyMessage).optional(), statuses: z.array(z.unknown()).max(1000).optional() }).loose(),
           }),
         ),
       }),
     )
     .max(100),
 });
+
+export type DeliveryReceipt = {
+  readonly providerMessageId: string;
+  readonly status: "sent" | "delivered" | "read" | "failed";
+  readonly at: Date;
+  /** « WhatsApp 131047 » : code d'erreur seulement, jamais de texte venu de l'extérieur. */
+  readonly error: string | null;
+};
+
+/** Accusés de réception et de lecture des messages envoyés. Un accusé illisible est ignoré. */
+export function parseDeliveryReceipts(body: unknown): DeliveryReceipt[] {
+  const parsed = notification.safeParse(body);
+  if (!parsed.success) return [];
+  const receipts: DeliveryReceipt[] = [];
+  for (const entry of parsed.data.entry) {
+    for (const change of entry.changes) {
+      if (change.field !== "messages") continue;
+      for (const raw of change.value.statuses ?? []) {
+        const s = status.safeParse(raw);
+        if (!s.success) continue;
+        const code = s.data.errors?.[0]?.code;
+        receipts.push({
+          providerMessageId: s.data.id,
+          status: s.data.status,
+          at: new Date(Number(s.data.timestamp) * 1000),
+          error: s.data.status === "failed" ? `WhatsApp ${code ?? "erreur"}` : null,
+        });
+      }
+    }
+  }
+  return receipts;
+}
 
 export type InboundMessage =
   | { readonly kind: "text"; readonly id: string; readonly from: string; readonly text: string }
@@ -80,6 +131,11 @@ export function parseInboundMessages(body: unknown): InboundMessage[] {
             from: `+${button.data.from}`,
             buttonId: button.data.interactive.button_reply.id,
           });
+          continue;
+        }
+        const templateReply = templateButton.safeParse(raw);
+        if (templateReply.success) {
+          messages.push({ kind: "button", id: templateReply.data.id, from: `+${templateReply.data.from}`, buttonId: templateReply.data.button.payload });
           continue;
         }
         const row = listReply.safeParse(raw);

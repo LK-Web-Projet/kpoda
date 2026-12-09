@@ -7,7 +7,19 @@
  */
 import type { BotInput } from "./types";
 
-export type MainIntent = "menu" | "bills" | "refresh" | "add" | "pay" | "paid" | "site" | "help";
+export type MainIntent =
+  | "menu"
+  | "bills"
+  | "refresh"
+  | "add"
+  | "pay"
+  | "paid"
+  | "contacts"
+  | "settings"
+  | "data"
+  | "site"
+  | "help"
+  | "support";
 
 /** Identifiants des lignes du menu principal (et des boutons qui y renvoient). */
 export const MAIN_IDS: Record<MainIntent, string> = {
@@ -17,8 +29,12 @@ export const MAIN_IDS: Record<MainIntent, string> = {
   add: "bot:ajouter",
   pay: "bot:payer",
   paid: "bot:paye",
+  contacts: "bot:proches",
+  settings: "bot:reglages",
+  data: "bot:donnees",
   site: "bot:site",
   help: "bot:aide",
+  support: "bot:conseiller",
 };
 
 const BY_ID = new Map(Object.entries(MAIN_IDS).map(([intent, id]) => [id, intent as MainIntent]));
@@ -38,6 +54,10 @@ export function normalizeText(text: string): string {
 // L'ordre compte : « j'ai payé » avant « payer ».
 const KEYWORDS: ReadonlyArray<readonly [MainIntent, RegExp]> = [
   ["menu", /^(menu|bonjour|bonsoir|salut|hello|bjr|slt|coucou|start|accueil|annuler|retour)( kpoda)?$/],
+  ["support", /\b(conseiller|conseillere|humain|une personne|service client|agent|parler a quelqu un|reclamation)\b/],
+  ["data", /\b(mes donnees|donnees personnelles|supprimer mon compte|consentements?|telecharger mes donnees)\b/],
+  ["contacts", /\b(proches?|destinataires?|mes proches)\b/],
+  ["settings", /\b(reglages?|parametres?|jour du rappel|heure du rappel)\b/],
   ["paid", /\b(j ai paye|jai paye|deja paye|c est paye|regle|reglee)\b/],
   ["bills", /\b(factures?|echeances?|mes factures|combien|solde|dette)\b/],
   ["refresh", /\b(actualiser|actualise|mise a jour|mettre a jour|rafraichir|verifier)\b/],

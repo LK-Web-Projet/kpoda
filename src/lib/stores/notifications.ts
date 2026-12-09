@@ -230,8 +230,54 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
           error: result.error,
           attempts: { increment: 1 },
           ...(result.status === "sent" ? { sentAt: now } : {}),
+          ...(result.providerMessageId ? { providerMessageId: result.providerMessageId } : {}),
+          ...(result.template ? { kind: "template", template: result.template } : {}),
         },
       });
+    },
+
+    async findByProviderMessageId(providerMessageId) {
+      return db.notification.findUnique({
+        where: { providerMessageId },
+        select: { id: true, userId: true, eventType: true, status: true, sentAt: true },
+      });
+    },
+
+    async setDeliveryStatus(id, status, error) {
+      await db.notification.update({ where: { id }, data: { status, error } });
+    },
+
+    async findForDetail(id) {
+      const n = await db.notification.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          userId: true,
+          contactId: true,
+          channel: true,
+          eventType: true,
+          messageText: true,
+          user: { select: { phone: true, phoneVerifiedAt: true, status: true, deletedAt: true } },
+        },
+      });
+      if (!n) return null;
+      const reachable = n.user.status === "active" && n.user.deletedAt === null;
+      let to: string | null = null;
+      if (reachable && n.contactId) {
+        const contact = await db.contact.findFirst({ where: { id: n.contactId, status: "ACTIVE" }, select: { address: true } });
+        to = contact?.address ?? null;
+      } else if (reachable) {
+        to = n.user.phoneVerifiedAt ? n.user.phone : null;
+      }
+      return {
+        id: n.id,
+        userId: n.userId,
+        contactId: n.contactId,
+        channel: n.channel === "email" ? ("email" as const) : ("whatsapp" as const),
+        eventType: n.eventType,
+        messageText: n.messageText ?? "",
+        to,
+      };
     },
 
     async listInvitationsToSend({ limit, createdAfter, channels }) {

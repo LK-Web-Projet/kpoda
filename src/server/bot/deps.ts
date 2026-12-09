@@ -5,12 +5,16 @@ import "server-only";
 import { accountForVerifiedPhone, createSiteLink } from "@/core/auth";
 import type { BotDeps } from "@/core/bot";
 import { acceptSignupConsents, hasAcceptedCurrentTerms } from "@/core/consent";
+import { track } from "@/core/analytics";
 import { updateProfile } from "@/core/profile";
 import { providers } from "@/core/providers/registry";
 import { getConfig } from "@/lib/config";
 import { phoneIndex } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { prismaBotSessionStore } from "@/lib/stores/bot";
+import { isWhatsAppEnabled } from "@/lib/whatsapp-pause";
+import { deleteUserAccount } from "@/server/account/data-rights";
+import { openSupportTicket } from "@/server/account/support";
 import { authDeps } from "@/server/auth/deps";
 import { profileDeps, serviceDeps } from "@/server/services/deps";
 
@@ -21,6 +25,19 @@ let cached: BotDeps | undefined;
 export function botDeps(): BotDeps {
   cached ??= {
     services: serviceDeps(),
+    profile: profileDeps(),
+    account: {
+      async openSupportTicket(userId, message) {
+        await openSupportTicket({ userId, category: "other", message, now: new Date(), channel: "whatsapp" });
+      },
+      async deleteAccount(userId) {
+        const now = new Date();
+        const stats = await deleteUserAccount(userId, now);
+        // Sans pseudonyme : le compte n'existe plus (comme sur le site).
+        await track(serviceDeps().analytics, "account.deleted", stats, { source: "whatsapp", now });
+      },
+    },
+    whatsappEnabled: isWhatsAppEnabled(),
     sessions: prismaBotSessionStore(db),
     users: {
       async findByPhone(phone) {

@@ -20,6 +20,7 @@ import {
   markDuePaid,
   previewService,
   refreshAccount,
+  refreshStaleAccounts,
   revealHolderName,
   unfollowService,
   updateFollow,
@@ -165,6 +166,22 @@ export async function refreshServiceAction(_prev: ActionState, formData: FormDat
     };
   } catch (error) {
     return toActionState(error, "actualiser");
+  }
+}
+
+/**
+ * Chargement de l'app : revérifie les services pas vérifiés depuis plus d'une heure (ou en échec).
+ * Appelée par <OpenRefresh /> une fois la page affichée ; vrai si l'écran doit être réaffiché.
+ * Silencieuse : un fournisseur en panne garde simplement l'état connu.
+ */
+export async function refreshOnOpenAction(): Promise<{ changed: boolean }> {
+  try {
+    const session = await memberSession();
+    const { changed } = await refreshStaleAccounts(serviceDeps(), { userId: session.userId, via: "web" });
+    return { changed };
+  } catch (error) {
+    toActionState(error, "actualiser à l'ouverture");
+    return { changed: false };
   }
 }
 

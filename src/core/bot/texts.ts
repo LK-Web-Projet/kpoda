@@ -85,6 +85,56 @@ export const BOT_COPY = {
   siteLink: (url: string) =>
     `🌐 Voici votre lien pour ouvrir Kpoda sur le site (valable 15 minutes, une seule fois) :\n${url}\n\nNe le transférez à personne : il ouvre votre compte.`,
 
+  // ── Mes proches ──
+  contactsTitle: (max: number) => `👥 *Vos proches* (${max} au plus)\nIls reçoivent un résumé de vos rappels.`,
+  noContacts: "Vous n'avez encore ajouté personne.",
+  addContact: "➕ Ajouter",
+  removeContact: "➖ Retirer",
+  myContacts: "👥 Mes proches",
+  askContactLabel: "Comment s'appelle ce proche ? (ex. Maman)",
+  askContactWay: "Comment le prévenir ?",
+  byEmail: "📧 Par email",
+  byWhatsapp: "💬 Sur WhatsApp",
+  askContactEmail: "Quelle est son adresse email ?",
+  askContactPhone: "Quel est son numéro WhatsApp ? (ex. 01 97 00 00 00)",
+  contactAddedEmail: "C'est fait ✅ Nous lui envoyons un premier email pour lui dire que vous l'avez ajouté.",
+  contactAddedWhatsapp: "C'est fait ✅ Nous lui demanderons d'abord son accord sur WhatsApp.",
+  chooseContactToRemove: "Quel proche voulez-vous retirer ?",
+  confirmRemoveContact: (name: string) => `Retirer *${name}* de vos proches ? Il ne recevra plus vos rappels.`,
+  confirmRemoveYes: "✅ Oui, retirer",
+  contactRemoved: "C'est fait : ce proche ne recevra plus vos rappels.",
+
+  // ── Réglages ──
+  settingsTitle: "⚙️ *Vos réglages*",
+  settingsSummary: (day: number, hour: number) => `📅 Résumé du mois : le ${day} à ${hour} h`,
+  settingsChannels: (channels: string) => `📬 Rappels reçus : ${channels}`,
+  settingsTypes: (types: string) => `🔔 Messages : ${types}`,
+  settingsChoose: "Que voulez-vous changer ?",
+  askDay: "Quel jour du mois voulez-vous recevoir votre résumé ? (un nombre entre 1 et 28)",
+  askHour: "À quelle heure ? (entre 6 h et 21 h, ex. 8)",
+  badDay: "Écrivez un nombre entre 1 et 28.",
+  badHour: "Écrivez une heure entre 6 et 21, par exemple 8.",
+  saved: "C'est enregistré ✅",
+  channelsChoose: "Où voulez-vous recevoir vos rappels ?",
+  noEmailYet: (appUrl: string) => `Pour recevoir aussi vos rappels par email, ajoutez votre adresse sur le site : ${appUrl}/parametres/email`,
+  noChannelWarning: "⚠️ Vous ne recevrez plus aucun rappel.",
+  typesChoose: "Touchez un message pour l'activer (✅) ou le couper (⬜).",
+
+  // ── Mes données ──
+  dataTitle: "🔐 *Mes données*\nTouchez un choix pour le changer.",
+  dataExport: (url: string) =>
+    `📦 Pour télécharger vos données, ouvrez le site avec ce lien (valable 15 minutes, une seule fois), puis Réglages › Mes données :\n${url}`,
+  deleteWarning:
+    "⚠️ *Supprimer votre compte* efface vos services, vos proches et vos réglages. C'est définitif.\n\nPour confirmer, écrivez *SUPPRIMER*. Pour annuler, écrivez « menu ».",
+  deleteCancelled: "Suppression annulée. Votre compte est conservé.",
+  deleted: "Votre compte Kpoda est supprimé. Merci de nous avoir fait confiance 🙏\n\nÉcrivez-nous si vous voulez revenir.",
+
+  // ── Conseiller ──
+  askSupport: "🙋 Écrivez votre question en un seul message. Un conseiller vous répondra ici.",
+  supportTooShort: "Décrivez votre demande en quelques mots (10 caractères au moins).",
+  supportSent:
+    "Merci ! Votre demande est transmise ✅\n\nUn conseiller vous répond ici, en général sous 24 h ouvrées. En attendant, l'assistant automatique se met en pause.",
+
   // ── Aide ──
   help:
     "❓ *Comment ça marche ?*\n\n" +
@@ -92,9 +142,11 @@ export const BOT_COPY = {
     "• *Mes factures* : ce qu'il reste à payer\n" +
     "• *Actualiser* : vérifier maintenant chez SBEE, SONEB…\n" +
     "• *Ajouter un service* : un compteur, un loyer, un abonnement…\n" +
-    "• *Payer* : le lien vers le site officiel\n" +
-    "• *J'ai payé* : marquer une échéance comme réglée\n" +
-    "• *Ouvrir le site* : tout voir sur un téléphone ou un ordinateur\n\n" +
+    "• *Payer* : le lien vers le site officiel ; *J'ai payé* : marquer une échéance comme réglée\n" +
+    "• *Mes proches* : qui reçoit aussi vos rappels\n" +
+    "• *Réglages* et *Mes données* : vos choix\n" +
+    "• *Ouvrir le site* : tout voir sur un téléphone ou un ordinateur\n" +
+    "• *Parler à un conseiller* : une personne vous répond ici\n\n" +
     "Écrivez « menu » à tout moment pour revenir ici.",
 } as const;
 

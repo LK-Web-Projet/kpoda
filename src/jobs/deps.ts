@@ -11,6 +11,7 @@ import type { NotificationDeps } from "@/core/notifications";
 import { getEmailSender } from "@/channels/email";
 import { getWhatsAppSender } from "@/channels/whatsapp/client";
 import { getConfig } from "@/lib/config";
+import { phoneIndex } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { prismaAutomationStore } from "@/lib/stores/automation";
 import { prismaNotificationStore } from "@/lib/stores/notifications";
@@ -27,6 +28,11 @@ export function notificationDeps(): NotificationDeps {
     sender: getWhatsAppSender(),
     // WHATSAPP_ENABLED=false : rien ne part sur WhatsApp, les rappels partent par email.
     whatsappEnabled: config.whatsapp.enabled,
+    // Fenêtre de 24 h : ouverte si le numéro a écrit au bot depuis moins d'un jour (BotSession.windowEndsAt).
+    async whatsappWindowOpen(phone, now) {
+      const session = await db.botSession.findUnique({ where: { phoneHash: phoneIndex(phone) }, select: { windowEndsAt: true } });
+      return session?.windowEndsAt != null && session.windowEndsAt.getTime() > now.getTime();
+    },
     emailSender: getEmailSender(),
     appUrl: config.appUrl,
   };

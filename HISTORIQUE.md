@@ -37,9 +37,100 @@
 
 ## Journal
 
+### 2026-12-09 · Factures actualisées au chargement de l'app (site et WhatsApp)
+**Type** : Fonctionnalité
+**Commit** : non commité (branche `etape-8-whatsapp`)
+
+**Quoi** :
+- Noyau : `refreshStaleAccounts` et `needsOpenRefresh` (`src/core/use-cases/services.ts`) : revérifie chez le fournisseur les services de la personne vérifiés il y a plus d'**1 heure** ou dont la dernière vérification a échoué, l'un après l'autre ; les services suivis à la main ne sont pas concernés. Nouvelle limite `openRefreshPerAccount` (1 / 10 min / compte, séparée du bouton « Actualiser »). Nouveaux déclencheurs `open_web` et `open_whatsapp` (historique des synchronisations, analytics).
+- Site : action `refreshOnOpenAction` et composant `<OpenRefresh />` (`src/components/kpoda/open-refresh.tsx`) dans l'espace client (`src/app/(app)/layout.tsx`) : la page s'affiche tout de suite, la vérification part juste après, la page se réaffiche seule si quelque chose a changé. Une fois par chargement de l'app, pas à chaque changement de page.
+- WhatsApp : « Mes factures » fait la même vérification avant de répondre.
+- Tests : `tests/core/use-cases.test.ts` (récent : aucun appel ; plus d'1 h : facture réglée ; panne ; rechargements dans les 10 min ; reprise après échec) et `tests/core/bot.test.ts` (« Mes factures » 2 h après, facture payée entre-temps).
+- Docs : `idéé.md` (section 10, synchronisation), `securite.md` (limites).
+
+**Pourquoi** : demande de l'utilisateur : à chaque chargement de l'app, les factures doivent être à jour. Constat (historique des synchronisations) : rien n'était actualisé à la connexion ni à l'ouverture ; le worker ne revérifie chaque service qu'une fois par 24 h (6 h après un échec), et il fallait toucher « Actualiser » sur la page du service.
+
+**Problèmes rencontrés** : aucun.
+
+**Reste à faire / points d'attention** : le worker garde sa vérification quotidienne (rappels même sans ouverture de l'app).
+
+### 2026-12-08 · Correction : facture payée affichée « indisponible » (SBEE, SONEB)
+**Type** : Correction
+**Commit** : non commité (branche `etape-8-whatsapp`)
+
+**Quoi** : `src/core/providers/_service-public-bj/index.ts` : la réponse `200 { result: [], error: { code: "SUBSCRIBER_HAS_NO_BILLS" } }` veut dire « aucune facture à payer » ; elle est maintenant lue comme une liste vide (les échéances ouvertes passent « réglées », le service reste « à jour »). Fixtures `aucune-facture.json` (SBEE et SONEB), test de bout en bout dans `tests/core/use-cases.test.ts`, tableau des réponses dans `idéé.md` (section 3).
+**Pourquoi** : signalé par l'utilisateur : une facture SBEE / SONEB payée apparaissait « indisponible » au lieu de « réglée ».
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Service affiché « indisponible » après paiement ; historique : `Réponse inattendue de SBEE : erreur inconnue : SUBSCRIBER_HAS_NO_BILLS` (`format_error`) | Quand tout est payé, l'API ne renvoie pas une liste vide (seul cas prévu, d'après la documentation) mais ce code d'erreur, inconnu de l'adaptateur | Code reconnu comme « rien à payer », **seulement** avec une liste vide (tout autre code inconnu reste une réponse inattendue : un échec n'est jamais un paiement) |
+| Script de diagnostic : `Cannot find module 'dotenv/config'` | Script lancé depuis le dossier temporaire, hors du projet | Script temporaire dans `scripts/`, supprimé après usage (n'affichait que fournisseur, statut et code d'erreur, aucune référence) |
+
+**Reste à faire / points d'attention** : le compte concerné repasse « à jour » à sa prochaine vérification (au plus 6 h) ou tout de suite avec « Actualiser ». Pour SONEB, le même code est attendu (même API) mais n'a pas encore été vu sur une vraie réponse.
+
+### 2026-12-08 · Étape 8, partie 3 – Branchement sur Meta (file des messages, accusés de lecture, modèles hors fenêtre de 24 h)
+**Type** : Fonctionnalité · Sécurité · Données · Documentation
+**Commit** : non commité (branche `etape-8-whatsapp`)
+
+**Quoi** :
+- **Messages entrants** (`src/bot/inbound.ts`, `src/app/api/webhooks/whatsapp/route.ts`) : le webhook **enregistre** chaque message (`Message.body` chiffré, une seule fois grâce à `waMessageId`), répond **200 tout de suite**, puis le traite juste après la réponse (`after()` de Next.js). Un message n'est traité qu'une fois : la ligne est « réservée » (`processedAt`) avant traitement.
+- **Tâche `handle-inbound`** du worker (chaque minute) : reprend les messages restés sans traitement après 1 minute (serveur arrêté, délai dépassé), dans l'ordre d'arrivée ; au-delà d'1 heure, ils sont classés sans réponse. Migration `20261208120000_whatsapp_messages_a_traiter` : index `Message(direction, processedAt, createdAt)`.
+- **Contenu minimal** : après traitement, le contenu des messages techniques (connexion, numéro, invitation, STOP) est effacé ; l'échange avec le bot est gardé (historique du conseiller, réponses du bot comprises), sauf pour un numéro sans compte (inscription refusée, compte supprimé). Tout message reçu prolonge la fenêtre de 24 h.
+- **Accusés** (`parseDeliveryReceipts`, `src/bot/receipts.ts`, `src/core/notifications/tracking.ts`) : envoyé → reçu → lu, ou échec (code d'erreur seulement) → `Notification.status` (jamais de retour en arrière), événement `reminder.read` (minutes avant lecture), statut des réponses du bot.
+- **Client WhatsApp** : chaque envoi renvoie l'identifiant WhatsApp (gardé dans `Notification.providerMessageId`) ; nouvel envoi `sendTemplate` (Cloud API et simulateur, qui affiche le modèle et ses boutons). Lecture des boutons de modèles (`type: "button"`).
+- **Modèles hors fenêtre de 24 h** (`src/core/notifications/templates.ts`) : si la personne n'a pas écrit au bot depuis plus d'un jour (`BotSession.windowEndsAt`), le rappel part avec le modèle `rappel_kpoda` (une phrase sans montant ni nom, bouton [Voir le message]) ; le toucher renvoie le texte complet, au seul destinataire actuel de la notification. Invitations des proches : modèle `invitation_destinataire` ([Accepter] [Refuser], mêmes identifiants qu'avant).
+- **Anti-fraude** : pays autorisés vérifiés aussi au moment de l'envoi ; 20 modèles / jour / compte (`waTemplatePerUserDay`, proches compris).
+- **Docs** : nouvelle procédure [documentation/whatsapp-meta.md](documentation/whatsapp-meta.md) (compte Meta, variables, webhook, textes exacts des modèles, passage au numéro définitif) ; `pipeline.md`, `idéé.md` 11.4 et 11.5, `securite.md` 3.3 et 6, `README.md` (rôle du worker).
+- Tests : 6 scénarios dans `tests/core/notifications.test.ts` (modèle hors fenêtre sans donnée, [Voir le message] réservé au destinataire, texte libre dans la fenêtre, accusés sans recul + « rappel lu », pays non ouvert, invitation par modèle, variables) et `tests/lib/whatsapp-payload.test.ts` (4 : messages, boutons de modèles, accusés).
+
+**Pourquoi** : partie 3 de l'étape 8. Meta exige une réponse rapide du webhook (sinon il renvoie le message) et n'accepte hors de la fenêtre de 24 h que des modèles validés. Un **seul** modèle de rappel générique, sans donnée personnelle, plutôt qu'un modèle par événement : une seule validation chez Meta, et le même texte riche qu'en conversation.
+**Choix technique** : traitement juste après la réponse + reprise par le worker, plutôt qu'une file pg-boss alimentée par le site : pas de client pg-boss dans Next.js, et rien n'est perdu si le serveur s'arrête (le message est déjà en base).
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `TS2322` : `Promise<string \| undefined>` non assignable à `Promise<void>` (connexion par code WhatsApp) et expéditeur des tests | Les envois renvoient maintenant l'identifiant WhatsApp | Fonction enveloppe dans `src/server/actions/auth.ts` ; `return undefined` dans l'expéditeur des tests |
+| Remplacement Node en échec (`Error: x`) sur `tests/core/notifications.test.ts` | Fichier en CRLF, motif cherché en LF | Conversion LF avant remplacement, CRLF après |
+| Texte du simulateur sur plusieurs lignes dans le code (`\n` devenu un vrai retour à la ligne) | Échappement dans le gabarit du script | Corrigé avec l'outil d'édition |
+| Risque relevé en relisant : historique gardé pour un numéro qui refuse l'inscription, ou ligne mise à jour après suppression du compte | Le traitement ne savait pas si un compte existait encore | Contenu gardé seulement si un compte existe après traitement ; mise à jour par `updateMany` |
+
+**Vérifié** : VERIF_TESTS
+
+**Reste à faire / points d'attention** :
+- Appliquer la migration (`pnpm lancer` le fait), et **garder le worker allumé** : il reprend les messages non traités.
+- Chez Meta : soumettre `rappel_kpoda` et `invitation_destinataire` (textes exacts dans `whatsapp-meta.md`), s'abonner au champ `messages`, puis passer au numéro définitif. Tant qu'un modèle n'est pas validé, ses envois échouent et sont réessayés.
+- « Actualiser » interroge toujours les fournisseurs pendant le traitement ; ce n'est plus un problème pour Meta (réponse 200 déjà partie).
+
+### 2026-12-08 · Étape 8, partie 2 – Le reste du menu (proches, réglages, mes données, conseiller)
+**Type** : Fonctionnalité · Sécurité
+**Commit** : non commité (branche `etape-8-whatsapp`)
+
+**Quoi** :
+- **Menu complet** (10 lignes, le maximum de WhatsApp) : Mes factures, Actualiser, Ajouter, Payer, **Mes proches**, **Réglages**, **Mes données**, Ouvrir le site, Aide, **Parler à un conseiller**. « J'ai payé » reste accessible par mot-clé et par les boutons après un paiement.
+- **Nouveau fichier** `src/core/bot/account-flows.ts` (mêmes cas d'usage que les pages du site) et `src/core/bot/replies.ts` (briques communes : réponses dans les limites de WhatsApp, menu, contexte d'un message).
+  - **Mes proches** : liste (adresse masquée, état), ajout (nom, puis email ou WhatsApp ; email seulement si WhatsApp est en pause), retrait avec confirmation. Un identifiant de proche d'un autre compte est refusé (« introuvable »).
+  - **Réglages** : jour (1 à 28) et heure (6 h à 21 h) du résumé, canaux de réception (si une adresse email est vérifiée), types de messages (✅ / ⬜ d'un toucher).
+  - **Mes données** : consentements facultatifs d'un toucher, téléchargement via un lien de connexion au site, suppression du compte en écrivant *SUPPRIMER* (même traitement que le site ; rien n'est gardé de la conversation).
+  - **Parler à un conseiller** : la question (10 à 1 000 caractères) ouvre un ticket chiffré (canal « whatsapp », `openSupportTicket` prend désormais un canal), puis le bot se tait **48 h au plus** ; la fenêtre de 24 h reste ouverte pour la réponse. 5 demandes / jour / compte.
+- **Mémoire** : `BotSessionStore` gagne `handOver` (conseiller) et `openWindow` ; `save` rend la main au bot. Nouvelles étapes dans `src/lib/stores/bot.ts`. Mots-clés : « conseiller », « mes données », « proches », « réglages ».
+- Tests : `tests/core/bot.test.ts` passe à 26 scénarios (+9 : proche ajouté puis retiré, WhatsApp en pause, proche d'un autre compte, jour/heure, type de message, consentement + export, suppression confirmée ou annulée, conseiller 48 h, « conseiller » en toutes lettres).
+
+**Pourquoi** : partie 2 de l'étape 8 : tout ce qui se fait sur le site doit se faire dans WhatsApp. Décision du 2026-12-07 : « Parler à un conseiller » enregistre la demande et le bot se tait.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `router.ts` : mots-clés jamais reconnus après modification | Dans le script de remplacement, `\b` est devenu le caractère de contrôle 0x08 (retour arrière) | Caractères remplacés par `\b` ; vérification qu'aucun 0x08 ne reste |
+| Test « ajoute un compteur SONEB… » : `Test timed out in 5000ms` | Conversations longues sur une machine chargée (premier test : chargement des modules) | `vi.setConfig({ testTimeout: 30_000 })` dans ce fichier |
+| Test « Retirer \*Maman\* » en échec | `\*` perdu dans le gabarit du script (expression « Retirer *Maman* ») | Corrigé avec l'outil d'édition |
+| Lint : `security/detect-unsafe-regex` sur la lecture de l'heure (« 19 h », « 08:00 ») | Groupes optionnels successifs | La fin (« h », « heures », « :00 ») est retirée d'abord, puis un nombre seul est attendu |
+
+**Reste à faire / points d'attention** : la réponse du conseiller et « rendre la main au bot » viendront du back-office (étape 9).
+
 ### 2026-12-07 · Étape 8, partie 1 – Le bot WhatsApp (menu, factures, ajout de service, inscription)
 **Type** : Fonctionnalité · Données · Sécurité
-**Commit** : non commité (branche `etape-8-whatsapp`, créée depuis `develop`)
+**Commit** : `ad4025c` – fix: Étape 8, partie 1 – Le bot WhatsApp (menu, factures, ajout de service, inscription) (branche `etape-8-whatsapp`, créée depuis `develop`)
 
 **Quoi** :
 - **Noyau du bot** `src/core/bot/` (pur, sans WhatsApp ni Prisma) : `conversation.ts` (parcours), `router.ts` (identifiants de boutons et mots-clés), `texts.ts`, `types.ts`, `memory-store.ts`. Il réutilise les cas d'usage du site (`getSummary`, `addService`, `previewService`, `refreshAccount`, `createPaymentLink`, `markDuePaid`).

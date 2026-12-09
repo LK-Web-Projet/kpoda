@@ -1,0 +1,388 @@
+/**
+ * Parcours « compte » du bot (étape 8, partie 2) : Mes proches, Réglages, Mes données,
+ * Parler à un conseiller. Mêmes cas d'usage et mêmes règles que les pages du site.
+ */
+import { track } from "../analytics";
+import { isDomainError, ValidationError } from "../errors";
+import {
+  effectiveChannels,
+  getConsents,
+  getProfile,
+  NOTIFICATION_TYPE_KEYS,
+  NOTIFICATION_TYPES,
+  type NotificationType,
+  OPTIONAL_PURPOSES,
+  type OptionalPurpose,
+  REMINDER_DAY_MAX,
+  REMINDER_HOURS,
+  updateConsents,
+  updateReceptionChannels,
+  updateReminderSettings,
+} from "../profile";
+import { enforce } from "../security";
+import { type ContactView, type ContactWay, DEFAULT_LIMITS, inviteContact, listContacts, removeContact } from "../use-cases";
+import { MAIN_IDS, type MainIntent, normalizeText } from "./router";
+import { done, list, menuReply, type Step, text, type Turn, withButtons } from "./replies";
+import { BOT_COPY } from "./texts";
+import type { BotListRow, BotReply } from "./types";
+
+/** « Parler à un conseiller » : le bot se tait au plus 48 h (le back-office peut rendre la main avant). */
+export const HANDOVER_MS = 48 * 3600_000;
+const SUPPORT_MESSAGE_MIN = 10;
+const SUPPORT_MESSAGE_MAX = 1000;
+
+const ID = "([A-Za-z0-9_-]{1,64})";
+const C = {
+  contactAdd: "bot:proche:ajouter",
+  contactRemove: "bot:proche:retirer",
+  contactEmail: "bot:proche:email",
+  contactWhatsapp: "bot:proche:whatsapp",
+  contactPick: (id: string) => `bot:proche:x:${id}`,
+  contactConfirm: (id: string) => `bot:proche:x:ok:${id}`,
+  settingsDay: "bot:reglages:jour",
+  settingsHour: "bot:reglages:heure",
+  settingsChannels: "bot:reglages:canaux",
+  settingsTypes: "bot:reglages:types",
+  channels: (c: "wa" | "email" | "both") => `bot:canaux:${c}`,
+  type: (t: NotificationType) => `bot:type:${t}`,
+  consent: (p: OptionalPurpose) => `bot:consent:${p}`,
+  dataExport: "bot:donnees:export",
+  dataDelete: "bot:donnees:supprimer",
+} as const;
+const CONTACT_CONFIRM = new RegExp(`^bot:proche:x:ok:${ID}$`);
+const CONTACT_PICK = new RegExp(`^bot:proche:x:${ID}$`);
+const CHANNELS = /^bot:canaux:(wa|email|both)$/;
+const TYPE = /^bot:type:([a-z_]{3,30})$/;
+const CONSENT = /^bot:consent:([a-z_]{3,30})$/;
+
+/** Étapes « compte » où le bot attend un texte libre. */
+export const ACCOUNT_FREE_TEXT_STATES = ["contact:label", "contact:address", "settings:day", "settings:hour", "support:message", "delete:confirm"] as const;
+
+export type AccountStep = Step & { readonly handOverUntil?: Date };
+
+export async function accountMain(t: Turn, userId: string, intent: Extract<MainIntent, "contacts" | "settings" | "data" | "support">): Promise<AccountStep> {
+  switch (intent) {
+    case "contacts":
+      return done(await contactsReplies(t, userId));
+    case "settings":
+      return done(await settingsReplies(t, userId));
+    case "data":
+      return done(await dataReplies(t, userId));
+    case "support":
+      return { replies: [text(BOT_COPY.askSupport)], state: "support:message" };
+  }
+}
+
+/** Boutons et lignes propres aux parcours « compte ». null : pas pour nous. */
+export async function accountChoice(t: Turn, userId: string): Promise<AccountStep | null> {
+  if (t.input.kind !== "choice") return null;
+  const id = t.input.id;
+  let m: RegExpExecArray | null;
+
+  if (id === C.contactAdd) return startContact(t, userId);
+  if (id === C.contactRemove) return done(await chooseContactToRemove(t, userId));
+  if (id === C.contactEmail || id === C.contactWhatsapp) {
+    if (t.state !== "contact:way") return startContact(t, userId);
+    return chooseWay(t, id === C.contactEmail ? "email" : "whatsapp");
+  }
+  if ((m = CONTACT_CONFIRM.exec(id))) {
+    await removeContact(t.deps.services, { userId, personId: m[1]!, via: "whatsapp" });
+    return done(withButtons(BOT_COPY.contactRemoved, contactButtons()));
+  }
+  if ((m = CONTACT_PICK.exec(id))) {
+    const person = (await listContacts(t.deps.services, { userId })).find((c) => c.id === m![1]);
+    if (!person) return done(await contactsReplies(t, userId));
+    return done(
+      withButtons(BOT_COPY.confirmRemoveContact(contactName(person)), [
+        { id: C.contactConfirm(person.id), title: BOT_COPY.confirmRemoveYes },
+        { id: MAIN_IDS.contacts, title: BOT_COPY.no },
+      ]),
+    );
+  }
+
+  if (id === C.settingsDay) return { replies: [text(BOT_COPY.askDay)], state: "settings:day" };
+  if (id === C.settingsHour) return { replies: [text(BOT_COPY.askHour)], state: "settings:hour" };
+  if (id === C.settingsChannels) return done(await channelChoices(t, userId));
+  if (id === C.settingsTypes) return done(await typeChoices(t, userId));
+  if ((m = CHANNELS.exec(id))) return done(await setChannels(t, userId, m[1] as "wa" | "email" | "both"));
+  if ((m = TYPE.exec(id)) && (NOTIFICATION_TYPE_KEYS as readonly string[]).includes(m[1]!)) {
+    return done(await toggleType(t, userId, m[1] as NotificationType));
+  }
+
+  if ((m = CONSENT.exec(id)) && m[1]! in OPTIONAL_PURPOSES) {
+    const purpose = m[1] as OptionalPurpose;
+    const current = await getConsents(t.deps.profile, userId);
+    await updateConsents(t.deps.profile, { userId, choices: { [purpose]: !current[purpose] }, via: "whatsapp" });
+    return done([text(BOT_COPY.saved), ...(await dataReplies(t, userId))]);
+  }
+  if (id === C.dataExport) return done([text(BOT_COPY.dataExport(await t.deps.siteLink(userId)))]);
+  if (id === C.dataDelete) return { replies: [text(BOT_COPY.deleteWarning)], state: "delete:confirm" };
+  return null;
+}
+
+/** Réponse attendue à une étape « compte ». null : pas pour nous. */
+export async function accountFlow(t: Turn, userId: string): Promise<AccountStep | null> {
+  const answer = t.input.kind === "text" ? t.input.text.trim() : "";
+  switch (t.state) {
+    case "contact:label": {
+      if (!answer) return { replies: [text(BOT_COPY.askContactLabel)], state: "contact:label" };
+      const draft = { contactLabel: answer.slice(0, 80) };
+      if (!t.deps.whatsappEnabled) return chooseWay({ ...t, draft }, "email");
+      return {
+        replies: withButtons(BOT_COPY.askContactWay, [
+          { id: C.contactEmail, title: BOT_COPY.byEmail },
+          { id: C.contactWhatsapp, title: BOT_COPY.byWhatsapp },
+        ]),
+        state: "contact:way",
+        draft,
+      };
+    }
+    case "contact:way": {
+      const wanted = normalizeText(answer);
+      if (wanted === "email" || wanted === "par email" || wanted === "mail") return chooseWay(t, "email");
+      if (t.deps.whatsappEnabled && (wanted === "whatsapp" || wanted === "sur whatsapp")) return chooseWay(t, "whatsapp");
+      return {
+        replies: withButtons(BOT_COPY.askContactWay, [
+          { id: C.contactEmail, title: BOT_COPY.byEmail },
+          ...(t.deps.whatsappEnabled ? [{ id: C.contactWhatsapp, title: BOT_COPY.byWhatsapp }] : []),
+        ]),
+        state: "contact:way",
+      };
+    }
+    case "contact:address":
+      return finishContact(t, userId, answer);
+    case "settings:day": {
+      const day = /^\d{1,2}$/.test(answer) ? Number(answer) : NaN;
+      if (!(day >= 1 && day <= REMINDER_DAY_MAX)) return { replies: [text(BOT_COPY.badDay)], state: "settings:day" };
+      return done(await saveReminders(t, userId, { reminderDay: day }));
+    }
+    case "settings:hour": {
+      // « 8 », « 8 h », « 8h00 », « 08:00 », « 19 heures » : on retire d'abord la fin, puis un nombre seul.
+      const compact = answer.toLowerCase().replace(/\s+/g, "").replace(/(heures?|h|:)(00)?$/, "");
+      const hour = /^\d{1,2}$/.test(compact) ? Number(compact) : NaN;
+      if (!(hour >= REMINDER_HOURS.min && hour <= REMINDER_HOURS.max)) return { replies: [text(BOT_COPY.badHour)], state: "settings:hour" };
+      return done(await saveReminders(t, userId, { reminderHour: hour }));
+    }
+    case "support:message":
+      return sendSupport(t, userId, answer);
+    case "delete:confirm": {
+      if (answer.toUpperCase() !== "SUPPRIMER") return done([text(BOT_COPY.deleteCancelled), menuReply()]);
+      await t.deps.account.deleteAccount(userId);
+      return { replies: [text(BOT_COPY.deleted)], state: "idle", forget: true };
+    }
+    default:
+      return null;
+  }
+}
+
+// ───────────────────────────── Mes proches ─────────────────────────────
+
+const STATUS_LABELS: Record<ContactWay["status"], string> = {
+  PENDING: "en attente",
+  ACTIVE: "reçoit vos rappels",
+  DECLINED: "a refusé",
+  STOPPED: "ne veut plus rien recevoir",
+};
+
+const contactName = (c: ContactView) => c.label ?? c.email?.masked ?? c.whatsapp?.masked ?? "Proche";
+
+function contactButtons(canAdd = true, canRemove = true) {
+  return [
+    ...(canAdd ? [{ id: C.contactAdd, title: BOT_COPY.addContact }] : []),
+    ...(canRemove ? [{ id: C.contactRemove, title: BOT_COPY.removeContact }] : []),
+    { id: MAIN_IDS.menu, title: BOT_COPY.menu },
+  ];
+}
+
+async function contactsReplies(t: Turn, userId: string): Promise<BotReply[]> {
+  const people = await listContacts(t.deps.services, { userId });
+  const max = t.deps.services.limits?.maxContactsPerUser ?? DEFAULT_LIMITS.maxContactsPerUser;
+  const lines = people.map((p) => {
+    const ways = [
+      p.email ? `📧 ${p.email.masked} (${STATUS_LABELS[p.email.status]})` : null,
+      p.whatsapp ? `💬 ${p.whatsapp.masked} (${STATUS_LABELS[p.whatsapp.status]})` : null,
+    ].filter(Boolean);
+    return `• *${contactName(p)}* : ${ways.join(" · ")}`;
+  });
+  const removable = people.some((p) => [p.email, p.whatsapp].some((w) => w && (w.status === "PENDING" || w.status === "ACTIVE")));
+  const body = `${BOT_COPY.contactsTitle(max)}\n\n${lines.length > 0 ? lines.join("\n") : BOT_COPY.noContacts}`;
+  return withButtons(body, contactButtons(people.length < max, removable));
+}
+
+async function startContact(t: Turn, userId: string): Promise<AccountStep> {
+  const max = t.deps.services.limits?.maxContactsPerUser ?? DEFAULT_LIMITS.maxContactsPerUser;
+  if ((await listContacts(t.deps.services, { userId })).length >= max) {
+    return done([text(`${max} proches au plus pour le moment.`), ...(await contactsReplies(t, userId))]);
+  }
+  return { replies: [text(BOT_COPY.askContactLabel)], state: "contact:label", draft: {} };
+}
+
+function chooseWay(t: Turn, way: "email" | "whatsapp"): AccountStep {
+  return {
+    replies: [text(way === "email" ? BOT_COPY.askContactEmail : BOT_COPY.askContactPhone)],
+    state: "contact:address",
+    draft: { ...t.draft, contactWay: way },
+  };
+}
+
+async function finishContact(t: Turn, userId: string, answer: string): Promise<AccountStep> {
+  const way = t.draft.contactWay ?? "email";
+  if (!answer) return chooseWay(t, way);
+  try {
+    await inviteContact(t.deps.services, {
+      userId,
+      email: way === "email" ? answer : null,
+      phone: way === "whatsapp" ? answer : null,
+      label: t.draft.contactLabel ?? null,
+      via: "whatsapp",
+    });
+  } catch (error) {
+    if (error instanceof ValidationError && (error.field === "email" || error.field === "phone")) {
+      return { replies: [text(error.userMessage), text(way === "email" ? BOT_COPY.askContactEmail : BOT_COPY.askContactPhone)], state: "contact:address" };
+    }
+    if (isDomainError(error)) return done([text(error.userMessage), ...(await contactsReplies(t, userId))]);
+    throw error;
+  }
+  return done(
+    withButtons(way === "email" ? BOT_COPY.contactAddedEmail : BOT_COPY.contactAddedWhatsapp, [
+      { id: MAIN_IDS.contacts, title: BOT_COPY.myContacts },
+      { id: MAIN_IDS.menu, title: BOT_COPY.menu },
+    ]),
+  );
+}
+
+async function chooseContactToRemove(t: Turn, userId: string): Promise<BotReply[]> {
+  const removable = (await listContacts(t.deps.services, { userId })).filter((p) =>
+    [p.email, p.whatsapp].some((w) => w && (w.status === "PENDING" || w.status === "ACTIVE")),
+  );
+  if (removable.length === 0) return contactsReplies(t, userId);
+  return [
+    list(
+      BOT_COPY.chooseContactToRemove,
+      BOT_COPY.chooseButton,
+      removable.map((p) => ({ id: C.contactPick(p.id), title: contactName(p), description: [p.email?.masked, p.whatsapp?.masked].filter(Boolean).join(" · ") })),
+    ),
+  ];
+}
+
+// ───────────────────────────── Réglages ─────────────────────────────
+
+function channelsLabel(channels: ReadonlyArray<"whatsapp" | "email">): string {
+  if (channels.length === 2) return "WhatsApp et email";
+  if (channels[0] === "whatsapp") return "WhatsApp";
+  if (channels[0] === "email") return "email";
+  return "aucun (vous ne recevez rien)";
+}
+
+async function settingsReplies(t: Turn, userId: string): Promise<BotReply[]> {
+  const profile = await getProfile(t.deps.profile, userId);
+  const enabled = NOTIFICATION_TYPE_KEYS.filter((k) => profile.notifications[k]).map((k) => NOTIFICATION_TYPES[k].label.toLowerCase());
+  const body = [
+    BOT_COPY.settingsTitle,
+    "",
+    BOT_COPY.settingsSummary(profile.reminderDay, profile.reminderHour),
+    BOT_COPY.settingsChannels(channelsLabel(effectiveChannels(profile, t.deps.whatsappEnabled))),
+    BOT_COPY.settingsTypes(enabled.length > 0 ? enabled.join(", ") : "aucun"),
+    "",
+    BOT_COPY.settingsChoose,
+  ].join("\n");
+  const rows: BotListRow[] = [
+    { id: C.settingsDay, title: "📅 Jour du résumé", description: `Aujourd'hui : le ${profile.reminderDay} du mois` },
+    { id: C.settingsHour, title: "🕗 Heure des messages", description: `Aujourd'hui : ${profile.reminderHour} h` },
+    { id: C.settingsChannels, title: "📬 Où recevoir", description: "WhatsApp, email, ou les deux" },
+    { id: C.settingsTypes, title: "🔔 Types de messages", description: "Nouvelle facture, rappel, réglée…" },
+    { id: MAIN_IDS.menu, title: "🏠 Menu" },
+  ];
+  return [list(body, BOT_COPY.chooseButton, rows)];
+}
+
+async function saveReminders(
+  t: Turn,
+  userId: string,
+  change: { reminderDay?: number; reminderHour?: number; notifications?: readonly string[] },
+): Promise<BotReply[]> {
+  const profile = await getProfile(t.deps.profile, userId);
+  await updateReminderSettings(t.deps.profile, {
+    userId,
+    reminderDay: change.reminderDay ?? profile.reminderDay,
+    reminderHour: change.reminderHour ?? profile.reminderHour,
+    notifications: change.notifications ?? NOTIFICATION_TYPE_KEYS.filter((k) => profile.notifications[k]),
+    via: "whatsapp",
+  });
+  return [text(BOT_COPY.saved), ...(await settingsReplies(t, userId))];
+}
+
+async function channelChoices(t: Turn, userId: string): Promise<BotReply[]> {
+  const profile = await getProfile(t.deps.profile, userId);
+  if (!profile.email) return [text(BOT_COPY.noEmailYet(t.deps.appUrl)), ...(await settingsReplies(t, userId))];
+  return [
+    list(BOT_COPY.channelsChoose, BOT_COPY.chooseButton, [
+      { id: C.channels("both"), title: "💬📧 Les deux", description: "Le même rappel des deux côtés" },
+      { id: C.channels("wa"), title: "💬 WhatsApp seulement" },
+      { id: C.channels("email"), title: "📧 Email seulement" },
+    ]),
+  ];
+}
+
+async function setChannels(t: Turn, userId: string, choice: "wa" | "email" | "both"): Promise<BotReply[]> {
+  await updateReceptionChannels(t.deps.profile, { userId, whatsapp: choice !== "email", email: choice !== "wa", via: "whatsapp" });
+  const profile = await getProfile(t.deps.profile, userId);
+  const warning = effectiveChannels(profile, t.deps.whatsappEnabled).length === 0 ? [text(BOT_COPY.noChannelWarning)] : [];
+  return [...warning, text(BOT_COPY.saved), ...(await settingsReplies(t, userId))];
+}
+
+async function typeChoices(t: Turn, userId: string): Promise<BotReply[]> {
+  const profile = await getProfile(t.deps.profile, userId);
+  return [
+    list(
+      BOT_COPY.typesChoose,
+      BOT_COPY.chooseButton,
+      NOTIFICATION_TYPE_KEYS.map((k) => ({
+        id: C.type(k),
+        title: `${profile.notifications[k] ? "✅" : "⬜"} ${NOTIFICATION_TYPES[k].label}`,
+        description: NOTIFICATION_TYPES[k].hint,
+      })),
+    ),
+  ];
+}
+
+async function toggleType(t: Turn, userId: string, type: NotificationType): Promise<BotReply[]> {
+  const profile = await getProfile(t.deps.profile, userId);
+  const enabled = NOTIFICATION_TYPE_KEYS.filter((k) => (k === type ? !profile.notifications[k] : profile.notifications[k]));
+  await saveReminders(t, userId, { notifications: enabled });
+  return [text(BOT_COPY.saved), ...(await typeChoices(t, userId))];
+}
+
+// ───────────────────────────── Mes données ─────────────────────────────
+
+const PURPOSE_TITLES: Record<OptionalPurpose, string> = {
+  analytics: "Mesure d'usage",
+  model_training: "Amélioration par l'IA",
+  marketing: "Nouveautés et offres",
+};
+
+async function dataReplies(t: Turn, userId: string): Promise<BotReply[]> {
+  const consents = await getConsents(t.deps.profile, userId);
+  const purposes = Object.keys(OPTIONAL_PURPOSES) as OptionalPurpose[];
+  const rows: BotListRow[] = [
+    ...purposes.map((p) => ({ id: C.consent(p), title: `${consents[p] ? "✅" : "⬜"} ${PURPOSE_TITLES[p]}`, description: OPTIONAL_PURPOSES[p].label })),
+    { id: C.dataExport, title: "📦 Télécharger", description: "Toutes vos données, depuis le site" },
+    { id: C.dataDelete, title: "🗑️ Supprimer mon compte", description: "Définitif" },
+    { id: MAIN_IDS.menu, title: "🏠 Menu" },
+  ];
+  return [list(BOT_COPY.dataTitle, BOT_COPY.chooseButton, rows)];
+}
+
+// ───────────────────────────── Conseiller ─────────────────────────────
+
+/** Caractères de contrôle remplacés par une espace (retours à la ligne gardés). */
+const withoutControlChars = (value: string) => [...value].map((c) => (c === "\n" || (c >= " " && c !== "\u007f") ? c : " ")).join("");
+
+async function sendSupport(t: Turn, userId: string, answer: string): Promise<AccountStep> {
+  const message = withoutControlChars(answer).trim().slice(0, SUPPORT_MESSAGE_MAX);
+  if (message.length < SUPPORT_MESSAGE_MIN) return { replies: [text(BOT_COPY.supportTooShort)], state: "support:message" };
+  await enforce(t.deps.services.rateLimits, [["supportTicketPerUserDay", userId]], t.now);
+  await t.deps.account.openSupportTicket(userId, message);
+  await track(t.deps.services.analytics, "support.contacted", { category: "other", via: "whatsapp" }, { source: "whatsapp", userId, now: t.now });
+  return { replies: [text(BOT_COPY.supportSent)], state: "idle", handOverUntil: new Date(t.now.getTime() + HANDOVER_MS) };
+}

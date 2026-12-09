@@ -5,6 +5,7 @@
  * et renvoie les réponses à envoyer. Tout le reste est injecté (comptes, mémoire de la
  * conversation, cas d'usage des services, lien de connexion au site).
  */
+import type { ProfileDeps } from "../profile";
 import type { ProviderDefinition } from "../providers/contract";
 import type { ServiceDeps } from "../use-cases/types";
 
@@ -29,6 +30,9 @@ export type BotDraft = {
   readonly amount?: number | null;
   /** « AAAA-MM-JJ » */
   readonly firstDueDate?: string;
+  /** Ajout d'un proche : son nom, puis le moyen choisi. */
+  readonly contactLabel?: string | null;
+  readonly contactWay?: "email" | "whatsapp";
 };
 
 /**
@@ -36,7 +40,11 @@ export type BotDraft = {
  * - idle : rien en cours ;
  * - signup:terms / signup:name : inscription par WhatsApp ;
  * - terms : conditions à accepter à nouveau (nouvelle version) ;
- * - add:* : ajout d'un service.
+ * - add:* : ajout d'un service ;
+ * - contact:* : ajout d'un proche ;
+ * - settings:* : jour et heure du résumé ;
+ * - support:message : question pour un conseiller ;
+ * - delete:confirm : suppression du compte (il faut écrire SUPPRIMER).
  */
 export type BotState =
   | "idle"
@@ -49,7 +57,14 @@ export type BotState =
   | "add:label"
   | "add:amount"
   | "add:date"
-  | "add:frequency";
+  | "add:frequency"
+  | "contact:label"
+  | "contact:way"
+  | "contact:address"
+  | "settings:day"
+  | "settings:hour"
+  | "support:message"
+  | "delete:confirm";
 
 export type BotSession = {
   readonly state: BotState;
@@ -61,8 +76,15 @@ export type BotSession = {
 
 export interface BotSessionStore {
   get(phoneHash: string): Promise<BotSession | null>;
-  /** Enregistre l'étape ; `windowEndsAt` : fin de la fenêtre de 24 h ouverte par ce message. */
+  /**
+   * Enregistre l'étape (le bot reprend la main : mode « bot ») ;
+   * `windowEndsAt` : fin de la fenêtre de 24 h ouverte par ce message.
+   */
   save(phoneHash: string, session: Omit<BotSession, "mode">, windowEndsAt: Date): Promise<void>;
+  /** « Parler à un conseiller » : le bot se tait jusqu'à `until` (ou jusqu'à ce que le back-office rende la main). */
+  handOver(phoneHash: string, until: Date): Promise<void>;
+  /** Message reçu pendant que le conseiller a la main : seule la fenêtre de 24 h est prolongée. */
+  openWindow(phoneHash: string, windowEndsAt: Date): Promise<void>;
 }
 
 export type BotUser = {
@@ -84,8 +106,20 @@ export interface BotUsers {
   setDisplayName(userId: string, name: string): Promise<void>;
 }
 
+/** Actions sur le compte qui ne sont pas dans le noyau (service client, suppression). */
+export interface BotAccount {
+  /** Ouvre un ticket pour le service client (message chiffré en base). */
+  openSupportTicket(userId: string, message: string): Promise<void>;
+  /** Suppression immédiate et définitive (même traitement que sur le site). */
+  deleteAccount(userId: string): Promise<void>;
+}
+
 export type BotDeps = {
   readonly services: ServiceDeps;
+  readonly profile: ProfileDeps;
+  readonly account: BotAccount;
+  /** false : WhatsApp en pause (proches par email seulement). */
+  readonly whatsappEnabled: boolean;
   readonly sessions: BotSessionStore;
   readonly users: BotUsers;
   /** Fournisseurs du registre, dans l'ordre d'affichage (filtrés ensuite par compte). */

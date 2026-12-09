@@ -18,6 +18,8 @@
 import { track } from "../analytics";
 import { isOpen } from "../engines/types";
 import { DEFAULT_TIMEZONE } from "../format/date";
+import { type E164, isAllowedPhoneCountry } from "../format/phone";
+import { enforce } from "../security";
 import { isAutomatic, type ProviderDefinition } from "../providers/contract";
 import { contactUnsubscribeUrl } from "../use-cases/contacts";
 import { PAYMENT_LINK_TTL_DAYS } from "../use-cases/payments";
@@ -36,6 +38,7 @@ import {
   userMessage,
 } from "./compose";
 import { DEFAULT_WINDOW, isInWindow, isSummaryDue, monthKey, summaryDaysFor, windowFor } from "./schedule";
+import { reminderTemplate } from "./templates";
 import {
   type Channel,
   type DeliveryInput,
@@ -360,6 +363,8 @@ async function sendOne(
     await deps.store.markNotification(n.id, { status: "failed", error: "destinataire injoignable" }, now);
     return false;
   }
+  let providerMessageId: string | null = null;
+  let template: string | null = null;
   try {
     if (n.channel === "email") {
       if (!deps.emailSender) throw new Error("envoi d'emails non configuré");
@@ -376,17 +381,29 @@ async function sendOne(
     } else {
       // Réessai d'un message WhatsApp alors que WhatsApp vient d'être mis en pause : il attend.
       if (deps.whatsappEnabled === false) throw new Error("WhatsApp en pause");
-      await deps.sender.sendText(n.to, n.messageText);
+      // Anti-fraude et coûts : seulement les pays ouverts, même pour un numéro déjà enregistré.
+      if (!isAllowedPhoneCountry(n.to as E164, deps.services.allowedCallingCodes)) throw new Error("pays non ouvert");
+      const windowOpen = deps.whatsappWindowOpen ? await deps.whatsappWindowOpen(n.to, now) : true;
+      if (!windowOpen && deps.sender.sendTemplate) {
+        // Hors fenêtre de 24 h : modèle validé, puis le texte complet quand la personne touche [Voir le message].
+        await enforce(deps.services.rateLimits, [["waTemplatePerUserDay", n.userId]], now);
+        const message = reminderTemplate({ notificationId: n.id, eventType: n.eventType, ownerName: n.ownerName, toContact: n.contactId !== null });
+        providerMessageId = (await deps.sender.sendTemplate(n.to, message)) ?? null;
+        template = message.name;
+      } else {
+        providerMessageId = (await deps.sender.sendText(n.to, n.messageText)) ?? null;
+      }
     }
   } catch (error) {
     await deps.store.markNotification(n.id, { status: "failed", error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }, now);
     return false;
   }
-  await deps.store.markNotification(n.id, { status: "sent", error: null }, now);
+  await deps.store.markNotification(n.id, { status: "sent", error: null, providerMessageId, template }, now);
+  const usedTemplate = template ?? n.template;
   await track(
     deps.services.analytics,
     "reminder.sent",
-    { type: n.eventType, channel: n.channel, ...(n.template ? { template: n.template } : {}) },
+    { type: n.eventType, channel: n.channel, ...(usedTemplate ? { template: usedTemplate } : {}) },
     { source: "worker", userId: n.userId, now },
   );
   return true;

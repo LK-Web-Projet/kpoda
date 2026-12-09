@@ -22,6 +22,7 @@ import { diffSubscription, type LocalDue, readSubscriptionState, reminderFor } f
 import { localParts } from "@/core/format";
 import { notificationHtml, notificationPlainText } from "@/channels/email/render";
 import {
+  applyDeliveryStatuses,
   dispatchNotifications,
   type EmailNotificationSender,
   emailSubject,
@@ -29,9 +30,13 @@ import {
   followSwitchFor,
   isSummaryDue,
   type MessageSender,
+  notificationDetail,
   preferenceFor,
+  reminderTemplate,
   sendContactInvitations,
   STALE_AFTER_MS,
+  type TemplateMessage,
+  templateParam,
   userChannelsFor,
   windowFor,
 } from "@/core/notifications";
@@ -101,9 +106,11 @@ function setup(start: string) {
         throw new Error("WhatsApp : envoi refusé (HTTP 500).");
       }
       sent.push({ to, body, at: now, buttons: [] });
+      return undefined;
     },
     async sendButtons(to, body, buttons) {
       sent.push({ to, body, at: now, buttons });
+      return undefined;
     },
   };
   const emails: Array<{ to: string; subject: string; text: string; unsubscribeUrl?: string; at: Date }> = [];
@@ -837,5 +844,122 @@ describe("mise en forme des emails de rappel", () => {
     const plainText = notificationPlainText(text);
     expect(plainText).toContain("🔔 <b>Maison</b> : 6 354 FCFA à payer.");
     expect(plainText).not.toContain("*");
+  });
+});
+
+describe("WhatsApp hors de la fenêtre de 24 h, accusés de lecture (étape 8, partie 3)", () => {
+  /** Expéditeur qui renvoie des identifiants WhatsApp et sait envoyer un modèle ; fenêtre ouverte pour `open` seulement. */
+  function withTemplates(t: ReturnType<typeof setup>, open: ReadonlySet<string> = new Set()) {
+    const templates: Array<{ to: string; template: TemplateMessage }> = [];
+    let seq = 0;
+    const base = t.notificationDeps;
+    const sender: MessageSender = {
+      async sendText(to, body) {
+        await base.sender.sendText(to, body);
+        return `wamid.${++seq}`;
+      },
+      async sendButtons(to, body, buttons) {
+        await base.sender.sendButtons(to, body, buttons);
+        return `wamid.${++seq}`;
+      },
+      async sendTemplate(to, template) {
+        templates.push({ to, template });
+        return `wamid.${++seq}`;
+      },
+    };
+    const deps = { ...base, sender, whatsappWindowOpen: async (phone: string) => open.has(phone) };
+    return { deps, templates };
+  }
+
+  /** u1 suit un compteur SONEB (6 354 F avant le 10/12) ; le rappel « dans 3 jours » part le 7 à 8 h. */
+  async function dueSoon(open: ReadonlySet<string> = new Set(), phone = U1_PHONE) {
+    const t = setup("2026-12-06T10:00:00Z");
+    t.notifications.addUser("u1", { phone, displayName: "Awa", reminderHour: 8 });
+    t.respond(ok(bill("FE800000000001", 6354, 20261210)));
+    await addService(t.deps, { userId: "u1", providerCode: "SONEB", fields: { reference: REF }, label: "Maison", via: "web" });
+    const w = withTemplates(t, open);
+    t.at("2026-12-07T06:30:00Z"); // 7 h 30
+    await produceDailyReminders(t.automation);
+    t.at("2026-12-07T07:00:00Z"); // 8 h
+    await dispatchNotifications(w.deps);
+    return { t, ...w };
+  }
+
+  it("fenêtre fermée : le modèle « rappel_kpoda » part, sans montant ni nom ; le texte complet attend [Voir le message]", async () => {
+    const { t, templates } = await dueSoon();
+    expect(t.sent).toEqual([]);
+    expect(templates).toHaveLength(1);
+    const [{ to, template }] = templates as [{ to: string; template: TemplateMessage }];
+    expect(to).toBe(U1_PHONE);
+    expect(template.name).toBe("rappel_kpoda");
+    expect(template.params).toEqual(["une facture arrive bientôt à échéance"]);
+    expect(template.preview).not.toMatch(/6\s354|Maison|Awa/u);
+    const [notification] = t.notifications.notifications;
+    expect(template.quickReplies).toEqual([{ payload: `bot:detail:${notification!.id}`, title: "Voir le message" }]);
+    expect(notification).toMatchObject({ status: "sent", kind: "template", template: "rappel_kpoda", providerMessageId: "wamid.1" });
+    expect(t.records.find((r) => r.name === "reminder.sent")?.properties).toMatchObject({ template: "rappel_kpoda" });
+
+    // [Voir le message] : le texte complet, à son destinataire seulement.
+    const detail = await notificationDetail(t.notificationDeps, { notificationId: notification!.id, phone: U1_PHONE });
+    expect(plain(detail ?? "")).toMatch(/🔔 \*Maison\* : 6 354 FCFA à payer avant le 10\/12\/2026/u);
+    expect(await notificationDetail(t.notificationDeps, { notificationId: notification!.id, phone: U2_PHONE })).toBeNull();
+    expect(await notificationDetail(t.notificationDeps, { notificationId: "ntf_inconnue", phone: U1_PHONE })).toBeNull();
+  });
+
+  it("fenêtre ouverte (la personne a écrit au bot depuis moins de 24 h) : texte complet tout de suite", async () => {
+    const { t, templates } = await dueSoon(new Set([U1_PHONE]));
+    expect(templates).toEqual([]);
+    expect(t.sent).toHaveLength(1);
+    expect(t.notifications.notifications[0]).toMatchObject({ kind: "freeform", template: null, providerMessageId: "wamid.1" });
+  });
+
+  it("accusés : reçu puis lu (indicateur « rappel lu ») ; un accusé en retard ne fait pas reculer", async () => {
+    const { t } = await dueSoon();
+    const at = (minutes: number) => new Date(t.now().getTime() + minutes * 60_000);
+    await applyDeliveryStatuses(t.notificationDeps, [
+      { providerMessageId: "wamid.1", status: "delivered", at: at(1), error: null },
+      { providerMessageId: "wamid.inconnu", status: "read", at: at(2), error: null },
+    ]);
+    expect(t.notifications.notifications[0]!.status).toBe("delivered");
+    await applyDeliveryStatuses(t.notificationDeps, [{ providerMessageId: "wamid.1", status: "read", at: at(30), error: null }]);
+    await applyDeliveryStatuses(t.notificationDeps, [
+      { providerMessageId: "wamid.1", status: "delivered", at: at(31), error: null },
+      { providerMessageId: "wamid.1", status: "failed", at: at(32), error: "WhatsApp 131026" },
+      { providerMessageId: "wamid.1", status: "read", at: at(33), error: null },
+    ]);
+    expect(t.notifications.notifications[0]).toMatchObject({ status: "read", error: null });
+    expect(t.records.filter((r) => r.name === "reminder.read").map((r) => r.properties)).toEqual([{ type: "due_soon", minutesToRead: 30 }]);
+  });
+
+  it("numéro d'un pays non ouvert : rien ne part (anti-fraude), l'échec est noté", async () => {
+    const { t, templates } = await dueSoon(new Set(), "+33612345678");
+    expect([t.sent, templates]).toEqual([[], []]);
+    expect(t.notifications.notifications[0]).toMatchObject({ status: "failed", error: "pays non ouvert" });
+  });
+
+  it("invitation d'un proche qui n'a jamais écrit : modèle « invitation_destinataire », mêmes boutons que le message libre", async () => {
+    const t = setup("2026-12-07T07:00:00Z");
+    t.notifications.addUser("u1", { phone: U1_PHONE, displayName: "Awa" });
+    const contact = await inviteContact(t.deps, { userId: "u1", phone: PROCHE, label: null, via: "web" });
+    const { deps, templates } = withTemplates(t);
+    await sendContactInvitations(deps);
+    expect(t.sent).toEqual([]);
+    expect(templates).toHaveLength(1);
+    expect(templates[0]!.template).toMatchObject({
+      name: "invitation_destinataire",
+      params: ["Awa"],
+      quickReplies: [
+        { payload: `contact_invite:oui:${contact.whatsapp!.id}`, title: "Accepter" },
+        { payload: `contact_invite:non:${contact.whatsapp!.id}`, title: "Refuser" },
+      ],
+    });
+  });
+
+  it("variables de modèle : une ligne, sans espaces multiples, 60 caractères au plus", () => {
+    expect(templateParam("Awa\n\tKoffi   et  Ama")).toBe("Awa Koffi et Ama");
+    expect(templateParam("x".repeat(100))).toHaveLength(60);
+    expect(reminderTemplate({ notificationId: "n1", eventType: "settled", ownerName: "Awa", toContact: true }).params).toEqual([
+      "une facture est réglée (factures de Awa)",
+    ]);
   });
 });

@@ -9,6 +9,7 @@ import "server-only";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { TemplateMessage } from "@/core/notifications/templates";
 import { getConfig } from "@/lib/config";
 
 const GRAPH_VERSION = "v23.0";
@@ -17,21 +18,24 @@ export type WaButton = { readonly id: string; readonly title: string };
 /** Ligne d'une liste interactive : titre de 24 caractères, description de 72 au plus. */
 export type WaListRow = { readonly id: string; readonly title: string; readonly description?: string };
 
+/** Chaque envoi renvoie l'identifiant WhatsApp du message (accusés de réception et de lecture), s'il est connu. */
 export interface WhatsAppSender {
-  sendText(to: string, body: string): Promise<void>;
+  sendText(to: string, body: string): Promise<string | undefined>;
   /** Jusqu'à 3 boutons, 20 caractères au plus chacun. */
-  sendButtons(to: string, body: string, buttons: readonly WaButton[]): Promise<void>;
+  sendButtons(to: string, body: string, buttons: readonly WaButton[]): Promise<string | undefined>;
   /** Liste interactive : un bouton (20 caractères) qui ouvre jusqu'à 10 lignes. */
-  sendList(to: string, body: string, button: string, rows: readonly WaListRow[]): Promise<void>;
+  sendList(to: string, body: string, button: string, rows: readonly WaListRow[]): Promise<string | undefined>;
+  /** Modèle validé par Meta (hors de la fenêtre de 24 h) : src/core/notifications/templates.ts. */
+  sendTemplate(to: string, template: TemplateMessage): Promise<string | undefined>;
   /** Code de connexion par le modèle « Authentication » de Meta (payant). */
-  sendAuthCode(to: string, code: string): Promise<void>;
+  sendAuthCode(to: string, code: string): Promise<string | undefined>;
 }
 
 /** Numéro E.164 → format attendu par l'API (chiffres seuls). */
 const toWaId = (e164: string) => e164.replace(/\D/g, "");
 
 function cloudApiSender(config: { phoneNumberId: string; token: string }, authTemplate: string): WhatsAppSender {
-  async function post(payload: Record<string, unknown>) {
+  async function post(payload: Record<string, unknown>): Promise<string | undefined> {
     const response = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${config.phoneNumberId}/messages`, {
       method: "POST",
       headers: { authorization: `Bearer ${config.token}`, "content-type": "application/json" },
@@ -39,6 +43,10 @@ function cloudApiSender(config: { phoneNumberId: string; token: string }, authTe
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) throw new Error(`WhatsApp : envoi refusé (HTTP ${response.status}).`);
+    // { messages: [{ id: "wamid…" }] } : seul l'identifiant est lu.
+    const json = (await response.json().catch(() => null)) as { messages?: Array<{ id?: unknown }> } | null;
+    const id = json?.messages?.[0]?.id;
+    return typeof id === "string" && id.length <= 256 ? id : undefined;
   }
 
   return {
@@ -74,6 +82,26 @@ function cloudApiSender(config: { phoneNumberId: string; token: string }, authTe
               },
             ],
           },
+        },
+      }),
+    sendTemplate: (to, template) =>
+      post({
+        to: toWaId(to),
+        type: "template",
+        template: {
+          name: template.name,
+          language: { code: template.language },
+          components: [
+            ...(template.params.length > 0
+              ? [{ type: "body", parameters: template.params.map((text) => ({ type: "text", text })) }]
+              : []),
+            ...template.quickReplies.map((reply, index) => ({
+              type: "button",
+              sub_type: "quick_reply",
+              index: String(index),
+              parameters: [{ type: "payload", payload: reply.payload }],
+            })),
+          ],
         },
       }),
     sendAuthCode: (to, code) =>
@@ -134,15 +162,25 @@ function devSender(): WhatsAppSender {
   return {
     async sendText(to, body) {
       push(to, body);
+      return undefined;
     },
     async sendButtons(to, body, buttons) {
       push(to, body, buttons);
+      return undefined;
     },
     async sendList(to, body, button, rows) {
       push(to, body, [], { button, rows });
+      return undefined;
+    },
+    async sendTemplate(to, template) {
+      // Le simulateur montre le modèle tel que la personne le verra ; ses boutons répondent comme chez Meta.
+      const buttons = template.quickReplies.map((r) => ({ id: r.payload, title: r.title }));
+      push(to, `📄 [modèle ${template.name}]\n\n${template.preview}`, buttons);
+      return undefined;
     },
     async sendAuthCode(to, code) {
       push(to, `*${code}* est votre code de vérification. Pour votre sécurité, ne le communiquez à personne.`);
+      return undefined;
     },
   };
 }

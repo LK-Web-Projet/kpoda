@@ -1,6 +1,7 @@
 /**
  * Invitations des proches (documentation/idéé.md, section 11.3), envoyées une seule fois, de 8 h à 20 h :
- * - WhatsApp : un message avec [Accepter] [Refuser] ; la réponse est traitée par le bot.
+ * - WhatsApp : un message avec [Accepter] [Refuser] ; la réponse est traitée par le bot. Le proche
+ *   n'a jamais écrit à Kpoda : hors fenêtre de 24 h, c'est le modèle « invitation_destinataire ».
  *   Tant que la personne n'a pas accepté, elle ne reçoit aucun rappel.
  * - Email : un premier email qui dit qui l'a ajoutée, avec le lien « Ne plus recevoir ».
  *   Pas de page accepter/refuser (décision du 2026-12-06) : elle reçoit les rappels dès ce premier email.
@@ -9,6 +10,7 @@ import { DEFAULT_TIMEZONE } from "../format/date";
 import { contactUnsubscribeUrl } from "../use-cases/contacts";
 import { contactWelcomeEmail, INVITATION_BUTTONS, invitationMessage } from "./compose";
 import { DEFAULT_WINDOW, isInWindow } from "./schedule";
+import { invitationTemplate } from "./templates";
 import type { Channel, NotificationDeps } from "./types";
 
 const BATCH = 200;
@@ -16,7 +18,7 @@ const BATCH = 200;
 export const INVITATION_MAX_AGE_MS = 7 * 86_400_000;
 
 export async function sendContactInvitations(
-  deps: Pick<NotificationDeps, "store" | "sender" | "services" | "whatsappEnabled" | "emailSender" | "appUrl">,
+  deps: Pick<NotificationDeps, "store" | "sender" | "services" | "whatsappEnabled" | "whatsappWindowOpen" | "emailSender" | "appUrl">,
 ): Promise<{ sent: number; failed: number }> {
   const now = deps.services.now();
   // WhatsApp en pause : ses invitations attendent (elles restent valables 7 jours). Les emails partent.
@@ -39,7 +41,12 @@ export async function sendContactInvitations(
         const welcome = contactWelcomeEmail({ inviterName: invitation.inviterName, appUrl: deps.appUrl, unsubscribeUrl });
         await deps.emailSender!.sendNotification(invitation.address, { ...welcome, unsubscribeUrl });
       } else {
-        await deps.sender.sendButtons(invitation.address, invitationMessage(invitation.inviterName), INVITATION_BUTTONS(invitation.contactId));
+        const windowOpen = deps.whatsappWindowOpen ? await deps.whatsappWindowOpen(invitation.address, now) : true;
+        if (!windowOpen && deps.sender.sendTemplate) {
+          await deps.sender.sendTemplate(invitation.address, invitationTemplate({ contactId: invitation.contactId, inviterName: invitation.inviterName }));
+        } else {
+          await deps.sender.sendButtons(invitation.address, invitationMessage(invitation.inviterName), INVITATION_BUTTONS(invitation.contactId));
+        }
       }
     } catch {
       failed += 1; // réessayée au prochain passage

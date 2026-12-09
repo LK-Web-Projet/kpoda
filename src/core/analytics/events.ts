@@ -43,7 +43,7 @@ export const ANALYTICS_EVENTS = {
   // Synchronisation (tâche de fond)
   "sync.completed": z.strictObject({
     provider,
-    trigger: z.enum(["schedule", "user_web", "user_whatsapp", "admin", "add"]),
+    trigger: z.enum(["schedule", "user_web", "user_whatsapp", "open_web", "open_whatsapp", "admin", "add"]),
     outcome: syncOutcome,
     durationMs: z.number().int().min(0),
     dues: z.number().int().min(0).nullable(),

@@ -5,6 +5,7 @@
  * Réponses constatées (décembre 2026, références fictives) :
  * - 200 { result: [...] }                                   → factures (soldées ou non)
  * - 200 { result: [], error: { code: "SUBSCRIBER_NOT_EXIST" } } → référence inconnue
+ * - 200 { result: [], error: { code: "SUBSCRIBER_HAS_NO_BILLS" } } → rien à payer (toutes réglées)
  * - 400 { code: "INVALID_SUBSCRIBER" }                      → référence refusée (format)
  * SONEB renvoie des clés en minuscules et des nombres ; SBEE des clés en MAJUSCULES et du texte.
  *
@@ -122,6 +123,10 @@ export function interpretResponse(opts: Labels, reference: string, res: HttpResu
   if (body.error !== undefined && body.error !== null) {
     const errorCode = isObject(body.error) ? body.error.code : undefined;
     if (errorCode === "SUBSCRIBER_NOT_EXIST") throw new InvalidReferenceError(code, opts.shortLabel, "not_found");
+    // Toutes les factures sont réglées : l'API répond par ce code au lieu d'une liste vide
+    // (constaté sur SBEE le 2026-12-08). Ce n'est pas une panne : il n'y a rien à payer, et les
+    // échéances encore ouvertes chez nous passeront « réglées ». Seulement avec une liste vide.
+    if (errorCode === "SUBSCRIBER_HAS_NO_BILLS" && body.result.length === 0) return { dues: [] };
     throw new ProviderFormatError(code, `erreur inconnue : ${typeof errorCode === "string" ? errorCode : "?"}`);
   }
 

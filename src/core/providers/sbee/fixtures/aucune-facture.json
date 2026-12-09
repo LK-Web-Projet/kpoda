@@ -1,0 +1,17 @@
+{
+  "description": "Aucune facture à payer (toutes réglées) : l'API répond par le code SUBSCRIBER_HAS_NO_BILLS au lieu d'une liste vide.",
+  "source": "Code réel constaté le 2026-12-08 (historique des synchronisations) ; référence fictive, message non conservé",
+  "reference": "123456789012AB",
+  "response": {
+    "status": 200,
+    "body": {
+      "result": [],
+      "error": {
+        "code": "SUBSCRIBER_HAS_NO_BILLS"
+      }
+    }
+  },
+  "expect": {
+    "dues": []
+  }
+}

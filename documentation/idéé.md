@@ -161,6 +161,7 @@ Traduction des réponses, dans `src/core/providers/_service-public-bj/index.ts` 
 |---|---|
 | 200, `result` sans `error` | factures non soldées (liste vide = rien à payer) |
 | 200 + `error.code = SUBSCRIBER_NOT_EXIST` | `InvalidReferenceError` (à corriger par la personne) |
+| 200 + `error.code = SUBSCRIBER_HAS_NO_BILLS`, `result` vide | **rien à payer** : les échéances ouvertes passent « réglées » (constaté sur SBEE le 2026-12-08 ; avant, lu à tort comme une réponse inattendue, donc « indisponible ») |
 | 400 + `code = INVALID_SUBSCRIBER` | `InvalidReferenceError` |
 | 429, 5xx, délai dépassé, erreur réseau | `ProviderUnavailableError` (nouvel essai, rien ne change) |
 | tout le reste (HTML, champ manquant, montant illisible, facture d'une autre référence) | `ProviderFormatError` (rien ne change, alerte) |
@@ -1086,7 +1087,8 @@ Code : `src/core/engines/` (moteurs purs), `src/core/use-cases/` (cas d'usage), 
 >   - un rappel vieux de plus de 3 jours (après une panne), ou portant sur une facture réglée entre-temps.
 >
 >   Les messages « réglée » sont retenus tant que le disjoncteur du fournisseur est déclenché (section 9.5).
-> - **Synchronisation** : `plan-sync` tourne toutes les 15 min. Elle met en file `sync-account` pour chaque compte dont `nextSyncAt` est passé, avec au plus une tâche en attente par compte et une synchronisation à la fois par fournisseur (groupe pg-boss).
+> - **Synchronisation** : `plan-sync` tourne toutes les 15 min. Elle met en file `sync-account` pour chaque compte dont `nextSyncAt` est passé (24 h après une vérification réussie, 6 h après un échec), avec au plus une tâche en attente par compte et une synchronisation à la fois par fournisseur (groupe pg-boss).
+> - **À l'ouverture de l'app** (décision du 2026-12-09) : la page s'affiche tout de suite avec l'état connu, puis les services vérifiés il y a plus d'une heure (ou en échec) sont revérifiés ; si quelque chose a changé, la page se réaffiche seule. Même chose sur WhatsApp en ouvrant « Mes factures ». Au plus une vérification par 10 min et par compte par ce biais (`openRefreshPerAccount`). Code : `refreshStaleAccounts` (`src/core/use-cases/services.ts`), `<OpenRefresh />` dans l'espace client.
 > - **Invitations des destinataires** (`send-invitations`) : envoyées une seule fois, de 8 h à 20 h. Le bot traite les réponses [Accepter] / [Refuser] et le mot STOP.
 > - **Surveillance** :
 >   - `security-watch` (toutes les 5 min) et `provider-health` (chaque heure) écrivent les alertes dans le journal et dans l'audit (`security.alert`) ;
@@ -1193,10 +1195,12 @@ Les questions viennent directement des `fields` du fournisseur : **un nouveau fo
 - **Payer** : lien `/p/<jeton>` pour les services qui ont un site de paiement ; pour le loyer, la tontine… : « payez comme d'habitude, puis J'ai payé ».
 - **Ouvrir le site** : lien `/connexion/lien/<id>.<secret>` (secret de 256 bits, seule son empreinte est stockée), à usage unique, 15 min, 5 par heure ; ouvrir la page ne connecte pas, il faut toucher « Se connecter ».
 - **Mémoire** : `BotSession` garde l'étape et les réponses en cours (`draft`, chiffré : une référence peut s'y trouver) 30 min après le dernier message, et la fin de la fenêtre de 24 h.
-- Le menu montre pour l'instant les actions de la partie 1 ; Proches, Réglages, Mes données et « Parler à un conseiller » (décision : la demande est enregistrée et le bot se tait, en attendant le back-office) arrivent en partie 2.
+- **Partie 2 (2026-12-08)** : le menu a ses 10 lignes (« J'ai payé » reste accessible par mot-clé et par les boutons après un paiement). Proches, Réglages et Mes données utilisent les mêmes cas d'usage que les pages du site (`src/core/bot/account-flows.ts`). Le téléchargement des données passe par un lien de connexion au site (un fichier ne s'envoie pas sur WhatsApp). La suppression du compte demande d'écrire *SUPPRIMER*, comme sur le site ; rien n'est gardé de la conversation ensuite.
+- **Parler à un conseiller** (décision du 2026-12-07) : la question (10 à 1 000 caractères) ouvre un ticket chiffré (canal « whatsapp »), puis le bot se tait **48 h au plus** (`BotSession.mode = human`) ; chaque message reçu pendant ce temps prolonge la fenêtre de 24 h pour que le conseiller puisse répondre. 5 demandes / jour / compte.
+- **Partie 3 (2026-12-08)** : le webhook enregistre chaque message (contenu chiffré), répond 200 tout de suite et le traite juste après (`after()` de Next.js). La tâche `handle-inbound` du worker reprend chaque minute ce qui serait resté sans traitement (au-delà d'1 heure : classé sans réponse). Un message n'est traité qu'une fois (ligne « réservée » avant traitement). Après traitement, le contenu des messages techniques (connexion, numéro, invitation, STOP) est effacé ; l'échange avec le bot reste (historique du conseiller), sauf pour un numéro sans compte (inscription refusée, compte supprimé).
 
 **Fonctionnement technique :**
-- Le webhook vérifie la signature `X-Hub-Signature-256`, enregistre le message dans `Message` (**idempotence** sur `waMessageId`), met en file `handle-inbound` et **répond 200 immédiatement**.
+- Le webhook vérifie la signature `X-Hub-Signature-256`, enregistre le message dans `Message` (**idempotence** sur `waMessageId`), **répond 200 immédiatement**, puis le traite (repris par la tâche `handle-inbound` si besoin).
 - Si `BotSession.mode = human` (conversation reprise par un conseiller), le bot se tait et le message va dans la boîte de réception du support ([back-office.md](back-office.md), section 4).
 - Chaque message est **enregistré avec son intention** (pour le support et pour améliorer le bot), et son contenu est chiffré.
 - `router.ts` : identifiant de bouton ou de ligne de liste → intention ; sinon mots-clés (« facture », « payer », « menu », « stop », « site »…) ; sinon, réponse d'aide + menu.
@@ -1205,6 +1209,12 @@ Les questions viennent directement des `fields` du fournisseur : **un nouveau fo
 - Le bot n'affiche jamais une référence complète d'un tiers et applique les mêmes limites que le web.
 
 ### 11.5 Modèles à soumettre à Meta
+
+> **Mise en œuvre (étape 8, partie 3, 2026-12-08)** : deux modèles seulement au lancement, textes exacts et procédure dans [whatsapp-meta.md](whatsapp-meta.md) (source : `src/core/notifications/templates.ts`).
+> - `rappel_kpoda` (Utility) remplace les modèles par événement ci-dessous : une phrase courte sans montant ni nom (« une facture arrive bientôt à échéance »), et le bouton [Voir le message]. Le toucher ouvre la fenêtre de 24 h et le bot envoie le texte complet, vérifié pour ce seul destinataire. Un seul modèle à faire valider, aucune donnée personnelle dans le modèle, et le même texte riche que dans la fenêtre.
+> - `invitation_destinataire` (Utility) : comme prévu, [Accepter] [Refuser].
+> - Dans la fenêtre de 24 h (la personne a écrit au bot depuis moins d'un jour), le rappel part directement en texte libre.
+> Le tableau ci-dessous reste la piste si Meta refusait le modèle générique.
 
 | Événement | Modèle | Catégorie | Contenu |
 |---|---|---|---|

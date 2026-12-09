@@ -178,15 +178,16 @@ Découpée en trois parties (décision du 2026-12-07) :
 - [x] Mémoire de la conversation 30 min (`BotSession`, réponses en cours chiffrées) ; mots-clés ; bot muet si un conseiller a repris la conversation
 - [x] Client Cloud API : listes interactives ; simulateur : listes
 
-**Partie 2 – Le reste du menu**
-- [ ] Proches, Réglages (jour du rappel, canaux), Mes données (consentements, export, suppression)
-- [ ] « Parler à un conseiller » : demande enregistrée (chiffrée), bot muet, réponse par le back-office (étape 9)
+**Partie 2 – Le reste du menu** (2026-12-08)
+- [x] Proches (ajout par email ou WhatsApp, retrait), Réglages (jour et heure du résumé, canaux, types de messages), Mes données (consentements, export via un lien vers le site, suppression en écrivant SUPPRIMER)
+- [x] « Parler à un conseiller » : demande enregistrée (chiffrée, canal WhatsApp), bot muet 48 h au plus (la fenêtre de 24 h reste ouverte pour la réponse) ; la réponse elle-même viendra du back-office (étape 9)
 
-**Partie 3 – Branchement sur Meta**
-- [ ] Webhook : mise en file (`handle-inbound`), statuts de livraison → `Notification.status`, contenu des messages chiffré
-- [ ] Client Cloud API : modèles hors fenêtre de 24 h
-- [ ] Modèles soumis à Meta, anti-fraude aux envois (pays autorisés, limites)
-- [ ] Bascule du numéro de test vers le numéro définitif
+**Partie 3 – Branchement sur Meta** (2026-12-08)
+- [x] Webhook : message enregistré (contenu chiffré, idempotent), réponse 200 immédiate, traitement juste après (`after()`), reprise par le worker (`handle-inbound`, chaque minute) ; accusés de livraison et de lecture → `Notification.status` et indicateur « rappel lu »
+- [x] Client Cloud API : identifiant de chaque message envoyé, modèles hors fenêtre de 24 h (`rappel_kpoda` + bouton [Voir le message], `invitation_destinataire`)
+- [x] Anti-fraude aux envois : pays autorisés vérifiés aussi à l'envoi, 20 modèles / jour / compte
+- [ ] Modèles soumis à Meta et validés ([whatsapp-meta.md](whatsapp-meta.md))
+- [ ] Bascule du numéro de test vers le numéro définitif ([whatsapp-meta.md](whatsapp-meta.md), section 4)
 
 **Fini quand** : tout ce qui se fait sur le web se fait aussi dans WhatsApp (liste de parité entièrement cochée).
 

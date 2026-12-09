@@ -254,7 +254,7 @@ model SyncRun {
   serviceAccount   ServiceAccount? @relation(fields: [serviceAccountId], references: [id], onDelete: Cascade)
   providerCode     String
   providerVersion  String
-  trigger          String // schedule, user_web, user_whatsapp, admin
+  trigger          String // schedule, user_web, user_whatsapp, open_web, open_whatsapp (ouverture de l'app), admin, add
   startedAt        DateTime        @default(now())
   durationMs       Int?
   status           String // ok, unavailable, format_error, invalid
@@ -339,6 +339,7 @@ model Message {
 
   @@index([phoneHash, createdAt])
   @@index([ticketId])
+  @@index([direction, processedAt, createdAt]) // reprise des messages non traités (tâche handle-inbound)
 }
 
 // Preuves de connexion en cours (src/core/auth). Rien n'y est en clair : codes et jetons hachés,

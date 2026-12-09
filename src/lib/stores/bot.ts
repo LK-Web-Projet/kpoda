@@ -19,6 +19,13 @@ const STATES: ReadonlySet<string> = new Set<BotState>([
   "add:amount",
   "add:date",
   "add:frequency",
+  "contact:label",
+  "contact:way",
+  "contact:address",
+  "settings:day",
+  "settings:hour",
+  "support:message",
+  "delete:confirm",
 ]);
 
 function readDraft(value: string | null): BotDraft {
@@ -49,9 +56,16 @@ export function prismaBotSessionStore(db: Pick<Db, "botSession">): BotSessionSto
     },
     async save(phoneHash, session, windowEndsAt) {
       const draft = Object.keys(session.draft).length > 0 ? JSON.stringify(session.draft) : null;
-      const data = { state: session.state, draft, expiresAt: session.expiresAt, windowEndsAt };
-      // Le mode (bot / conseiller) n'est jamais changé ici : c'est l'affaire du back-office.
+      // Le bot répond : il a la main (une reprise par un conseiller expirée est close ici).
+      const data = { mode: "bot", state: session.state, draft, expiresAt: session.expiresAt, windowEndsAt };
       await db.botSession.upsert({ where: { phoneHash }, create: { phoneHash, ...data }, update: data });
+    },
+    async handOver(phoneHash, until) {
+      const data = { mode: "human", state: "idle", draft: null, expiresAt: until };
+      await db.botSession.upsert({ where: { phoneHash }, create: { phoneHash, ...data, windowEndsAt: until }, update: data });
+    },
+    async openWindow(phoneHash, windowEndsAt) {
+      await db.botSession.updateMany({ where: { phoneHash }, data: { windowEndsAt } });
     },
   };
 }

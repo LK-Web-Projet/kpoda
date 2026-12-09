@@ -81,7 +81,9 @@ export async function requestCodeAction(_prev: FormState, formData: FormData): P
             deps,
             { channel: "whatsapp", input: parsed.data.phone, allowedCallingCodes: getConfig().allowedCallingCodes },
             context,
-            (to, code) => getWhatsAppSender().sendAuthCode(to, code),
+            async (to, code) => {
+              await getWhatsAppSender().sendAuthCode(to, code);
+            },
           );
     const pending = encodePendingCode({ tokenId: requested.tokenId, maskedTarget: requested.maskedTarget, next });
     (await cookies()).set(COOKIES.pendingCode, pending, {

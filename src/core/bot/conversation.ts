@@ -35,20 +35,20 @@ import {
   markDuePaid,
   previewService,
   refreshAccount,
+  refreshStaleAccounts,
   serviceView,
   type ServiceView,
 } from "../use-cases";
+import { ACCOUNT_FREE_TEXT_STATES, accountChoice, accountFlow, accountMain, type AccountStep } from "./account-flows";
+import { BACK_BUTTONS, done, list, menuReply, type Step, text, type Turn, withButtons } from "./replies";
 import { isCancel, MAIN_IDS, type MainIntent, mainIntentOf, normalizeText } from "./router";
 import { BOT_COPY, FREQUENCY_LABELS } from "./texts";
-import type { BotButton, BotDeps, BotDraft, BotInput, BotListRow, BotReply, BotState, BotUser } from "./types";
+import type { BotDeps, BotDraft, BotInput, BotReply, BotState } from "./types";
 
 /** L'étape en cours est oubliée 30 minutes après le dernier message. */
 export const BOT_SESSION_TTL_MS = 30 * 60_000;
 /** Fenêtre de service de WhatsApp : réponses libres (et gratuites) pendant 24 h après un message du client. */
 export const SERVICE_WINDOW_MS = 24 * 3600_000;
-/** Limite de WhatsApp pour le texte d'un message à boutons ou à liste. */
-const INTERACTIVE_BODY_MAX = 1024;
-
 const ID = "([A-Za-z0-9_-]{1,64})";
 const CHOICE = {
   accept: "bot:cgu:oui",
@@ -69,68 +69,8 @@ const PAY_CHOICE = new RegExp(`^bot:pay:${ID}$`);
 const PAID_OK_CHOICE = new RegExp(`^bot:paid:ok:${ID}$`);
 const PAID_CHOICE = new RegExp(`^bot:paid:${ID}$`);
 
-// ───────────────────────────── Réponses ─────────────────────────────
-
-const text = (body: string): BotReply => ({ kind: "text", body });
-
-const clip = (value: string, max: number) => (value.length <= max ? value : `${value.slice(0, max - 1)}…`);
-
-/** Message à boutons ; un texte trop long pour WhatsApp part d'abord seul, suivi des boutons. */
-function withButtons(body: string, buttons: readonly BotButton[]): BotReply[] {
-  const safe = buttons.slice(0, 3).map((b) => ({ id: b.id, title: clip(b.title, 20) }));
-  if (body.length <= INTERACTIVE_BODY_MAX) return [{ kind: "buttons", body, buttons: safe }];
-  return [text(body), { kind: "buttons", body: "Et maintenant ?", buttons: safe }];
-}
-
-function list(body: string, button: string, rows: readonly BotListRow[]): BotReply {
-  return {
-    kind: "list",
-    body: clip(body, INTERACTIVE_BODY_MAX),
-    button: clip(button, 20),
-    rows: rows.slice(0, 10).map((r) => ({
-      id: r.id,
-      title: clip(r.title, 24),
-      ...(r.description ? { description: clip(r.description, 72) } : {}),
-    })),
-  };
-}
-
-const MENU_ROWS: readonly BotListRow[] = [
-  { id: MAIN_IDS.bills, title: "📋 Mes factures", description: "Ce qu'il reste à payer" },
-  { id: MAIN_IDS.refresh, title: "🔄 Actualiser", description: "Vérifier maintenant chez SBEE, SONEB…" },
-  { id: MAIN_IDS.add, title: "➕ Ajouter un service", description: "Compteur, loyer, abonnement…" },
-  { id: MAIN_IDS.pay, title: "💳 Payer", description: "Le lien vers le site officiel" },
-  { id: MAIN_IDS.paid, title: "✅ J'ai payé", description: "Marquer une échéance comme réglée" },
-  { id: MAIN_IDS.site, title: "🌐 Ouvrir le site", description: "Lien de connexion, valable 15 minutes" },
-  { id: MAIN_IDS.help, title: "❓ Aide", description: "Comment ça marche" },
-];
-
-const menuReply = (intro?: string) =>
-  list(intro ? `${intro}\n\n${BOT_COPY.menuBody}` : BOT_COPY.menuBody, BOT_COPY.menuButton, MENU_ROWS);
-
-const BACK_BUTTONS: readonly BotButton[] = [
-  { id: MAIN_IDS.bills, title: BOT_COPY.myBills },
-  { id: MAIN_IDS.menu, title: BOT_COPY.menu },
-];
-
-// ───────────────────────────── Contexte d'un message ─────────────────────────────
-
-type Turn = {
-  readonly deps: BotDeps;
-  readonly phone: string;
-  readonly input: BotInput;
-  readonly now: Date;
-  readonly state: BotState;
-  readonly draft: BotDraft;
-  readonly user: BotUser | null;
-};
-
-type Step = { readonly replies: BotReply[]; readonly state: BotState; readonly draft?: BotDraft };
-
-const done = (replies: BotReply[]): Step => ({ replies, state: "idle" });
-
 /** Étapes où le bot attend un texte libre. */
-const FREE_TEXT_STATES: ReadonlySet<BotState> = new Set(["add:field", "add:label", "add:amount", "add:date"]);
+const FREE_TEXT_STATES: ReadonlySet<BotState> = new Set<BotState>(["add:field", "add:label", "add:amount", "add:date", ...ACCOUNT_FREE_TEXT_STATES]);
 
 /** Traite un message et renvoie les réponses à envoyer, dans l'ordre. */
 export async function handleBotMessage(
@@ -140,12 +80,17 @@ export async function handleBotMessage(
   const now = deps.now();
   const stored = await deps.sessions.get(input.phoneHash);
   const live = stored && stored.expiresAt.getTime() > now.getTime() ? stored : null;
-  // Conversation reprise par un conseiller (étape 9) : le bot se tait.
-  if (stored?.mode === "human") return [];
+  // Conversation confiée à un conseiller : le bot se tait (au plus 48 h, ou jusqu'à ce que le
+  // back-office rende la main). Les messages restent enregistrés pour le conseiller.
+  if (live?.mode === "human") {
+    await deps.sessions.openWindow(input.phoneHash, new Date(now.getTime() + SERVICE_WINDOW_MS));
+    return [];
+  }
 
   const turn: Turn = {
     deps,
     phone: input.phone,
+    phoneHash: input.phoneHash,
     input: input.message,
     now,
     state: live?.state ?? "idle",
@@ -153,22 +98,25 @@ export async function handleBotMessage(
     user: await deps.users.findByPhone(input.phone),
   };
 
-  let result: Step;
+  let result: AccountStep;
   try {
     result = await step(turn);
   } catch (error) {
     if (!isDomainError(error)) throw error;
     result = done([text(error.userMessage), menuReply()]);
   }
+  // Compte supprimé : rien n'est gardé de la conversation.
+  if (result.forget) return result.replies;
   await deps.sessions.save(
     input.phoneHash,
     { state: result.state, draft: result.state === "idle" ? {} : (result.draft ?? turn.draft), expiresAt: new Date(now.getTime() + BOT_SESSION_TTL_MS) },
     new Date(now.getTime() + SERVICE_WINDOW_MS),
   );
+  if (result.handOverUntil) await deps.sessions.handOver(input.phoneHash, result.handOverUntil);
   return result.replies;
 }
 
-async function step(t: Turn): Promise<Step> {
+async function step(t: Turn): Promise<AccountStep> {
   if (!t.user) return signupStep(t);
   if (!t.user.active) return done([text(BOT_COPY.blocked)]);
   const userId = t.user.id;
@@ -186,10 +134,10 @@ async function step(t: Turn): Promise<Step> {
     return runMain(t, userId, main.intent);
   }
   if (t.input.kind === "choice") {
-    const chosen = await choiceStep(t, userId);
+    const chosen = (await choiceStep(t, userId)) ?? (await accountChoice(t, userId));
     if (chosen) return chosen;
   }
-  if (inFlow) return flowStep(t, userId);
+  if (inFlow) return (await accountFlow(t, userId)) ?? flowStep(t, userId);
 
   await track(
     t.deps.services.analytics,
@@ -260,12 +208,12 @@ async function nameStep(t: Turn, userId: string): Promise<Step> {
 
 // ───────────────────────────── Menu principal ─────────────────────────────
 
-async function runMain(t: Turn, userId: string, intent: MainIntent): Promise<Step> {
+async function runMain(t: Turn, userId: string, intent: MainIntent): Promise<AccountStep> {
   switch (intent) {
     case "menu":
       return done([menuReply(BOT_COPY.greeting(t.user?.displayName ?? null))]);
     case "bills":
-      return done(await billsReplies(t, userId));
+      return done(await billsReplies(t, userId, { refresh: true }));
     case "refresh":
       return done(await refreshReplies(t, userId));
     case "add":
@@ -278,6 +226,11 @@ async function runMain(t: Turn, userId: string, intent: MainIntent): Promise<Ste
       return done([text(BOT_COPY.siteLink(await t.deps.siteLink(userId)))]);
     case "help":
       return done([text(BOT_COPY.help), menuReply()]);
+    case "contacts":
+    case "settings":
+    case "data":
+    case "support":
+      return accountMain(t, userId, intent);
   }
 }
 
@@ -321,7 +274,9 @@ function serviceLine(s: ServiceView, now: Date): string {
   return s.providerUnavailable ? `${line} (vérification en attente)` : line;
 }
 
-async function billsReplies(t: Turn, userId: string): Promise<BotReply[]> {
+async function billsReplies(t: Turn, userId: string, options: { refresh?: boolean } = {}): Promise<BotReply[]> {
+  // « Mes factures » : ce qui date de plus d'une heure est revérifié d'abord (comme à l'ouverture du site).
+  if (options.refresh) await refreshStaleAccounts(t.deps.services, { userId, via: "whatsapp" });
   const summary = await getSummary(t.deps.services, { userId, via: "whatsapp" });
   if (summary.services.length === 0) {
     return withButtons(BOT_COPY.noServices, [

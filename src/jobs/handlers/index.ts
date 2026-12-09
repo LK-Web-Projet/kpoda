@@ -16,8 +16,11 @@ import {
   securityAlerts,
   WATCHED_ACTIONS,
 } from "@/core/automation";
+import { processPendingInbound } from "@/bot/inbound";
+import { getWhatsAppSender } from "@/channels/whatsapp/client";
 import { dispatchNotifications, sendContactInvitations } from "@/core/notifications";
 import { syncAccount } from "@/core/use-cases";
+import { getConfig } from "@/lib/config";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { countAuditActions, providerRunStats, purgeExpiredData } from "@/lib/stores/automation";
@@ -98,6 +101,18 @@ export const JOBS: readonly JobDefinition[] = [
     expireInSeconds: 600,
     retryLimit: 0,
     run: async () => ({ ...(await dispatchNotifications(notificationDeps())) }),
+  },
+  {
+    // Messages WhatsApp reçus mais pas encore traités (serveur arrêté juste après le webhook…) :
+    // repris après 1 minute, dans l'ordre d'arrivée ; abandonnés après 1 heure (src/bot/inbound.ts).
+    name: "handle-inbound",
+    cron: "* * * * *",
+    expireInSeconds: 300,
+    retryLimit: 0,
+    async run() {
+      if (!getConfig().whatsapp.enabled) return { skipped: "whatsapp_en_pause" };
+      return { ...(await processPendingInbound(getWhatsAppSender(), new Date())) };
+    },
   },
   {
     name: "send-invitations",

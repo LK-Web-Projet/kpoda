@@ -3,7 +3,7 @@ import type { BotSession, BotSessionStore } from "./types";
 
 export type MemoryBotSessionStore = BotSessionStore & {
   readonly sessions: Map<string, BotSession & { windowEndsAt: Date }>;
-  /** Conversation reprise par un conseiller (étape 9). */
+  /** Le back-office rend la main au bot (ou la reprend) : étape 9. */
   setMode(phoneHash: string, mode: BotSession["mode"]): void;
 };
 
@@ -16,7 +16,21 @@ export function createMemoryBotSessionStore(): MemoryBotSessionStore {
       return s ? { state: s.state, draft: s.draft, mode: s.mode, expiresAt: s.expiresAt } : null;
     },
     async save(phoneHash, session, windowEndsAt) {
-      sessions.set(phoneHash, { ...session, mode: sessions.get(phoneHash)?.mode ?? "bot", windowEndsAt });
+      sessions.set(phoneHash, { ...session, mode: "bot", windowEndsAt });
+    },
+    async handOver(phoneHash, until) {
+      const s = sessions.get(phoneHash);
+      sessions.set(phoneHash, {
+        state: "idle",
+        draft: {},
+        mode: "human",
+        expiresAt: until,
+        windowEndsAt: s?.windowEndsAt ?? until,
+      });
+    },
+    async openWindow(phoneHash, windowEndsAt) {
+      const s = sessions.get(phoneHash);
+      if (s) sessions.set(phoneHash, { ...s, windowEndsAt });
     },
     setMode(phoneHash, mode) {
       const s = sessions.get(phoneHash);

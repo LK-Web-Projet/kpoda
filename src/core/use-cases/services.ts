@@ -15,7 +15,7 @@ import { ConflictError, InvalidReferenceError, NotFoundError, ProviderFormatErro
 import { calendarDaysFrom } from "../format/date";
 import { maskName } from "../format/name";
 import { type FetchResult, isAutomatic, parseIdentifiers, type ProviderCategory, type ProviderDefinition } from "../providers/contract";
-import { enforce } from "../security";
+import { consume, enforce } from "../security";
 import { FRESH_SYNC_MS, loadAccount, runManualSchedule, type SyncOutcome, syncAccount } from "./sync";
 import {
   type AccountRecord,
@@ -273,6 +273,45 @@ export async function refreshAccount(
   }
   await track(deps.analytics, "service.refreshed", { provider: provider.code, via: input.via, outcome: result.status }, { source: input.via, userId: input.userId, now });
   return result;
+}
+
+// ───────────────────────────── Actualisation à l'ouverture ─────────────────────────────
+
+/** À l'ouverture de l'app (ou de « Mes factures » sur WhatsApp) : revérifier ce qui date de plus d'une heure. */
+export const OPEN_REFRESH_AFTER_MS = 60 * 60_000;
+
+/** Vérification datée de plus d'une heure, ou dernière vérification en échec. */
+export function needsOpenRefresh(account: AccountRecord, now: Date): boolean {
+  if (account.lastSyncStatus !== "ok" || !account.lastSyncedAt) return true;
+  return now.getTime() - account.lastSyncedAt.getTime() >= OPEN_REFRESH_AFTER_MS;
+}
+
+/**
+ * Revérifie chez le fournisseur les services de la personne qui en ont besoin (needsOpenRefresh),
+ * l'un après l'autre. Politesse : au plus une fois par 10 minutes et par compte par ce biais
+ * (des rechargements répétés n'appellent pas le fournisseur), distinct du bouton « Actualiser ».
+ * Ne lève pas pour un fournisseur en panne : la page garde l'état connu.
+ * `changed` : quelque chose a changé (échéance apparue, réglée… ou état de la vérification) → réafficher.
+ */
+export async function refreshStaleAccounts(
+  deps: ServiceDeps,
+  input: { userId: string; via: Via },
+): Promise<{ checked: number; changed: boolean }> {
+  const now = deps.now();
+  const seen = new Set<string>();
+  let checked = 0;
+  let changed = false;
+  for (const follow of await deps.store.listFollows(input.userId)) {
+    if (seen.has(follow.serviceAccountId)) continue;
+    seen.add(follow.serviceAccountId);
+    const { account, provider } = await loadAccount(deps, follow.serviceAccountId);
+    if (!isAutomatic(provider) || !needsOpenRefresh(account, now)) continue;
+    if (!(await consume(deps.rateLimits, "openRefreshPerAccount", account.id, now)).allowed) continue;
+    const outcome = await syncAccount(deps, { accountId: account.id, trigger: input.via === "web" ? "open_web" : "open_whatsapp" });
+    checked += 1;
+    if (outcome.eventsCreated > 0 || outcome.status !== account.lastSyncStatus) changed = true;
+  }
+  return { checked, changed };
 }
 
 // ───────────────────────────── Renommer, sourdine, ne plus suivre ─────────────────────────────
