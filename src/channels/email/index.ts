@@ -10,7 +10,9 @@ import "server-only";
 import type { EmailNotificationSender } from "@/core/notifications";
 import { getConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
+import { summaryReportText } from "@/core/notifications";
 import { notificationHtml, notificationPlainText } from "./render";
+import { summaryReportHtml } from "./summary";
 
 export interface EmailSender extends EmailNotificationSender {
   /** login : code de connexion ; verify : confirmer une nouvelle adresse (page « Mon profil »). */
@@ -107,6 +109,13 @@ function brevoSender(apiKey: string, from: { name: string; email: string }, appU
         tag: message.unsubscribeUrl ? "proche" : "rappel",
         headers: unsubscribeHeaders(message.unsubscribeUrl),
       }),
+    sendSummaryReport: (to, message) =>
+      send(to, {
+        subject: subjectOf(message.subject),
+        text: notificationPlainText(summaryReportText(message.report)),
+        html: summaryReportHtml(message.report, appUrl),
+        tag: "resume",
+      }),
   };
 }
 
@@ -120,6 +129,10 @@ function devConsoleSender(): EmailSender {
     async sendNotification(to, message) {
       logger.warn("Email non envoyé (BREVO_API_KEY absente) : rappel affiché ici pour le développement", { destinataire: maskAddress(to) });
       console.info(`\n  ✉️  ${subjectOf(message.subject)}\n\n${notificationPlainText(message.text)}\n`);
+    },
+    async sendSummaryReport(to, message) {
+      logger.warn("Email non envoyé (BREVO_API_KEY absente) : résumé affiché ici pour le développement", { destinataire: maskAddress(to) });
+      console.info(`\n  ✉️  ${subjectOf(message.subject)}\n\n${notificationPlainText(summaryReportText(message.report))}\n`);
     },
   };
 }

@@ -1,8 +1,9 @@
-import { BellOff, CircleCheck, Mail, MessageCircle, Plus } from "lucide-react";
+import { BellOff, CircleCheck, Mail, MessageCircle, Plus, Send } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
 import { ServiceSummaryCard } from "@/components/kpoda/services/service-summary-card";
 import { SyncStamp } from "@/components/kpoda/sync-stamp";
 import { TotalCard } from "@/components/kpoda/total-card";
@@ -12,6 +13,7 @@ import { effectiveChannels, getProfile } from "@/core/profile";
 import { serviceStatus } from "@/core/service-status";
 import { getSummary } from "@/core/use-cases";
 import { isWhatsAppEnabled } from "@/lib/whatsapp-pause";
+import { sendSummaryEmailAction } from "@/server/actions/services";
 import { requireMember } from "@/server/auth/session";
 import { profileDeps, serviceDeps } from "@/server/services/deps";
 import { whatsAppLink } from "@/server/whatsapp-link";
@@ -123,8 +125,39 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
         </section>
       )}
 
+      {summary.services.length > 0 ? <SummaryEmailCard hasEmail={profile.email !== null} /> : null}
+
       {lastSync ? <SyncStamp at={lastSync} now={now} /> : null}
     </div>
+  );
+}
+
+/** « M'envoyer mon résumé » : le point de toutes ses factures, tout de suite, par email. */
+function SummaryEmailCard({ hasEmail }: { hasEmail: boolean }) {
+  return (
+    <section aria-labelledby="resume-email" className="flex flex-col gap-3 rounded-card bg-card p-4 ring-1 ring-border">
+      <div className="flex items-start gap-2">
+        <Mail aria-hidden className="mt-0.5 size-5 shrink-0 text-primary" />
+        <div>
+          <h2 id="resume-email" className="text-base font-semibold">
+            Mon résumé par email
+          </h2>
+          <p className="text-sm text-muted-foreground">Recevez tout de suite le point de toutes vos factures : total, montants et dates limites.</p>
+        </div>
+      </div>
+      {hasEmail ? (
+        <ActionForm action={sendSummaryEmailAction}>
+          <SubmitButton variant="secondary" className="w-full sm:w-auto sm:self-start" pendingLabel="Envoi en cours…">
+            <Send aria-hidden />
+            M&apos;envoyer mon résumé
+          </SubmitButton>
+        </ActionForm>
+      ) : (
+        <Link href="/parametres/email" className={buttonVariants({ variant: "secondary", className: "w-full sm:w-auto sm:self-start" })}>
+          Ajouter mon adresse email
+        </Link>
+      )}
+    </section>
   );
 }
 

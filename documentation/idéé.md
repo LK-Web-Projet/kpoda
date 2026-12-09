@@ -66,6 +66,7 @@ Un client inscrit par le web reçoit un message d'accueil WhatsApp qui lui prés
 - **Services manuels** : loyer, scolarité, tontine, abonnement sans API… Le client saisit un montant et une échéance (éventuellement récurrente), puis Kpoda rappelle et le client confirme « J'ai payé ».
 - Plusieurs **destinataires** par compte (le mari, la femme, le gestionnaire), chacun avec son consentement.
 - **Résumé mensuel** au jour et à l'heure choisis, plus un **résumé à la demande**.
+  > **Mise en œuvre (2026-12-09)** : bouton « M'envoyer mon résumé » sur l'accueil : le point de toutes les factures (même contenu que le résumé du mois) part tout de suite **par email**, à l'adresse vérifiée du compte seulement, 3 fois par jour au plus, à toute heure (c'est la personne qui le demande). Les services vérifiés il y a plus d'une heure sont revérifiés avant l'envoi. Sans adresse vérifiée : lien « Ajouter mon adresse email ». Sur WhatsApp, « Mes factures » joue déjà ce rôle. Code : `sendSummaryEmailNow` (`src/core/notifications/on-demand.ts`).
 - **Rappel d'échéance** : J-3 pour une facture, J-7 / J-3 / J-1 pour un abonnement.
 - **Historique par service** : toutes les échéances vues, avec leurs dates d'apparition et de règlement.
 - **Bot WhatsApp** avec menus à boutons pour toutes les actions principales.

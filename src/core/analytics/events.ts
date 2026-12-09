@@ -39,6 +39,8 @@ export const ANALYTICS_EVENTS = {
   "service.removed": z.strictObject({ provider, via, lastFollower: z.boolean() }),
   "service.holder_revealed": z.strictObject({ provider }),
   "summary.viewed": z.strictObject({ via, services: z.number().int().min(0), openDues: z.number().int().min(0) }),
+  /** « M'envoyer mon résumé » : résumé envoyé tout de suite, à la demande de la personne. */
+  "summary.requested": z.strictObject({ channel: z.enum(["email"]), openDues: z.number().int().min(0) }),
 
   // Synchronisation (tâche de fond)
   "sync.completed": z.strictObject({

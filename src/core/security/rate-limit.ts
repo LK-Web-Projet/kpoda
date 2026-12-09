@@ -41,6 +41,8 @@ export const RATE_LIMITS = {
   // Ce qui coûte ou exporte : par compte.
   dataExportPerUserDay: { limit: 3, windowMs: DAY },
   supportTicketPerUserDay: { limit: 5, windowMs: DAY },
+  // « M'envoyer mon résumé » (email) : coûte un envoi, et ne doit pas servir à inonder une boîte.
+  summaryEmailPerUserDay: { limit: 3, windowMs: DAY },
   referencePreviewPerUserDay: { limit: 10, windowMs: DAY },
   // Invitations de destinataires : un numéro inconnu reçoit un message en notre nom, donc plafond strict.
   contactInvitePerUserDay: { limit: 5, windowMs: DAY },

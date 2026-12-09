@@ -290,28 +290,35 @@ export function needsOpenRefresh(account: AccountRecord, now: Date): boolean {
  * Revérifie chez le fournisseur les services de la personne qui en ont besoin (needsOpenRefresh),
  * l'un après l'autre. Politesse : au plus une fois par 10 minutes et par compte par ce biais
  * (des rechargements répétés n'appellent pas le fournisseur), distinct du bouton « Actualiser ».
- * Ne lève pas pour un fournisseur en panne : la page garde l'état connu.
+ * Ne lève jamais pour un compte : fournisseur en panne ou base momentanément lente, la page garde
+ * l'état connu et les autres comptes sont quand même vérifiés. `errors` : les erreurs rencontrées
+ * (à journaliser par l'appelant).
  * `changed` : quelque chose a changé (échéance apparue, réglée… ou état de la vérification) → réafficher.
  */
 export async function refreshStaleAccounts(
   deps: ServiceDeps,
   input: { userId: string; via: Via },
-): Promise<{ checked: number; changed: boolean }> {
+): Promise<{ checked: number; changed: boolean; errors: unknown[] }> {
   const now = deps.now();
   const seen = new Set<string>();
+  const errors: unknown[] = [];
   let checked = 0;
   let changed = false;
   for (const follow of await deps.store.listFollows(input.userId)) {
     if (seen.has(follow.serviceAccountId)) continue;
     seen.add(follow.serviceAccountId);
-    const { account, provider } = await loadAccount(deps, follow.serviceAccountId);
-    if (!isAutomatic(provider) || !needsOpenRefresh(account, now)) continue;
-    if (!(await consume(deps.rateLimits, "openRefreshPerAccount", account.id, now)).allowed) continue;
-    const outcome = await syncAccount(deps, { accountId: account.id, trigger: input.via === "web" ? "open_web" : "open_whatsapp" });
-    checked += 1;
-    if (outcome.eventsCreated > 0 || outcome.status !== account.lastSyncStatus) changed = true;
+    try {
+      const { account, provider } = await loadAccount(deps, follow.serviceAccountId);
+      if (!isAutomatic(provider) || !needsOpenRefresh(account, now)) continue;
+      if (!(await consume(deps.rateLimits, "openRefreshPerAccount", account.id, now)).allowed) continue;
+      const outcome = await syncAccount(deps, { accountId: account.id, trigger: input.via === "web" ? "open_web" : "open_whatsapp" });
+      checked += 1;
+      if (outcome.eventsCreated > 0 || outcome.status !== account.lastSyncStatus) changed = true;
+    } catch (error) {
+      errors.push(error);
+    }
   }
-  return { checked, changed };
+  return { checked, changed, errors };
 }
 
 // ───────────────────────────── Renommer, sourdine, ne plus suivre ─────────────────────────────

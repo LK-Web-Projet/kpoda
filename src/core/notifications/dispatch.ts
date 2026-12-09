@@ -325,7 +325,7 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
 }
 
 /** Résumé du mois : toutes les échéances ouvertes des services suivis (services coupés compris). */
-async function summaryFor(deps: NotificationDeps, userId: string): Promise<{ block: SummaryBlock } | null> {
+export async function summaryFor(deps: Pick<NotificationDeps, "services">, userId: string): Promise<{ block: SummaryBlock } | null> {
   const { services } = deps;
   const follows = await services.store.listFollows(userId);
   if (follows.length === 0) return null;

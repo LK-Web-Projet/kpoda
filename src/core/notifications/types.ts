@@ -10,6 +10,7 @@
 import type { DueEventType, DueStatus, EventSnapshot, SettledBy } from "../engines/types";
 import type { DueType } from "../providers/contract";
 import type { FollowRecord, ServiceDeps } from "../use-cases/types";
+import type { SummaryReport } from "./summary-report";
 import type { TemplateMessage } from "./templates";
 
 /** Événement d'échéance pas encore traité pour tous ses suiveurs (DueEvent.notifiedAt vide). */
@@ -204,6 +205,8 @@ export interface EmailNotificationSender {
       readonly unsubscribeUrl?: string;
     },
   ): Promise<void>;
+  /** Résumé détaillé à la demande : mis en page soignée (services, factures, total). Absent : texte simple. */
+  sendSummaryReport?(to: string, message: { readonly subject: string; readonly report: SummaryReport }): Promise<void>;
 }
 
 export type NotificationDeps = {

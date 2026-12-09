@@ -85,6 +85,7 @@
 | Messages entrants au bot | 30 / min / numéro, puis réponse « doucement 🙂 » |
 | Lien « Ouvrir le site » envoyé par le bot | 5 / heure / compte (usage unique, 15 min) |
 | « Parler à un conseiller » (WhatsApp et site) | 5 / jour / compte |
+| « M'envoyer mon résumé » (email, adresse vérifiée du compte seulement) | 3 / jour / compte |
 | Modèles WhatsApp (hors fenêtre de 24 h, payants) | 20 / jour / compte, proches compris ; pays autorisés vérifiés aussi à l'envoi |
 | Appels aux Server Actions | 60 / min / session |
 

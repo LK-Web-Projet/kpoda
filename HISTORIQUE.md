@@ -37,6 +37,22 @@
 
 ## Journal
 
+### 2026-12-09 · Bouton « M'envoyer mon résumé » (email à la demande)
+**Type** : Fonctionnalité
+**Commit** : non commité (branche `etape-8-whatsapp`)
+
+**Quoi** :
+- Noyau : `sendSummaryEmailNow` (`src/core/notifications/on-demand.ts`) : le point de toutes les factures (même texte que le résumé du mois : total, chaque échéance ouverte, date limite), envoyé tout de suite par email. `summaryFor` (`dispatch.ts`) est maintenant partagé. Seulement à l'adresse **vérifiée** du compte ; 3 envois / jour / compte (`summaryEmailPerUserDay`) ; à toute heure (demandé par la personne). Événement analytics `summary.requested` (canal, nombre d'échéances ; aucune donnée personnelle).
+- Site : action `sendSummaryEmailAction` (revérifie d'abord les services vérifiés il y a plus d'1 h) et carte « Mon résumé par email » sur l'accueil (`src/app/(app)/accueil/page.tsx`) avec le bouton « M'envoyer mon résumé » ; message « Résumé envoyé à a••••@… » (adresse masquée). Sans adresse vérifiée : bouton « Ajouter mon adresse email ».
+- Tests : 3 scénarios dans `tests/core/notifications.test.ts` (envoi à 22 h 30 avec le bon contenu et sans référence, limite de 3 par jour, sans adresse ou sans service, rien à payer).
+- Docs : `idéé.md` (section 2, résumé à la demande), `securite.md` (limites).
+
+**Pourquoi** : demande de l'utilisateur : pouvoir s'envoyer un résumé quand on veut, d'un clic.
+
+**Problèmes rencontrés** : aucun.
+
+**Reste à faire / points d'attention** : en développement sans `BREVO_API_KEY`, l'email n'est pas envoyé : il s'affiche dans le terminal du site (comme les autres emails).
+
 ### 2026-12-09 · Factures actualisées au chargement de l'app (site et WhatsApp)
 **Type** : Fonctionnalité
 **Commit** : non commité (branche `etape-8-whatsapp`)

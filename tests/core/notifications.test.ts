@@ -19,10 +19,13 @@ import {
 } from "@/core/automation";
 import { createMemoryAutomationStore } from "@/core/automation/memory-store";
 import { diffSubscription, type LocalDue, readSubscriptionState, reminderFor } from "@/core/engines";
+import { RateLimitedError } from "@/core/errors";
 import { localParts } from "@/core/format";
 import { notificationHtml, notificationPlainText } from "@/channels/email/render";
+import { summaryReportHtml } from "@/channels/email/summary";
 import {
   applyDeliveryStatuses,
+  buildSummaryReport,
   dispatchNotifications,
   type EmailNotificationSender,
   emailSubject,
@@ -34,6 +37,7 @@ import {
   preferenceFor,
   reminderTemplate,
   sendContactInvitations,
+  sendSummaryEmailNow,
   STALE_AFTER_MS,
   type TemplateMessage,
   templateParam,
@@ -961,5 +965,72 @@ describe("WhatsApp hors de la fenêtre de 24 h, accusés de lecture (étape 8, p
     expect(reminderTemplate({ notificationId: "n1", eventType: "settled", ownerName: "Awa", toContact: true }).params).toEqual([
       "une facture est réglée (factures de Awa)",
     ]);
+  });
+});
+
+describe("« M'envoyer mon résumé » (email, à la demande)", () => {
+  it("envoie tout de suite le point des factures à l'adresse vérifiée, même le soir ; 3 fois par jour au plus", async () => {
+    const t = setup("2026-12-06T21:30:00Z"); // 22 h 30 au Bénin : hors des heures des rappels, mais c'est demandé
+    t.respond(ok(bill("FE800000000001", 6354, 20261210)));
+    await addService(t.deps, { userId: "u1", providerCode: "SONEB", fields: { reference: REF }, label: "Maison", via: "web" });
+    const input = { userId: "u1", email: "awa@exemple.test", displayName: "Awa" };
+
+    const sent = await sendSummaryEmailNow(t.notificationDeps, input);
+    expect(sent.openDues).toBe(1);
+    expect(sent.sentTo).not.toBe(input.email); // adresse masquée à l'écran
+    expect(t.emails).toHaveLength(1);
+    expect(t.emails[0]).toMatchObject({ to: "awa@exemple.test", subject: "📊 Votre point factures détaillé · 6 354 FCFA à payer" });
+    expect(plain(t.emails[0]!.text)).toMatch(/Bonjour Awa 👋/u);
+    const text = plain(t.emails[0]!.text);
+    expect(text).toContain("💰 *Total à payer : 6 354 FCFA*");
+    // Chaque service, puis chacune de ses factures : montant, date limite, délai, état.
+    expect(text).toMatch(/💧 \*Maison\* \(SONEB – Eau\) – 6 354 FCFA\n {3}🧾 .+ : 6 354 FCFA · avant le 10\/12\/2026 \(dans 4 jours\) – À payer/u);
+    expect(text).toContain("👉 Détail : https://");
+    expect(t.emails[0]!.text).not.toContain(REF);
+    expect(t.records.filter((r) => r.name === "summary.requested").map((r) => r.properties)).toEqual([{ channel: "email", openDues: 1 }]);
+
+    await sendSummaryEmailNow(t.notificationDeps, input);
+    await sendSummaryEmailNow(t.notificationDeps, input);
+    await expect(sendSummaryEmailNow(t.notificationDeps, input)).rejects.toBeInstanceOf(RateLimitedError);
+    expect(t.emails).toHaveLength(3);
+  });
+
+  it("sans adresse vérifiée, ou sans service : message clair, rien n'est envoyé", async () => {
+    const t = setup("2026-12-06T10:00:00Z");
+    await expect(sendSummaryEmailNow(t.notificationDeps, { userId: "u1", email: null, displayName: null })).rejects.toThrow(/adresse email/);
+    await expect(sendSummaryEmailNow(t.notificationDeps, { userId: "u1", email: "awa@exemple.test", displayName: null })).rejects.toThrow(
+      /Ajoutez d'abord un service/,
+    );
+    expect(t.emails).toEqual([]);
+  });
+
+  it("rien à payer : le résumé le dit", async () => {
+    const t = setup("2026-12-06T10:00:00Z");
+    t.respond(ok());
+    await addService(t.deps, { userId: "u1", providerCode: "SONEB", fields: { reference: REF }, label: null, via: "web" });
+    await sendSummaryEmailNow(t.notificationDeps, { userId: "u1", email: "awa@exemple.test", displayName: null });
+    expect(t.emails[0]!.subject).toContain("tout est à jour");
+    expect(t.emails[0]!.text).toContain("🎉 Tout est à jour");
+    expect(t.emails[0]!.text).toContain("✅ *À jour, rien à payer*\n   💧 SONEB (SONEB – Eau)");
+  });
+
+  it("email soigné : services et factures détaillés, textes échappés, liens seulement vers Kpoda", async () => {
+    const t = setup("2026-12-06T10:00:00Z");
+    t.respond(ok(bill("FE800000000001", 6354, 20261207), bill("FE800000000002", 4100, 20261230)));
+    await addService(t.deps, { userId: "u1", providerCode: "SONEB", fields: { reference: REF }, label: "<b>Maison</b> https://piege.test", via: "web" });
+    const report = await buildSummaryReport(t.deps, { userId: "u1", displayName: "Awa", appUrl: "https://kpoda.test" });
+    expect(report).toMatchObject({ total: 10_454, billCount: 2, soonCount: 1, lateCount: 0 });
+    expect(report!.toPay[0]!.bills.map((b) => [b.toPay, b.status])).toEqual([
+      [6354, "soon"],
+      [4100, "due"],
+    ]);
+
+    const html = summaryReportHtml(report!, "https://kpoda.test");
+    expect(html).toContain("10 454 FCFA");
+    expect(html).toContain("&lt;b&gt;Maison&lt;/b&gt;");
+    expect(html).not.toContain("<b>Maison</b>");
+    expect(html).not.toContain('href="https://piege.test');
+    expect([...html.matchAll(/href="([^"]+)"/g)].every(([, url]) => url!.startsWith("https://kpoda.test/"))).toBe(true);
+    expect(html).not.toContain(REF);
   });
 });
