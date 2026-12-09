@@ -78,6 +78,7 @@ export function servicePublicBJ(opts: ServicePublicBJOptions): ProviderDefinitio
         pattern: SERVICE_PUBLIC_BJ_REFERENCE,
         maxLength: 14,
         normalize: (v) => v.replace(/[\s.-]+/g, "").toUpperCase(),
+        uppercase: true,
         botQuestion: `Envoyez-moi votre référence ${opts.shortLabel} (12 chiffres + 2 lettres, en haut de votre facture) ${opts.icon}`,
       },
     ],

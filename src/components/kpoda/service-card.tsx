@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { DueDisplayStatus } from "@/core/due-display";
@@ -22,6 +22,7 @@ export function ServiceCard({
   status,
   statusLabel,
   hint,
+  countLabel,
   emptyText = "Rien à payer",
   actions,
   className,
@@ -39,6 +40,8 @@ export function ServiceCard({
   statusLabel?: string;
   /** Ex. « avant le 07/12 », « dans 3 jours » */
   hint?: string;
+  /** Nombre d'échéances ouvertes, en clair : « 2 factures à payer ». Absent : rien à payer. */
+  countLabel?: string;
   /** Texte à la place du montant quand il est null (« Rien à payer », « Montant à définir »). */
   emptyText?: string;
   actions?: ReactNode;
@@ -68,7 +71,15 @@ export function ServiceCard({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        {amount !== null ? <Amount value={amount} size="md" /> : <span className="text-base text-muted-foreground">{emptyText}</span>}
+        <div className="flex flex-col gap-1">
+          {amount !== null ? <Amount value={amount} size="md" /> : <span className="text-base text-muted-foreground">{emptyText}</span>}
+          {countLabel ? (
+            <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-sm font-semibold text-foreground">
+              <ReceiptText aria-hidden className="size-4 text-muted-foreground" />
+              {countLabel}
+            </span>
+          ) : null}
+        </div>
         <StatusBadge status={status} label={statusLabel} />
       </div>
 

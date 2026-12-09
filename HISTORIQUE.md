@@ -37,6 +37,43 @@
 
 ## Journal
 
+### 2026-12-09 · Résumé par email : correction de l'envoi, email détaillé « premium », référence en majuscules, nombre de factures sur les cartes
+**Type** : Correction | Design | Fonctionnalité
+**Commit** : non commité (branche `etape-8-whatsapp`)
+
+**Quoi** :
+- **Correction de l'envoi** :
+  - `refreshStaleAccounts` (`src/core/use-cases/services.ts`) ne lève plus : chaque compte est vérifié dans son propre `try`, les erreurs sont rendues (`errors`) et les autres comptes sont quand même vérifiés.
+  - Actions `refreshOnOpenAction` et `sendSummaryEmailAction` (`src/server/actions/services.ts`) : nouvelle fonction `refreshQuietly`. L'actualisation est journalisée (warn) et jamais bloquante ; le résumé part avec l'état connu si elle échoue.
+  - `src/lib/db.ts` : `transactionOptions` est passé à `maxWait` 10 s et `timeout` 20 s (au lieu de 2 s et 5 s).
+- **Email détaillé** :
+  - `src/core/notifications/summary-report.ts` (nouveau) : `buildSummaryReport` produit les données du résumé, service par service et facture par facture (titre, reste à payer, payée en partie, date limite, délai, état), plus les services à jour, le total et les nombres (en retard, bientôt) ; `summaryReportText` en donne la version texte avec émojis.
+  - `src/channels/email/summary.ts` (nouveau) : HTML d'email soigné. Il contient un bandeau du total avec des pastilles (factures, en retard, bientôt), une phrase d'accroche selon la situation, une carte par service (sous-total, chaque facture avec badge coloré, lien « Voir le détail »), un bloc « À jour », le bouton « Voir et payer mes factures » et un rappel de sécurité.
+  - Nouvelle méthode facultative `sendSummaryReport` de `EmailNotificationSender` (Brevo et terminal de développement). L'objet du mail devient « 📊 Votre point factures détaillé · 61 454 FCFA à payer », ou « · tout est à jour ».
+- **Référence SBEE / SONEB en majuscules** :
+  - le champ `uppercase` du contrat fournisseur (`contract.ts`) est activé pour SBEE et SONEB ; le formulaire d'ajout (`add-service-form.tsx`) met les lettres en majuscules pendant la saisie, sans déplacer le curseur, avec un clavier en majuscules sur téléphone.
+  - L'enregistrement passait déjà par `normalize` (majuscules), sur le site comme sur le bot.
+  - CanalBox (code sensible à la casse) n'a plus le clavier en majuscules.
+- **Cartes des services** (accueil, « Mes services ») : une pastille « 2 factures à payer », « 1 échéance à payer » ou « 1 réabonnement à payer » apparaît sous le montant (`service-card.tsx`, `service-summary-card.tsx`).
+- **Tests** :
+  - email soigné : textes échappés, liens seulement vers Kpoda, aucune référence ;
+  - contenu détaillé du résumé ;
+  - base indisponible pendant l'actualisation : l'erreur est rendue, jamais levée.
+
+**Pourquoi** : retours de l'utilisateur :
+- un clic sur « M'envoyer mon résumé » affichait « Un problème est survenu » ;
+- le mail reçu ne détaillait pas les factures une à une : il le voulait plus vivant, plus sérieux, plus « premium » ;
+- il voulait les références en majuscules, et le nombre de factures visible sur chaque carte.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| « Un problème est survenu » au clic, journal `Transaction API error: Unable to start a transaction in the given time.` | La base est distante, et l'actualisation de l'ouverture tournait en même temps que l'action. SBEE ne répondait pas (15 s), puis la transaction d'enregistrement n'a pas obtenu de connexion en 2 s. L'erreur remontait et annulait l'envoi. | Actualisation non bloquante, erreur par compte, délai de transaction plus large. |
+| Montants absents dans le HTML d'un test | `formatFcfa` met une espace insécable avant « FCFA » | Le test compare avec `formatFcfa(…)`. |
+| Lint : variables `_u`, `_f` inutilisées | Déstructuration pour retirer les champs de tri | Tableau intermédiaire `{ service, urgency, firstDue }`. |
+
+**Reste à faire / points d'attention** : le premier chargement de la page reste lent avec la base distante (≈ 20 s en développement) : à surveiller en production, où la base sera plus proche.
+
 ### 2026-12-09 · Bouton « M'envoyer mon résumé » (email à la demande)
 **Type** : Fonctionnalité
 **Commit** : non commité (branche `etape-8-whatsapp`)

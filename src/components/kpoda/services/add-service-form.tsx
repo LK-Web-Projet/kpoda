@@ -10,7 +10,7 @@
  * Fonctionne aussi sans JavaScript (formulaire classique, chaque étape revient du serveur).
  */
 import { ArrowLeft, CircleCheck, Hourglass, Search, UserRound } from "lucide-react";
-import { useActionState } from "react";
+import { type FormEvent, useActionState } from "react";
 import { FormError } from "@/components/kpoda/auth/form-error";
 import { FieldWithHelp } from "@/components/kpoda/field-with-help";
 import { SubmitButton } from "@/components/kpoda/forms";
@@ -18,12 +18,24 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { type AddServiceState, addServiceFlowAction } from "@/server/actions/services";
 
+/** Met la saisie en majuscules sans déplacer le curseur (« 123456789012ab » → « 123456789012AB »). */
+function toUpperCaseInPlace(event: FormEvent<HTMLInputElement>) {
+  const input = event.currentTarget;
+  const upper = input.value.toUpperCase();
+  if (upper === input.value) return;
+  const { selectionStart, selectionEnd } = input;
+  input.value = upper;
+  input.setSelectionRange(selectionStart, selectionEnd);
+}
+
 export type AddServiceField = {
   readonly key: string;
   readonly label: string;
   readonly hint: string;
   readonly example?: string;
   readonly maxLength?: number;
+  /** Référence SBEE / SONEB : lettres mises en majuscules pendant la saisie. */
+  readonly uppercase?: boolean;
   /** Photo d'aide, seulement si le fichier existe dans public/. */
   readonly helpImage?: string;
 };
@@ -207,11 +219,12 @@ export function AddServiceForm({
           required
           maxLength={f.maxLength ?? 120}
           autoComplete="off"
-          autoCapitalize={provider.automatic ? "characters" : "sentences"}
+          autoCapitalize={f.uppercase ? "characters" : provider.automatic ? "none" : "sentences"}
+          onInput={f.uppercase ? toUpperCaseInPlace : undefined}
           spellCheck={false}
           inputMode={provider.automatic ? "text" : undefined}
-          className="[&_input]:text-lg"
-          defaultValue={values[f.key]}
+          className={f.uppercase ? "[&_input]:text-lg [&_input]:uppercase" : "[&_input]:text-lg"}
+          defaultValue={f.uppercase ? values[f.key]?.toUpperCase() : values[f.key]}
           error={fieldError(f.key)}
           help={
             provider.automatic

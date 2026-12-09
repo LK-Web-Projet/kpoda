@@ -80,40 +80,43 @@ export async function buildSummaryReport(
   const tz = input.timeZone ?? DEFAULT_TIMEZONE;
   const base = input.appUrl.replace(/\/$/, "");
 
-  const services: Array<ReportService & { urgency: number; firstDue: number }> = [];
+  const ranked: Array<{ service: ReportService; urgency: number; firstDue: number }> = [];
   for (const follow of follows) {
     const { account, provider } = await loadAccount(deps, follow.serviceAccountId);
     const view = serviceView(follow, account, provider, await deps.store.listDues(account.id), now);
     const bills: ReportBill[] = view.openDues
       .map((d) => {
         const toPay = d.balance ?? d.amount ?? 0;
+        // « avant le 07/12 » répéterait la date : seul un délai proche (« dans 3 jours »…) est ajouté.
+        const hint = d.dueDate ? formatDueHint(d.dueDate, now, tz) : null;
         return {
           title: d.title ?? "Échéance",
           toPay,
           paidPartOf: d.amount !== null && d.balance !== null && d.balance < d.amount ? d.amount : null,
           dueDate: d.dueDate ? formatFullDate(d.dueDate, tz) : null,
-          hint: d.dueDate ? formatDueHint(d.dueDate, now, tz) : null,
+          hint: hint && !hint.startsWith("avant le") ? hint : null,
           status: d.display,
           statusLabel: STATUS_LABEL[d.display],
           emoji: DUE_STATUS_EMOJI[d.display],
         };
       })
       .sort((a, b) => URGENCY[a.status] - URGENCY[b.status]);
-    services.push({
-      name: view.name,
-      providerLabel: view.providerLabel,
-      icon: view.icon,
-      url: `${base}/services/${encodeURIComponent(view.followId)}`,
-      amountDue: view.amountDue,
-      bills,
-      providerUnavailable: view.providerUnavailable,
-      checkedAt: view.lastSyncedAt ? formatSyncStamp(view.lastSyncedAt, now, tz) : null,
+    ranked.push({
+      service: {
+        name: view.name,
+        providerLabel: view.providerLabel,
+        icon: view.icon,
+        url: `${base}/services/${encodeURIComponent(view.followId)}`,
+        amountDue: view.amountDue,
+        bills,
+        providerUnavailable: view.providerUnavailable,
+        checkedAt: view.lastSyncedAt ? formatSyncStamp(view.lastSyncedAt, now, tz) : null,
+      },
       urgency: bills.length > 0 ? Math.min(...bills.map((b) => URGENCY[b.status])) : 99,
       firstDue: Math.min(...view.openDues.map((d) => d.dueDate?.getTime() ?? Infinity), Infinity),
     });
   }
-  services.sort((a, b) => a.urgency - b.urgency || a.firstDue - b.firstDue);
-  const strip = ({ urgency: _u, firstDue: _f, ...s }: (typeof services)[number]): ReportService => s;
+  const services = ranked.sort((a, b) => a.urgency - b.urgency || a.firstDue - b.firstDue).map((r) => r.service);
   const bills = services.flatMap((s) => s.bills);
 
   return {
@@ -124,8 +127,8 @@ export async function buildSummaryReport(
     billCount: bills.length,
     lateCount: bills.filter((b) => b.status === "late" || b.status === "expired").length,
     soonCount: bills.filter((b) => b.status === "soon").length,
-    toPay: services.filter((s) => s.bills.length > 0).map(strip),
-    upToDate: services.filter((s) => s.bills.length === 0).map(strip),
+    toPay: services.filter((s) => s.bills.length > 0),
+    upToDate: services.filter((s) => s.bills.length === 0),
     homeUrl: `${base}/accueil`,
     settingsUrl: `${base}/parametres`,
   };
@@ -155,7 +158,7 @@ export function summaryReportText(report: SummaryReport): string {
       const lines = [`${service.icon} *${service.name}* (${service.providerLabel}) – ${formatFcfa(service.amountDue)}`];
       for (const bill of service.bills) {
         const date = bill.dueDate ? ` · avant le ${bill.dueDate}${bill.hint ? ` (${bill.hint})` : ""}` : "";
-        const partial = bill.paidPartOf !== null ? ` (reste sur ${formatFcfa(bill.paidPartOf)})` : "";
+        const partial = bill.paidPartOf !== null ? ` (payée en partie, sur un total de ${formatFcfa(bill.paidPartOf)})` : "";
         lines.push(`   ${bill.emoji} ${bill.title} : ${formatFcfa(bill.toPay)}${partial}${date} – ${bill.statusLabel}`);
       }
       if (service.providerUnavailable) lines.push("   ⏳ Le fournisseur n'a pas répondu à la dernière vérification : montant à confirmer.");

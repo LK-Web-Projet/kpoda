@@ -43,7 +43,7 @@ function billRow(bill: ReportBill, last: boolean): string {
   const when = bill.dueDate
     ? `Avant le <strong>${esc(bill.dueDate)}</strong>${bill.hint ? ` · ${esc(bill.hint)}` : ""}`
     : "Sans date limite";
-  const partial = bill.paidPartOf !== null ? `<br><span style="font-size:12px;color:${MUTED}">Reste sur ${esc(formatFcfa(bill.paidPartOf))}</span>` : "";
+  const partial = bill.paidPartOf !== null ? `<br><span style="font-size:12px;color:${MUTED}">Payée en partie, sur ${esc(formatFcfa(bill.paidPartOf))}</span>` : "";
   const border = last ? "" : `border-bottom:1px dashed ${LINE};`;
   return `<tr>
 <td style="padding:12px 0;${border}vertical-align:top">

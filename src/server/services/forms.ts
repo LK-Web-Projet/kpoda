@@ -27,6 +27,7 @@ export function addServiceProvider(provider: ProviderDefinition): AddServiceProv
       hint: f.hint,
       example: f.example,
       maxLength: f.maxLength,
+      uppercase: f.uppercase ?? false,
       helpImage: helpImageIfPresent(f.helpImage),
     })),
   };

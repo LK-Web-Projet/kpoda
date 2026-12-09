@@ -245,13 +245,13 @@ describe("actualisation à l'ouverture de l'app", () => {
 
     // 30 min après l'ajout : tout est récent, aucun appel au fournisseur.
     t.at("2026-12-01T09:30:00Z");
-    expect(await refreshStaleAccounts(t.deps, { userId: "u1", via: "web" })).toEqual({ checked: 0, changed: false });
+    expect(await refreshStaleAccounts(t.deps, { userId: "u1", via: "web" })).toEqual({ checked: 0, changed: false, errors: [] });
     expect(t.calls.length).toBe(callsAfterAdd);
 
     // Payée sur le site officiel le lendemain : à l'ouverture, elle passe « réglée » (le loyer, manuel, n'est pas interrogé).
     t.at("2026-12-02T08:00:00Z");
     t.respond(ok());
-    expect(await refreshStaleAccounts(t.deps, { userId: "u1", via: "web" })).toEqual({ checked: 1, changed: true });
+    expect(await refreshStaleAccounts(t.deps, { userId: "u1", via: "web" })).toEqual({ checked: 1, changed: true, errors: [] });
     expect(t.calls.length).toBe(callsAfterAdd + 1);
     expect(t.store.events.map((e) => e.type)).toEqual(["appeared", "settled"]);
     expect(t.store.syncRuns.at(-1)?.trigger).toBe("open_web");
@@ -259,16 +259,26 @@ describe("actualisation à l'ouverture de l'app", () => {
     // Fournisseur en panne à l'ouverture suivante : rien ne change, rien n'est levé.
     t.at("2026-12-02T09:30:00Z");
     t.respond(DOWN);
-    expect(await refreshStaleAccounts(t.deps, { userId: "u1", via: "web" })).toEqual({ checked: 1, changed: true });
+    expect(await refreshStaleAccounts(t.deps, { userId: "u1", via: "web" })).toEqual({ checked: 1, changed: true, errors: [] });
     expect(t.store.accounts.get(added.accountId)?.lastSyncStatus).toBe("unavailable");
     // Rechargements répétés dans les 10 minutes : pas de nouvel appel, même en échec.
     t.at("2026-12-02T09:35:00Z");
     t.respond(ok());
-    expect(await refreshStaleAccounts(t.deps, { userId: "u1", via: "web" })).toEqual({ checked: 0, changed: false });
+    expect(await refreshStaleAccounts(t.deps, { userId: "u1", via: "web" })).toEqual({ checked: 0, changed: false, errors: [] });
     // Passé 10 minutes, l'échec est retenté et l'état redevient « à jour ».
     t.at("2026-12-02T09:41:00Z");
-    expect(await refreshStaleAccounts(t.deps, { userId: "u1", via: "web" })).toEqual({ checked: 1, changed: true });
+    expect(await refreshStaleAccounts(t.deps, { userId: "u1", via: "web" })).toEqual({ checked: 1, changed: true, errors: [] });
     expect(t.store.accounts.get(added.accountId)?.lastSyncStatus).toBe("ok");
+
+    // Base momentanément indisponible pendant l'enregistrement : l'erreur est rendue, jamais levée.
+    t.at("2026-12-02T11:00:00Z");
+    const busy = new Error("Transaction API error: Unable to start a transaction in the given time.");
+    const applyChanges = t.store.applyChanges;
+    t.store.applyChanges = async () => {
+      throw busy;
+    };
+    expect(await refreshStaleAccounts(t.deps, { userId: "u1", via: "web" })).toEqual({ checked: 0, changed: false, errors: [busy] });
+    t.store.applyChanges = applyChanges;
   });
 });
 

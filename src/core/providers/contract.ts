@@ -38,6 +38,12 @@ export type ProviderField = {
   /** Format attendu, vérifié APRÈS normalisation. */
   readonly pattern?: RegExp;
   readonly normalize?: (value: string) => string;
+  /**
+   * Lettres toujours en majuscules (références SBEE, SONEB) : le champ les affiche ainsi pendant
+   * la saisie. L'enregistrement, lui, passe toujours par `normalize`. Jamais pour un code
+   * sensible à la casse (CanalBox).
+   */
+  readonly uppercase?: boolean;
   readonly maxLength?: number;
   /** Question posée par le bot WhatsApp. */
   readonly botQuestion: string;

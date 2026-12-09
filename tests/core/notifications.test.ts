@@ -20,7 +20,7 @@ import {
 import { createMemoryAutomationStore } from "@/core/automation/memory-store";
 import { diffSubscription, type LocalDue, readSubscriptionState, reminderFor } from "@/core/engines";
 import { RateLimitedError } from "@/core/errors";
-import { localParts } from "@/core/format";
+import { formatFcfa, localParts } from "@/core/format";
 import { notificationHtml, notificationPlainText } from "@/channels/email/render";
 import { summaryReportHtml } from "@/channels/email/summary";
 import {
@@ -979,7 +979,7 @@ describe("« M'envoyer mon résumé » (email, à la demande)", () => {
     expect(sent.openDues).toBe(1);
     expect(sent.sentTo).not.toBe(input.email); // adresse masquée à l'écran
     expect(t.emails).toHaveLength(1);
-    expect(t.emails[0]).toMatchObject({ to: "awa@exemple.test", subject: "📊 Votre point factures détaillé · 6 354 FCFA à payer" });
+    expect(t.emails[0]).toMatchObject({ to: "awa@exemple.test", subject: `📊 Votre point factures détaillé · ${formatFcfa(6354)} à payer` });
     expect(plain(t.emails[0]!.text)).toMatch(/Bonjour Awa 👋/u);
     const text = plain(t.emails[0]!.text);
     expect(text).toContain("💰 *Total à payer : 6 354 FCFA*");
@@ -1026,7 +1026,7 @@ describe("« M'envoyer mon résumé » (email, à la demande)", () => {
     ]);
 
     const html = summaryReportHtml(report!, "https://kpoda.test");
-    expect(html).toContain("10 454 FCFA");
+    expect(html).toContain(formatFcfa(10_454));
     expect(html).toContain("&lt;b&gt;Maison&lt;/b&gt;");
     expect(html).not.toContain("<b>Maison</b>");
     expect(html).not.toContain('href="https://piege.test');
