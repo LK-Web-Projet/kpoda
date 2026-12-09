@@ -1,7 +1,9 @@
 # Kpoda – Charte graphique et principes d'interface
 
 > Kpoda · développé par **lk.corp solution**
-> Version 1.1 – 02/12/2026 · **Palette décidée** : mode clair « Indigo & Sable », mode sombre « Nuit & Or » (le logo viendra ensuite)
+> Version 1.2 – 09/12/2026 · **Palette décidée** : mode clair « Indigo & Sable », mode sombre « Nuit & Indigo » (le logo viendra ensuite)
+>
+> **Un seul endroit pour les couleurs** : `src/app/globals.css` (`:root` pour le clair, `.dark` pour le sombre). Les composants n'utilisent que ces jetons (`bg-primary`, `text-ok`, `bg-cat-water-bg`…), jamais de code couleur. Seule exception : la couleur de la barre du navigateur mobile (`THEME_BAR_COLORS`, `src/lib/theme.ts`), qui doit rester égale au fond de page.
 >
 > Planche visuelle (les 3 palettes sur l'écran d'accueil, plus les états et catégories) : https://claude.ai/artifact/Uttts7CrsDFtEFJMs1GLMt
 > Source de la planche : `design/palettes/project/`
@@ -60,7 +62,7 @@ C'est pour ces raisons que les trois propositions s'appuient sur l'**indigo**, l
 | Bordures de champs | Taupe | `#8F8883` | 3,5:1 sur blanc (seuil : 3:1) |
 | Surfaces secondaires | Sable foncé | `#F3EEE6` | texte secondaire 6,6:1 |
 
-### Proposition B – « Nuit & Or » → devenue le mode sombre (section 3 bis)
+### Proposition B – « Nuit & Or » → son bleu nuit est devenu le fond du mode sombre (section 3 bis ; l'or abandonné le 09/12/2026)
 *Haut de gamme, proche de l'univers bancaire. L'or donne une touche premium.*
 
 | Rôle | Couleur | Hex | Contraste |
@@ -98,18 +100,20 @@ C'est pour ces raisons que les trois propositions s'appuient sur l'**indigo**, l
 
 ---
 
-## 3 bis. Mode sombre – « Nuit & Or »
+## 3 bis. Mode sombre – « Nuit & Indigo »
 
-*Le bleu nuit sert de fond, l'or devient la couleur d'action. Sur fond sombre, l'or est parfaitement lisible (le risque relevé en proposition B ne concernait que les fonds clairs).*
+> ✅ **Décision du 09/12/2026** : l'or est abandonné en mode sombre. Les boutons, liens et totaux y reprennent **l'indigo du mode clair**, éclairci pour rester lisible sur fond sombre : même marque dans les deux modes. Le fond bleu nuit est conservé.
+
+*Le bleu nuit sert de fond, l'indigo reste la couleur d'action, comme en mode clair.*
 
 | Rôle | Couleur | Hex | Contraste |
 |---|---|---|---|
 | Fond de page | Nuit | `#0A1428` | — |
 | Cartes, menus | Nuit claire | `#0F1E3D` | — |
 | Surfaces secondaires | Nuit brume | `#16284D` | — |
-| Principale (boutons, liens, total) | Or | `#E2B04A` | 9,2:1 sur fond · 8,3:1 sur carte |
-| Texte des boutons dorés | Nuit claire | `#0F1E3D` | 8,3:1 sur or |
-| Principale claire (survol, sélection) | Or profond | `#2A2410` (fond) / `#F0C96A` (texte) | 7,8:1 · 11,6:1 |
+| Principale (boutons, liens, total) | Indigo clair | `#818CF8` | 6,2:1 sur fond · 5,5:1 sur carte · 4,9:1 sur surface secondaire |
+| Texte des boutons indigo | Nuit | `#0A1428` | 6,2:1 sur indigo clair |
+| Principale claire (survol, sélection) | Indigo profond | `#1E1B4B` (fond) / `#C7D2FE` (texte) | 10,7:1 |
 | Texte | Ivoire | `#F5F1E8` | 16,3:1 sur fond · 14,6:1 sur carte |
 | Texte secondaire | Brume | `#A8B3C7` | 8,7:1 sur fond · 7,8:1 sur carte |
 | Bordures décoratives | Ardoise nuit | `#22345A` | — |
@@ -258,5 +262,6 @@ Les variables shadcn (`--primary`, `--background`, `--card`…) pointent vers ce
 ## 10. À décider
 
 - [x] Choix de la palette : A en mode clair, Nuit & Or en mode sombre (02/12/2026)
+- [x] Mode sombre harmonisé : Nuit & Indigo, boutons dans l'indigo du mode clair (09/12/2026)
 - [ ] Logo : symbole simple, lisible en 32 px, utilisable comme photo de profil WhatsApp Business, **en version claire et en version sombre** (or sur nuit)
 - [ ] Photos d'aide : une facture SBEE et une facture SONEB anonymisées, avec la référence entourée

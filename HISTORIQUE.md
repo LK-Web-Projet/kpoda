@@ -37,6 +37,34 @@
 
 ## Journal
 
+### 2026-12-09 · Mode sombre harmonisé : « Nuit & Indigo » (fin de l'or)
+**Type** : Design
+**Commit** : non commité (branche `etape-8-whatsapp`)
+
+**Quoi** :
+- `src/app/globals.css`, bloc `.dark` uniquement :
+  - fond bleu nuit conservé ;
+  - boutons, liens, total, anneau de focus et graphiques passent de l'or `#E2B04A` à l'indigo clair `#818CF8`, avec un texte nuit `#0A1428` sur les boutons ;
+  - survol et sélection : fond `#1E1B4B`, texte `#C7D2FE` ;
+  - jetons de marque `brand-50/600/800` alignés.
+- Nouveau jeton `hero` / `hero-foreground` pour les grands aplats de marque (carte « Total à payer ») : indigo `#4338CA` en clair (comme avant), indigo nuit `#312E81` en sombre, texte blanc (11,4:1). Un aplat d'indigo clair éblouissait sur fond sombre. `total-card.tsx` utilise `bg-hero`.
+- `src/app/layout.tsx` : la couleur de la barre du navigateur vient de `THEME_BAR_COLORS` (`src/lib/theme.ts`) au lieu d'être recopiée.
+- Docs : `charte-graphique.md` (v1.2, section 3 bis, règle « un seul endroit pour les couleurs ») et `pipeline.md`.
+
+**Pourquoi** : retour de l'utilisateur. Le mode sombre (boutons dorés) n'était pas cohérent avec le mode clair (indigo et blanc). Il a choisi de garder le fond nuit et de reprendre l'indigo du mode clair pour les boutons. Les couleurs ne se changent qu'à un seul endroit : `globals.css`.
+
+**Contrastes vérifiés (WCAG)** :
+- indigo : 6,2:1 sur le fond, 5,5:1 sur les cartes, 4,9:1 sur les surfaces secondaires ;
+- texte nuit sur bouton indigo : 6,2:1 ;
+- sélection : 10,7:1.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Carte « Total à payer » éblouissante en sombre (vu sur la page `/design`) | Elle utilisait `bg-primary`, devenu indigo clair | Jeton `hero` : indigo nuit en sombre |
+
+**Reste à faire / points d'attention** : la planche visuelle de la charte (artefact) montre encore Nuit & Or. Les emails gardent leur propre palette fixe (indigo sur fond clair), puisqu'ils ne suivent pas le mode sombre.
+
 ### 2026-12-09 · Résumé par email : correction de l'envoi, email détaillé « premium », référence en majuscules, nombre de factures sur les cartes
 **Type** : Correction | Design | Fonctionnalité
 **Commit** : non commité (branche `etape-8-whatsapp`)

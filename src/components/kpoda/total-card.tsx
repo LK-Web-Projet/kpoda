@@ -27,7 +27,7 @@ export function TotalCard({
   return (
     <section
       aria-labelledby="total-a-payer"
-      className={cn("rounded-card bg-primary p-5 text-primary-foreground shadow-card sm:p-6", className)}
+      className={cn("rounded-card bg-hero p-5 text-hero-foreground shadow-card sm:p-6", className)}
     >
       <h2 id="total-a-payer" className="text-base font-semibold opacity-90">
         Total à payer

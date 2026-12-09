@@ -41,7 +41,7 @@
 - [x] Next.js 16, Tailwind CSS 4, shadcn/ui, Prisma 7.10.1, pg-boss, Zod, Vitest
 - [x] Schéma Prisma complet + première migration
 - [x] Dépôt GitHub `LK-Web-Projet/kpoda`
-- [x] Palette décidée et appliquée aux variables de thème (clair : Indigo & Sable ; sombre : Nuit & Or)
+- [x] Palette décidée et appliquée aux variables de thème (clair : Indigo & Sable ; sombre : Nuit & Indigo depuis le 09/12/2026, auparavant Nuit & Or)
 - [x] **Base de données multi-connexions** : base en ligne **Prisma Postgres** (migration `init` appliquée, catalogue chargé), en plus de `prisma dev` en local. Données de test uniquement
 - [x] **Intégration continue (GitHub Actions)** écrite (`.github/workflows/ci.yml`) : lint, typecheck, tests, build, `pnpm audit`, gitleaks (recherche de secrets), Semgrep (analyse de sécurité du code). **Vue au vert sur GitHub le 2026-12-03** (4 vérifications sur 4)
 - [x] Règles ESLint de sécurité (`eslint-plugin-security`)
