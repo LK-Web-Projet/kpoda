@@ -41,7 +41,7 @@
 - [x] Next.js 16, Tailwind CSS 4, shadcn/ui, Prisma 7.10.1, pg-boss, Zod, Vitest
 - [x] Schéma Prisma complet + première migration
 - [x] Dépôt GitHub `LK-Web-Projet/kpoda`
-- [x] Palette décidée et appliquée aux variables de thème (clair : Indigo & Sable ; sombre : Nuit & Or)
+- [x] Palette décidée et appliquée aux variables de thème (clair : Indigo & Sable ; sombre : Nuit & Indigo depuis le 09/12/2026, auparavant Nuit & Or)
 - [x] **Base de données multi-connexions** : base en ligne **Prisma Postgres** (migration `init` appliquée, catalogue chargé), en plus de `prisma dev` en local. Données de test uniquement
 - [x] **Intégration continue (GitHub Actions)** écrite (`.github/workflows/ci.yml`) : lint, typecheck, tests, build, `pnpm audit`, gitleaks (recherche de secrets), Semgrep (analyse de sécurité du code). **Vue au vert sur GitHub le 2026-12-03** (4 vérifications sur 4)
 - [x] Règles ESLint de sécurité (`eslint-plugin-security`)
@@ -167,20 +167,53 @@
 > ✅ Vérifié le 2026-12-06 : 310 tests passent, typecheck et lint OK. Migration `20261206120000_profil_et_canaux` à appliquer (`pnpm db:deploy`).
 
 ### Étape 8 – WhatsApp
-`src/channels/whatsapp/` · `src/bot/` · `src/app/api/webhooks/whatsapp/`
-- [ ] Webhook : signature vérifiée, idempotence, mise en file
-- [ ] Client Cloud API : texte, messages interactifs, modèles
-- [ ] Bot : menu, mes factures, actualiser, ajouter un service, payer, « J'ai payé », STOP, site, mes données
-- [ ] Modèles soumis à Meta, anti-fraude aux envois (pays autorisés, limites)
-- [ ] Bascule du numéro de test vers le numéro définitif
+`src/channels/whatsapp/` · `src/core/bot/` · `src/bot/` · `src/app/api/webhooks/whatsapp/`
+
+Découpée en trois parties (décision du 2026-12-07) :
+
+**Partie 1 – Le bot** (testable dans le simulateur, sans Meta)
+- [x] Inscription par WhatsApp : présentation, [J'accepte] (conditions et confidentialité), prénom, puis premier service ; pays autorisés seulement
+- [x] Menu (liste interactive), mes factures, actualiser, ajouter un service (questions venues des `fields` du fournisseur, aperçu avec nom masqué, échéances manuelles : montant, date, fréquence), payer (lien `/p/…`), « J'ai payé »
+- [x] « Ouvrir le site » : lien de connexion à usage unique, 15 min (`/connexion/lien/<jeton>`, bouton « Se connecter »)
+- [x] Mémoire de la conversation 30 min (`BotSession`, réponses en cours chiffrées) ; mots-clés ; bot muet si un conseiller a repris la conversation
+- [x] Client Cloud API : listes interactives ; simulateur : listes
+
+**Partie 2 – Le reste du menu** (2026-12-08)
+- [x] Proches (ajout par email ou WhatsApp, retrait), Réglages (jour et heure du résumé, canaux, types de messages), Mes données (consentements, export via un lien vers le site, suppression en écrivant SUPPRIMER)
+- [x] « Parler à un conseiller » : demande enregistrée (chiffrée, canal WhatsApp), bot muet 48 h au plus (la fenêtre de 24 h reste ouverte pour la réponse) ; la réponse elle-même viendra du back-office (étape 9)
+
+**Partie 3 – Branchement sur Meta** (2026-12-08)
+- [x] Webhook : message enregistré (contenu chiffré, idempotent), réponse 200 immédiate, traitement juste après (`after()`), reprise par le worker (`handle-inbound`, chaque minute) ; accusés de livraison et de lecture → `Notification.status` et indicateur « rappel lu »
+- [x] Client Cloud API : identifiant de chaque message envoyé, modèles hors fenêtre de 24 h (`rappel_kpoda` + bouton [Voir le message], `invitation_destinataire`)
+- [x] Anti-fraude aux envois : pays autorisés vérifiés aussi à l'envoi, 20 modèles / jour / compte
+- [ ] Modèles soumis à Meta et validés ([whatsapp-meta.md](whatsapp-meta.md))
+- [ ] Bascule du numéro de test vers le numéro définitif ([whatsapp-meta.md](whatsapp-meta.md), section 4)
 
 **Fini quand** : tout ce qui se fait sur le web se fait aussi dans WhatsApp (liste de parité entièrement cochée).
 
 ### Étape 9 – Back-office et service client
-`src/app/admin/`
-- [ ] Comptes d'équipe séparés avec double authentification, rôles
-- [ ] Fiche client, fournisseurs et leur santé, files de tâches, notifications, réglages
-- [ ] Boîte de réception, passage bot ↔ humain, réponses types, journal d'audit consultable
+`src/app/admin/`, noyau `src/core/staff/`
+
+**Partie 1 – Équipe, connexion, journal** (2026-12-09)
+- [x] Comptes d'équipe séparés (`StaffUser`) : code par email professionnel (réponse identique pour une adresse inconnue), puis double authentification **obligatoire** par application (TOTP, anti-rejeu), jamais par SMS
+- [x] Sessions de 8 h sans prolongation, cookies `SameSite=Strict` ; back-office servi seulement sur `ADMIN_HOST` en production
+- [x] Rôles et permissions (matrice testée) ; menu filtré par rôle, chaque page et action revérifie
+- [x] Gestion de l'équipe (ajout, rôle, accès, réinitialisation de la double authentification ; motif obligatoire ; toujours un super-administrateur actif) ; premier membre par la console (`pnpm kpoda equipe-ajout`)
+- [x] Journal d'audit consultable (filtres, pages, prénoms des membres)
+- [ ] QR code d'inscription à la double authentification (bibliothèque `qrcode` à installer ; la clé à saisir suffit en attendant)
+
+**Partie 2 – Fiche client** (2026-12-11)
+- [x] Recherche par numéro, adresse email (empreintes), référence de compteur ou d'abonné, prénom, identifiant ; recherche journalisée sans son contenu
+- [x] Fiche : profil, consentements, services et dernières vérifications, destinataires, rappels envoyés, conversation WhatsApp, tickets, sessions, blocages ; numéro et adresses masqués ; chaque ouverture journalisée
+- [x] Afficher le numéro ou l'adresse en entier : motif obligatoire, journalisé, 30 par heure et par membre au plus
+- [x] Dépannage : vérification forcée (cas d'usage, déclencheur « équipe »), déconnexion partout, suspension / réactivation, levée de blocage (motif obligatoire)
+- [ ] « Voir comme le client » (lecture seule, 30 min, motif)
+
+**Partie 4 – Exploitation**
+- [ ] Fournisseurs et leur santé, files de tâches, notifications, réglages, tableau de bord
+
+**Partie 3 – Service client**
+- [ ] Boîte de réception, passage bot ↔ humain, réponses types
 
 **Fini quand** : un conseiller reprend une conversation WhatsApp puis la rend au bot, et chaque action apparaît dans le journal d'audit.
 
@@ -239,7 +272,7 @@
 - Abonnement payé par Mobile Money (FedaPay / KkiaPay)
 - Nouveaux fournisseurs (Canal+, internet…) et famille `SUBSCRIPTION` automatique, puis `PREPAID`
 - Notes vocales et langues locales
-- Statistiques de consommation
+- Statistiques de consommation : ✅ première version le 09/12/2026 (page « Mes dépenses » + récap par service) ; à venir : comparaison avec des foyers semblables, export
 - IA : facture inhabituelle, prévision du prochain montant, meilleur moment de rappel, compréhension du texte libre dans le bot
 - Jeux de données versionnés (consentis) et leurs fiches
 - Annonces segmentées, page de statut publique, rôle `FINANCE`

@@ -3,21 +3,23 @@
  *
  * - GET  : vérification de l'abonnement par Meta (hub.verify_token).
  * - POST : signature X-Hub-Signature-256 vérifiée sur le corps BRUT, avant toute lecture ;
- *          messages traités de façon idempotente (src/bot/inbound.ts), réponse 200.
- *
- * Étape 3 : traitement direct (connexion seulement). La mise en file pg-boss
- * (« handle-inbound ») arrive avec l'étape WhatsApp de la pipeline.
+ *          messages ENREGISTRÉS (idempotent, contenu chiffré) et accusés appliqués, puis
+ *          réponse 200 tout de suite (Meta renvoie un message si la réponse tarde) ;
+ *          le traitement suit juste après la réponse (after()). Ce qui n'a pas pu être traité
+ *          est repris chaque minute par le worker (tâche « handle-inbound », src/bot/inbound.ts).
  */
-import { connection, type NextRequest, NextResponse } from "next/server";
-import { handleInboundMessages } from "@/bot/inbound";
+import { after, connection, type NextRequest, NextResponse } from "next/server";
+import { processInboundIds, recordInboundMessages } from "@/bot/inbound";
+import { applyReceipts } from "@/bot/receipts";
 import { getWhatsAppSender } from "@/channels/whatsapp/client";
-import { parseInboundMessages } from "@/channels/whatsapp/payload";
+import { parseDeliveryReceipts, parseInboundMessages } from "@/channels/whatsapp/payload";
 import { verifyWebhookSignature } from "@/channels/whatsapp/signature";
 import { recordAudit } from "@/core/security";
 import { getConfig } from "@/lib/config";
 import { safeEqual } from "@/lib/crypto";
-import { prismaAuditStore } from "@/lib/stores/security";
 import { db } from "@/lib/db";
+import { logger } from "@/lib/logger";
+import { prismaAuditStore } from "@/lib/stores/security";
 
 const MAX_BODY_BYTES = 256 * 1024;
 
@@ -58,6 +60,13 @@ export async function POST(request: NextRequest) {
     return new NextResponse(null, { status: 400 });
   }
 
-  await handleInboundMessages(parseInboundMessages(body), getWhatsAppSender());
+  const ids = await recordInboundMessages(parseInboundMessages(body));
+  try {
+    await applyReceipts(parseDeliveryReceipts(body));
+  } catch (error) {
+    // Un accusé perdu ne vaut pas un renvoi de Meta : on le note et on continue.
+    logger.error("Accusés WhatsApp non appliqués", { error: error instanceof Error ? error.message : String(error) });
+  }
+  if (ids.length > 0) after(() => processInboundIds(ids, getWhatsAppSender()));
   return new NextResponse(null, { status: 200 });
 }

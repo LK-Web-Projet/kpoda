@@ -81,7 +81,12 @@
 | Démarrage d'une connexion WhatsApp / Google | 10 / heure / IP · 20 / heure / IP |
 | Vérification de référence (aperçu du titulaire) | 10 / jour / utilisateur |
 | Actualisation manuelle d'un compte | 1 / 10 min |
+| Actualisation à l'ouverture de l'app (comptes vérifiés il y a plus d'1 h) | 1 / 10 min / compte, rechargements compris |
 | Messages entrants au bot | 30 / min / numéro, puis réponse « doucement 🙂 » |
+| Lien « Ouvrir le site » envoyé par le bot | 5 / heure / compte (usage unique, 15 min) |
+| « Parler à un conseiller » (WhatsApp et site) | 5 / jour / compte |
+| « M'envoyer mon résumé » (email, adresse vérifiée du compte seulement) | 3 / jour / compte |
+| Modèles WhatsApp (hors fenêtre de 24 h, payants) | 20 / jour / compte, proches compris ; pays autorisés vérifiés aussi à l'envoi |
 | Appels aux Server Actions | 60 / min / session |
 
 - Implémentation : table `RateLimitBucket` dans PostgreSQL, plus les règles Cloudflare en première ligne.
@@ -119,6 +124,17 @@
 - Sessions de l'équipe : 8 h, sans « se souvenir de moi ».
 - **Rôles et moindre privilège** : voir [back-office.md](back-office.md).
 - Départ d'un membre de l'équipe : désactivation immédiate et rotation des secrets auxquels il avait accès.
+
+**Mise en œuvre (étape 9, partie 1 ; `src/core/staff/`)** :
+- Connexion en trois temps : adresse professionnelle → code à 6 chiffres par email (10 min, 5 essais, usage unique ; adresse inconnue ou désactivée : même réponse, aucun email, jeton leurre) → code de l'application TOTP (RFC 6238, SHA-1, 30 s, ±1 pas).
+- Première connexion : la clé TOTP est générée côté serveur, gardée chiffrée dans la preuve en cours (`AuthToken.target`) et n'est enregistrée (`StaffUser.mfaSecret`, chiffré) qu'après un premier code juste.
+- **Anti-rejeu** : `StaffUser.mfaLastStep` ; un code déjà accepté ne rouvre jamais une session (mise à jour atomique).
+- Échecs : essais par preuve, plafond de 5 échecs TOTP par heure et par membre, puis blocage temporaire de l'adresse ; tout est journalisé (`security.otp_failed`, `security.blocked`).
+- Cookies de l'équipe distincts (`kpoda-staff*`), `HttpOnly`, `SameSite=Strict`, `__Host-` en production ; session de 8 h, durée absolue.
+- En production, `/admin` n'existe que sur l'hôte `ADMIN_HOST` (404 ailleurs) ; le cookie client (`__Host-`) n'y est jamais envoyé.
+- Désactiver un membre ou réinitialiser sa double authentification ferme toutes ses sessions ; motif obligatoire, journalisé. Il reste toujours au moins un super-administrateur actif.
+- Premier super-administrateur et secours (téléphone perdu du seul super-administrateur) : console du serveur uniquement (`pnpm kpoda equipe-ajout`, `equipe-2fa-reset`), journalisé `staff.console`.
+- Clés d'accès (*passkeys*) : prévues plus tard, en complément du TOTP.
 
 ---
 
@@ -159,7 +175,10 @@ Table `AuditLog` **en ajout seul** : un déclencheur SQL refuse toute modificati
 ## 6. WhatsApp
 
 - **Signature du webhook** `X-Hub-Signature-256` vérifiée avec `WA_APP_SECRET`, en comparaison à temps constant, **avant toute lecture du contenu**. Si la signature est invalide : 401 et entrée dans le journal d'audit.
-- **Idempotence** sur l'identifiant du message (Meta peut renvoyer un message plusieurs fois).
+- **Idempotence** sur l'identifiant du message (Meta peut renvoyer un message plusieurs fois) ; un message enregistré n'est traité qu'une fois (ligne réservée avant traitement), même si le worker le reprend.
+- **Contenu des messages** chiffré (`Message.body`) ; celui des messages techniques (codes de connexion, numéro, invitation, STOP) est effacé une fois traité ; rien n'est gardé pour un numéro sans compte.
+- **[Voir le message]** (modèle hors fenêtre) : le texte complet n'est envoyé qu'au destinataire **actuel** de la notification (numéro vérifié du compte, ou proche encore actif) ; sinon « message plus disponible », sans dire pourquoi.
+- **Accusés de lecture** : seuls l'identifiant, le statut, la date et le code d'erreur sont lus ; un statut ne recule jamais.
 - **Jeton d'accès** : jeton d'« utilisateur système » Meta avec les permissions minimales, stocké comme secret, et rotation planifiée.
 - Le bot **ne révèle jamais** les données d'un autre compte et ne confirme jamais l'existence d'une référence à un inconnu.
 - **STOP** respecté immédiatement : le contact passe en `STOPPED`.

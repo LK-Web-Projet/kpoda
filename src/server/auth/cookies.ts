@@ -18,6 +18,12 @@ export const COOKIES = {
   pendingWhatsApp: `${prefix}kpoda-whatsapp`,
   /** OAuth Google : état, vérificateur PKCE, page de retour. */
   googleOAuth: `${prefix}kpoda-google`,
+  /** Back-office : session de l'équipe (8 h). */
+  staffSession: `${prefix}kpoda-staff`,
+  /** Back-office : code demandé (identifiant de la demande + adresse masquée). */
+  staffCode: `${prefix}kpoda-staff-code`,
+  /** Back-office : double authentification en cours (identifiant + secret du navigateur). */
+  staffMfa: `${prefix}kpoda-staff-mfa`,
 } as const;
 
 export const baseCookie = {
@@ -26,6 +32,9 @@ export const baseCookie = {
   sameSite: "lax",
   path: "/",
 } as const;
+
+/** Équipe : SameSite=Strict, aucun lien venu d'ailleurs n'emporte la session du back-office. */
+export const staffCookie = { ...baseCookie, sameSite: "strict" } as const;
 
 export const SESSION_COOKIE_MAX_AGE = Math.floor(SESSION_TTL_MS / 1000);
 /** Demandes en cours : 10 minutes, comme les codes. */

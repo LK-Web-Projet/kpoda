@@ -6,6 +6,9 @@
  *   pnpm kpoda activer <CODE…|tous>       rend des fournisseurs visibles de tous (statut ACTIVE en base)
  *   pnpm kpoda statut <CODE> <ACTIVE|BETA|DISABLED>
  *   pnpm kpoda email-test <adresse>       envoie un rappel d'EXEMPLE par email (Brevo)
+ *   pnpm kpoda equipe-ajout <email> <prénom> [RÔLE]   ajoute un membre de l'équipe (SUPER_ADMIN par défaut)
+ *   pnpm kpoda equipe-liste               liste l'équipe du back-office
+ *   pnpm kpoda equipe-2fa-reset <email>   secours : oublie la double authentification d'un membre
  *
  * Exemple : pnpm kpoda sync SONEB 123456789012AB
  *
@@ -14,6 +17,9 @@
  * back-office, étape 9) : il faut DATABASE_URL. `email-test` n'écrit rien en base : il envoie
  * un rappel fictif, mis en forme et envoyé exactement comme ceux du worker (BREVO_API_KEY).
  * Le nom du titulaire est masqué à l'écran (une capture d'écran circule vite).
+ *
+ * `equipe-*` (étape 9) : le premier super-administrateur ne peut naître que d'ici (accès au serveur
+ * requis) ; ensuite, l'équipe se gère dans le back-office. Chaque commande est journalisée (staff.console).
  */
 import { isDomainError } from "../src/core/errors";
 import { formatFcfa, formatFullDate, maskName } from "../src/core/format";
@@ -26,7 +32,10 @@ const USAGE = `Usage :
   pnpm kpoda sync <CODE> <référence>     ex. pnpm kpoda sync SONEB 123456789012AB
   pnpm kpoda activer <CODE…|tous>        ex. pnpm kpoda activer SBEE SONEB LOYER
   pnpm kpoda statut <CODE> <ACTIVE|BETA|DISABLED>
-  pnpm kpoda email-test <adresse>        ex. pnpm kpoda email-test vous@exemple.com`;
+  pnpm kpoda email-test <adresse>        ex. pnpm kpoda email-test vous@exemple.com
+  pnpm kpoda equipe-ajout <email> <prénom> [SUPER_ADMIN|ADMIN|SUPPORT|ANALYST|FINANCE]
+  pnpm kpoda equipe-liste
+  pnpm kpoda equipe-2fa-reset <email>`;
 
 const STATUSES = ["ACTIVE", "BETA", "DISABLED"] as const;
 
@@ -124,6 +133,41 @@ async function emailTest(to: string): Promise<number> {
   return 0;
 }
 
+/** Équipe du back-office : la base est chargée seulement pour ces commandes. */
+async function team(action: "add" | "list" | "reset", args: readonly string[]): Promise<number> {
+  await import("dotenv/config");
+  const { db } = await import("../src/lib/db");
+  const { prismaStaffStore } = await import("../src/lib/stores/staff");
+  const { prismaAuditStore } = await import("../src/lib/stores/security");
+  const { createStaffFromConsole, resetStaffMfaFromConsole, toStaffView } = await import("../src/core/staff");
+  const { STAFF_ROLE_LABELS } = await import("../src/core/security");
+  const deps = { staff: prismaStaffStore(db), audit: prismaAuditStore(db) };
+  const masked = (email: string) => email.replace(/^(.).*@/, "$1•••@");
+  try {
+    if (action === "add") {
+      const [workEmail = "", name = "", role = "SUPER_ADMIN"] = args;
+      const created = await createStaffFromConsole(deps, { workEmail, name, role: role.toUpperCase() });
+      console.log(`✅ ${created.name} (${masked(created.workEmail)}) ajouté : ${STAFF_ROLE_LABELS[created.role]}.`);
+      console.log("   Connexion : /admin/connexion → code reçu par email → activation de l'application d'authentification.");
+      return 0;
+    }
+    if (action === "reset") {
+      const member = await resetStaffMfaFromConsole(deps, args[0] ?? "");
+      console.log(`✅ Double authentification de ${member.name} oubliée, sessions fermées. Nouvelle clé à la prochaine connexion.`);
+      return 0;
+    }
+    const members = (await deps.staff.list()).map(toStaffView);
+    if (members.length === 0) console.log("Aucun membre. Créez le premier : pnpm kpoda equipe-ajout <email> <prénom>");
+    for (const m of members) {
+      const state = `${m.active ? "actif" : "désactivé"}${m.mfaEnabled ? ", 2FA ✔" : ", 2FA à activer"}`;
+      console.log(`${m.name.padEnd(16)} ${masked(m.workEmail).padEnd(28)} ${STAFF_ROLE_LABELS[m.role].padEnd(22)} ${state}`);
+    }
+    return 0;
+  } finally {
+    await db.$disconnect();
+  }
+}
+
 async function main(argv: readonly string[]): Promise<number> {
   const [command, code, reference] = argv;
   if (command === "providers") {
@@ -152,6 +196,9 @@ async function main(argv: readonly string[]): Promise<number> {
     return setStatus([code], status);
   }
   if (command === "email-test" && code) return emailTest(code.trim());
+  if (command === "equipe-ajout" && code && reference) return team("add", argv.slice(1));
+  if (command === "equipe-liste") return team("list", []);
+  if (command === "equipe-2fa-reset" && code) return team("reset", [code]);
   console.error(USAGE);
   return 2;
 }

@@ -3,6 +3,7 @@ import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import { ThemeWatcher } from "@/components/kpoda/theme";
 import { ThemeScript } from "@/components/kpoda/theme-script";
 import { Toaster } from "@/components/ui/sonner";
+import { THEME_BAR_COLORS } from "@/lib/theme";
 import "./globals.css";
 
 // Polices de la charte graphique (documentation/charte-graphique.md, section 6)
@@ -28,10 +29,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  // Couleur de la barre du navigateur mobile : sable (clair) / nuit (sombre)
+  // Couleur de la barre du navigateur mobile : sable (clair) / nuit (sombre), définie dans src/lib/theme.ts
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FBF8F3" },
-    { media: "(prefers-color-scheme: dark)", color: "#0A1428" },
+    { media: "(prefers-color-scheme: light)", color: THEME_BAR_COLORS.light },
+    { media: "(prefers-color-scheme: dark)", color: THEME_BAR_COLORS.dark },
   ],
 };
 

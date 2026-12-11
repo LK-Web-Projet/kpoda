@@ -254,7 +254,7 @@ model SyncRun {
   serviceAccount   ServiceAccount? @relation(fields: [serviceAccountId], references: [id], onDelete: Cascade)
   providerCode     String
   providerVersion  String
-  trigger          String // schedule, user_web, user_whatsapp, admin
+  trigger          String // schedule, user_web, user_whatsapp, open_web, open_whatsapp (ouverture de l'app), admin, add
   startedAt        DateTime        @default(now())
   durationMs       Int?
   status           String // ok, unavailable, format_error, invalid
@@ -314,8 +314,8 @@ model PaymentLink {
 model BotSession {
   phoneHash    String    @id
   mode         String    @default("bot") // bot, human (conversation reprise par un conseiller)
-  state        String // idle, add_service:choose_provider, add_service:field:reference…
-  context      Json?
+  state        String // idle, signup:terms, add:field… (src/core/bot/types.ts, BotState)
+  draft        String? // 🔒 réponses en cours d'un parcours (JSON) : une référence peut s'y trouver
   windowEndsAt DateTime? // fin de la fenêtre de 24 h
   updatedAt    DateTime  @updatedAt
   expiresAt    DateTime
@@ -339,6 +339,7 @@ model Message {
 
   @@index([phoneHash, createdAt])
   @@index([ticketId])
+  @@index([direction, processedAt, createdAt]) // reprise des messages non traités (tâche handle-inbound)
 }
 
 // Preuves de connexion en cours (src/core/auth). Rien n'y est en clair : codes et jetons hachés,
@@ -452,6 +453,7 @@ model StaffUser {
   name        String
   role        StaffRole
   mfaSecret   String? // 🔒 TOTP (ou passkeys dans une table dédiée)
+  mfaLastStep Int? // anti-rejeu : dernier pas TOTP (30 s) accepté
   active      Boolean   @default(true)
   lastLoginAt DateTime?
   createdAt   DateTime  @default(now())
@@ -476,6 +478,8 @@ model StaffSession {
   ipHash    String?
   expiresAt DateTime // 8 h
   createdAt DateTime  @default(now())
+
+  @@index([staffId])
 }
 
 model AuditLog {
@@ -493,6 +497,7 @@ model AuditLog {
   @@index([targetType, targetId])
   @@index([actorType, actorId, createdAt])
   @@index([action, createdAt]) // surveillance (security-watch)
+  @@index([createdAt]) // journal du back-office, du plus récent au plus ancien
 }
 
 model SupportTicket {

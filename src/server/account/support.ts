@@ -18,11 +18,18 @@ export type SupportCategory = keyof typeof SUPPORT_CATEGORIES;
 
 export const SUPPORT_MESSAGE_MAX = 1000;
 
-export async function openSupportTicket(input: { userId: string; category: SupportCategory; message: string; now: Date }): Promise<string> {
+export async function openSupportTicket(input: {
+  userId: string;
+  category: SupportCategory;
+  message: string;
+  now: Date;
+  /** web : page Aide ; whatsapp : « Parler à un conseiller » dans le bot. */
+  channel?: "web" | "whatsapp";
+}): Promise<string> {
   const ticket = await db.supportTicket.create({
     data: {
       userId: input.userId,
-      channel: "web",
+      channel: input.channel ?? "web",
       category: input.category,
       subject: SUPPORT_CATEGORIES[input.category],
       firstMessage: input.message,

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Suspense } from "react";
 import { BottomNav, TopNav } from "@/components/kpoda/app-nav";
+import { OpenRefresh } from "@/components/kpoda/open-refresh";
 import { SkipLink } from "@/components/kpoda/skip-link";
 import { Wordmark } from "@/components/kpoda/wordmark";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,6 +13,8 @@ import { requireMember } from "@/server/auth/session";
  *
  * Le contenu n'est rendu qu'une fois la session vérifiée (et les conditions acceptées).
  * Ce contrôle s'ajoute à celui de chaque page et de chaque action : il ne le remplace pas.
+ *
+ * Au chargement, <OpenRefresh /> revérifie les factures qui datent de plus d'une heure.
  */
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
@@ -35,7 +38,12 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
 
 async function MemberGate({ children }: { children: ReactNode }) {
   await requireMember();
-  return children;
+  return (
+    <>
+      {children}
+      <OpenRefresh />
+    </>
+  );
 }
 
 function ContentSkeleton() {

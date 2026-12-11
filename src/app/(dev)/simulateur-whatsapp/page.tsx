@@ -91,6 +91,21 @@ async function Conversation({ searchParams }: Pick<PageProps<"/simulateur-whatsa
                 ))}
               </div>
             ) : null}
+            {reply.list ? (
+              <div className="flex flex-col gap-2">
+                <p className="text-sm font-medium text-muted-foreground">☰ {reply.list.button}</p>
+                {reply.list.rows.map((row) => (
+                  <form key={row.id} action={simulateInboundAction}>
+                    <input type="hidden" name="phone" value={phone} />
+                    <input type="hidden" name="button" value={row.id} />
+                    <Button type="submit" variant="outline" className="h-auto w-full flex-col items-start gap-0.5 py-2 text-left">
+                      <span>{row.title}</span>
+                      {row.description ? <span className="text-xs font-normal text-muted-foreground">{row.description}</span> : null}
+                    </Button>
+                  </form>
+                ))}
+              </div>
+            ) : null}
           </article>
         ))}
       </section>

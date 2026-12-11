@@ -1,0 +1,416 @@
+/**
+ * Fiche client du back-office (documentation/back-office.md, 3.2).
+ *
+ * - Recherche par numéro, adresse email (via leur empreinte HMAC), identifiant, référence de
+ *   compteur ou prénom. Le motif de recherche n'est jamais journalisé, seulement sa nature.
+ * - Fiche : numéro et adresse MASQUÉS ; les afficher en entier exige la permission users.reveal
+ *   et un motif, et laisse une trace (user.reveal_phone / user.reveal_email).
+ * - Chaque consultation de fiche est journalisée (user.view).
+ * - Dépannage : vérification forcée chez le fournisseur, déconnexion de toutes les sessions,
+ *   suspension et réactivation, levée d'un blocage. Toujours par les cas d'usage, jamais en direct.
+ */
+import { z } from "zod";
+import type { AuthCrypto } from "../auth/types";
+import { maskEmail, normalizeEmail } from "../auth/identity";
+import { ConflictError, NotFoundError, ValidationError } from "../errors";
+import { maskPhone, normalizePhone } from "../format/phone";
+import { isAutomatic, parseIdentifiers, type ProviderDefinition } from "../providers/contract";
+import { type AuditStore, type BlockedIdentityType, enforce, type RateLimitStore, recordAudit } from "../security";
+import { requireFollow } from "../use-cases/services";
+import { syncAccount } from "../use-cases/sync";
+import type { ServiceDeps } from "../use-cases/types";
+import { assertCan, type StaffActor } from "./team";
+import type { StaffRequestContext } from "./types";
+
+// ─── Données lues en base (déchiffrées par l'extension Prisma) ───
+
+export type CustomerHitRow = {
+  readonly id: string;
+  readonly displayName: string | null;
+  readonly phone: string | null;
+  readonly email: string | null;
+  readonly status: string;
+  readonly createdAt: Date;
+  readonly deletedAt: Date | null;
+  readonly servicesCount: number;
+};
+
+export type CustomerRow = {
+  readonly id: string;
+  readonly displayName: string | null;
+  readonly phone: string | null;
+  readonly phoneHash: string | null;
+  readonly phoneVerifiedAt: Date | null;
+  readonly email: string | null;
+  readonly emailHash: string | null;
+  readonly emailVerifiedAt: Date | null;
+  readonly status: string;
+  readonly role: string;
+  readonly signupChannel: string;
+  readonly notifyByEmail: boolean;
+  readonly notifyByWhatsapp: boolean;
+  readonly reminderDay: number;
+  readonly reminderHour: number;
+  readonly commune: string | null;
+  readonly createdAt: Date;
+  readonly onboardedAt: Date | null;
+  readonly deletedAt: Date | null;
+  readonly authMethods: readonly string[];
+  readonly consents: ReadonlyArray<{ purpose: string; version: string; granted: boolean; channel: string; createdAt: Date }>;
+  readonly services: ReadonlyArray<{
+    followId: string;
+    label: string | null;
+    role: string;
+    muted: boolean;
+    createdAt: Date;
+    accountId: string;
+    providerCode: string;
+    accountStatus: string;
+    lastSyncedAt: Date | null;
+    lastSyncStatus: string | null;
+    nextSyncAt: Date | null;
+    openDues: number;
+    openAmount: number;
+    runs: ReadonlyArray<{ trigger: string; status: string; startedAt: Date; durationMs: number | null; duesCount: number | null; error: string | null }>;
+  }>;
+  readonly contacts: ReadonlyArray<{ id: string; channel: string; address: string; label: string | null; status: string; createdAt: Date }>;
+  readonly notifications: ReadonlyArray<{ id: string; eventType: string; channel: string; status: string; error: string | null; createdAt: Date; sentAt: Date | null }>;
+  readonly messages: ReadonlyArray<{ id: string; direction: string; author: string; kind: string; body: string | null; status: string | null; createdAt: Date }>;
+  readonly tickets: ReadonlyArray<{ id: string; channel: string; status: string; category: string | null; subject: string | null; createdAt: Date; resolvedAt: Date | null }>;
+  readonly sessions: ReadonlyArray<{ id: string; method: string | null; device: string | null; lastSeenAt: Date; createdAt: Date; expiresAt: Date }>;
+  readonly blocks: ReadonlyArray<{ type: string; reason: string; until: Date | null }>;
+};
+
+export interface CustomerAdminStore {
+  findIdByPhoneHash(hash: string): Promise<string | null>;
+  findIdByEmailHash(hash: string): Promise<string | null>;
+  /** Comptes qui suivent ce compte de service. */
+  findIdsByAccountKey(providerCode: string, referenceKey: string): Promise<string[]>;
+  /** Prénom qui contient le texte (sans tenir compte des majuscules). */
+  findIdsByName(text: string, limit: number): Promise<string[]>;
+  hits(ids: readonly string[]): Promise<CustomerHitRow[]>;
+  /** Fiche complète ; les listes sont limitées aux éléments récents. Null si le compte n'existe pas. */
+  record(userId: string, now: Date): Promise<CustomerRow | null>;
+  /** Valeurs en clair, seulement pour l'affichage motivé. */
+  contactValues(userId: string): Promise<{ phone: string | null; email: string | null } | null>;
+  setStatus(userId: string, status: "active" | "suspended"): Promise<void>;
+  deleteSessions(userId: string): Promise<number>;
+  /** Lève les blocages de ces empreintes ; renvoie le nombre levé. */
+  unblock(identities: ReadonlyArray<readonly [BlockedIdentityType, string]>): Promise<number>;
+}
+
+export type CustomerAdminDeps = {
+  readonly customers: CustomerAdminStore;
+  /** Cas d'usage des services (vérification forcée, empreinte de référence). */
+  readonly services: ServiceDeps;
+  readonly crypto: Pick<AuthCrypto, "index">;
+  readonly providers: readonly ProviderDefinition[];
+  readonly rateLimits: RateLimitStore;
+  readonly audit: AuditStore;
+  readonly now?: () => Date;
+};
+
+const nowOf = (deps: Pick<CustomerAdminDeps, "now">) => deps.now?.() ?? new Date();
+
+const reasonSchema = z
+  .string()
+  .trim()
+  .min(5, "Expliquez en quelques mots pourquoi (au moins 5 caractères).")
+  .max(500, "Le motif est trop long.");
+
+function parseReason(value: string): string {
+  const result = reasonSchema.safeParse(value);
+  if (!result.success) throw new ValidationError(result.error.issues[0]?.message ?? "Motif invalide.", "reason");
+  return result.data;
+}
+
+// ─── Recherche ───
+
+export type SearchKind = "phone" | "email" | "id" | "reference" | "name";
+
+export type CustomerHit = {
+  readonly id: string;
+  readonly displayName: string | null;
+  readonly maskedPhone: string | null;
+  readonly maskedEmail: string | null;
+  readonly status: "active" | "suspended" | "deleted";
+  readonly createdAt: Date;
+  readonly servicesCount: number;
+  /** Fournisseurs dont la référence correspond (recherche par référence). */
+  readonly matchedProviders?: readonly string[];
+};
+
+export type CustomerSearch = { readonly kinds: readonly SearchKind[]; readonly hits: readonly CustomerHit[] };
+
+export const SEARCH_LIMIT = 20;
+const CUID = /^c[a-z0-9]{20,32}$/;
+
+const statusOf = (row: { status: string; deletedAt: Date | null }): CustomerHit["status"] =>
+  row.deletedAt ? "deleted" : row.status === "suspended" ? "suspended" : "active";
+
+export async function searchCustomers(
+  deps: CustomerAdminDeps,
+  actor: StaffActor,
+  input: { query: string },
+  context: Pick<StaffRequestContext, "ipHash">,
+): Promise<CustomerSearch> {
+  assertCan(actor, "users.read");
+  const query = input.query.trim().slice(0, 120);
+  if (query.length < 2) throw new ValidationError("Tapez au moins 2 caractères.", "q");
+
+  const kinds: SearchKind[] = [];
+  const ids = new Set<string>();
+  const matched = new Map<string, string[]>();
+  const add = (id: string | null, kind: SearchKind) => {
+    if (!id) return;
+    ids.add(id);
+    if (!kinds.includes(kind)) kinds.push(kind);
+  };
+
+  if (query.includes("@")) {
+    const email = normalizeEmail(query);
+    if (email) add(await deps.customers.findIdByEmailHash(deps.crypto.index("email", email)), "email");
+  } else if (CUID.test(query)) {
+    add((await deps.customers.hits([query]))[0]?.id ?? null, "id");
+  } else {
+    if (/^[+\d][\d\s.-]{5,}$/.test(query)) {
+      const phone = normalizePhone(query);
+      if (phone) add(await deps.customers.findIdByPhoneHash(deps.crypto.index("phone", phone)), "phone");
+    }
+    // Référence de compteur, d'abonné… : on calcule l'empreinte pour chaque fournisseur automatique.
+    for (const provider of deps.providers) {
+      const field = provider.fields[0];
+      if (!isAutomatic(provider) || !field || provider.fields.length !== 1) continue;
+      let key: string;
+      try {
+        const ids = parseIdentifiers(provider, { [field.key]: query });
+        key = deps.services.crypto.index(`reference:${provider.code}`, provider.referenceKey(ids));
+      } catch {
+        continue;
+      }
+      for (const id of await deps.customers.findIdsByAccountKey(provider.code, key)) {
+        add(id, "reference");
+        matched.set(id, [...(matched.get(id) ?? []), provider.label]);
+      }
+    }
+    if (/\p{L}/u.test(query)) {
+      for (const id of await deps.customers.findIdsByName(query, SEARCH_LIMIT)) add(id, "name");
+    }
+  }
+
+  const rows = ids.size > 0 ? await deps.customers.hits([...ids].slice(0, SEARCH_LIMIT)) : [];
+  await recordAudit(deps.audit, {
+    action: "user.search",
+    actorType: "staff",
+    actorId: actor.id,
+    ipHash: context.ipHash,
+    metadata: { kinds, results: rows.length },
+  });
+  return {
+    kinds,
+    hits: rows
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .map((row) => ({
+        id: row.id,
+        displayName: row.displayName,
+        maskedPhone: row.phone ? maskPhone(row.phone) : null,
+        maskedEmail: row.email ? maskEmail(row.email) : null,
+        status: statusOf(row),
+        createdAt: row.createdAt,
+        servicesCount: row.servicesCount,
+        ...(matched.has(row.id) ? { matchedProviders: matched.get(row.id) } : {}),
+      })),
+  };
+}
+
+// ─── Fiche ───
+
+export type CustomerRecord = Omit<CustomerRow, "phone" | "email" | "phoneHash" | "emailHash" | "services" | "contacts" | "status"> & {
+  readonly status: CustomerHit["status"];
+  readonly maskedPhone: string | null;
+  readonly maskedEmail: string | null;
+  readonly services: ReadonlyArray<CustomerRow["services"][number] & { providerLabel: string; automatic: boolean }>;
+  readonly contacts: ReadonlyArray<Omit<CustomerRow["contacts"][number], "address"> & { maskedAddress: string }>;
+};
+
+/** Destinataire masqué selon son canal. */
+function maskAddress(channel: string, address: string): string {
+  return channel === "email" ? maskEmail(address) : maskPhone(address);
+}
+
+export async function getCustomerRecord(
+  deps: CustomerAdminDeps,
+  actor: StaffActor,
+  input: { userId: string },
+  context: Pick<StaffRequestContext, "ipHash">,
+): Promise<CustomerRecord> {
+  assertCan(actor, "users.read");
+  const row = await deps.customers.record(input.userId, nowOf(deps));
+  if (!row) throw new NotFoundError(`client ${input.userId}`);
+  await recordAudit(deps.audit, {
+    action: "user.view",
+    actorType: "staff",
+    actorId: actor.id,
+    targetType: "user",
+    targetId: row.id,
+    ipHash: context.ipHash,
+  });
+
+  const { phone, email, phoneHash: _p, emailHash: _e, services, contacts, status, ...rest } = row;
+  void _p;
+  void _e;
+  return {
+    ...rest,
+    status: statusOf({ status, deletedAt: row.deletedAt }),
+    maskedPhone: phone ? maskPhone(phone) : null,
+    maskedEmail: email ? maskEmail(email) : null,
+    services: services.map((service) => {
+      const provider = deps.providers.find((p) => p.code === service.providerCode);
+      return { ...service, providerLabel: provider?.label ?? service.providerCode, automatic: provider ? isAutomatic(provider) : false };
+    }),
+    contacts: contacts.map(({ address, ...contact }) => ({ ...contact, maskedAddress: maskAddress(contact.channel, address) })),
+  };
+}
+
+// ─── Affichage motivé du numéro ou de l'adresse ───
+
+export async function revealCustomerContact(
+  deps: CustomerAdminDeps,
+  actor: StaffActor,
+  input: { userId: string; field: "phone" | "email"; reason: string },
+  context: Pick<StaffRequestContext, "ipHash">,
+): Promise<string> {
+  assertCan(actor, "users.reveal");
+  const reason = parseReason(input.reason);
+  await enforce(deps.rateLimits, [["staffRevealPerStaffHour", actor.id]], nowOf(deps));
+  const values = await deps.customers.contactValues(input.userId);
+  if (!values) throw new NotFoundError(`client ${input.userId}`);
+  const value = input.field === "phone" ? values.phone : values.email;
+  if (!value) throw new NotFoundError(`${input.field} du client`);
+  await recordAudit(deps.audit, {
+    action: input.field === "phone" ? "user.reveal_phone" : "user.reveal_email",
+    actorType: "staff",
+    actorId: actor.id,
+    targetType: "user",
+    targetId: input.userId,
+    reason,
+    ipHash: context.ipHash,
+  });
+  return value;
+}
+
+// ─── Dépannage ───
+
+export type ForcedSync = { readonly status: string; readonly openDues: number; readonly message: string | null };
+
+/** Revérifie un service du client chez le fournisseur (3 fois par 10 minutes et par compte au plus). */
+export async function forceCustomerSync(
+  deps: CustomerAdminDeps,
+  actor: StaffActor,
+  input: { userId: string; followId: string },
+  context: Pick<StaffRequestContext, "ipHash">,
+): Promise<ForcedSync> {
+  assertCan(actor, "users.assist");
+  const { account, provider } = await requireFollow(deps.services, input.userId, input.followId);
+  if (!isAutomatic(provider)) throw new ValidationError("Ce service est suivi à la main : rien à vérifier chez un fournisseur.");
+  await enforce(deps.rateLimits, [["adminSyncPerAccount", account.id]], nowOf(deps));
+  const outcome = await syncAccount(deps.services, { accountId: account.id, trigger: "admin" });
+  await recordAudit(deps.audit, {
+    action: "user.sync_forced",
+    actorType: "staff",
+    actorId: actor.id,
+    targetType: "user",
+    targetId: input.userId,
+    ipHash: context.ipHash,
+    metadata: { provider: provider.code, status: outcome.status, openDues: outcome.openDues },
+  });
+  return { status: outcome.status, openDues: outcome.openDues, message: outcome.error?.userMessage ?? null };
+}
+
+async function existing(deps: CustomerAdminDeps, userId: string): Promise<CustomerHitRow> {
+  const row = (await deps.customers.hits([userId]))[0];
+  if (!row) throw new NotFoundError(`client ${userId}`);
+  return row;
+}
+
+export async function revokeCustomerSessions(
+  deps: CustomerAdminDeps,
+  actor: StaffActor,
+  input: { userId: string; reason: string },
+  context: Pick<StaffRequestContext, "ipHash">,
+): Promise<{ closed: number }> {
+  assertCan(actor, "users.assist");
+  const reason = parseReason(input.reason);
+  await existing(deps, input.userId);
+  const closed = await deps.customers.deleteSessions(input.userId);
+  await recordAudit(deps.audit, {
+    action: "user.sessions_revoked",
+    actorType: "staff",
+    actorId: actor.id,
+    targetType: "user",
+    targetId: input.userId,
+    reason,
+    ipHash: context.ipHash,
+    metadata: { closed },
+  });
+  return { closed };
+}
+
+/**
+ * Suspendre : plus de connexion (sessions fermées), plus de rappel, le bot ne répond plus au compte.
+ * Réactiver : tout reprend. Un compte supprimé ne se réactive pas d'ici.
+ */
+export async function setCustomerSuspended(
+  deps: CustomerAdminDeps,
+  actor: StaffActor,
+  input: { userId: string; suspended: boolean; reason: string },
+  context: Pick<StaffRequestContext, "ipHash">,
+): Promise<{ closed: number }> {
+  assertCan(actor, "users.suspend");
+  const reason = parseReason(input.reason);
+  const row = await existing(deps, input.userId);
+  if (row.deletedAt) throw new ConflictError("Ce compte a été supprimé.", "compte supprimé");
+  if ((row.status === "suspended") === input.suspended) return { closed: 0 };
+
+  await deps.customers.setStatus(input.userId, input.suspended ? "suspended" : "active");
+  const closed = input.suspended ? await deps.customers.deleteSessions(input.userId) : 0;
+  await recordAudit(deps.audit, {
+    action: input.suspended ? "user.suspend" : "user.reactivate",
+    actorType: "staff",
+    actorId: actor.id,
+    targetType: "user",
+    targetId: input.userId,
+    reason,
+    ipHash: context.ipHash,
+    metadata: input.suspended ? { closed } : null,
+  });
+  return { closed };
+}
+
+/** Lève le blocage temporaire du numéro et de l'adresse du client (trop de codes faux…). */
+export async function unblockCustomer(
+  deps: CustomerAdminDeps,
+  actor: StaffActor,
+  input: { userId: string; reason: string },
+  context: Pick<StaffRequestContext, "ipHash">,
+): Promise<{ lifted: number }> {
+  assertCan(actor, "users.assist");
+  const reason = parseReason(input.reason);
+  const row = await deps.customers.record(input.userId, nowOf(deps));
+  if (!row) throw new NotFoundError(`client ${input.userId}`);
+  const identities: Array<readonly [BlockedIdentityType, string]> = [];
+  if (row.phoneHash) identities.push(["phone", row.phoneHash]);
+  if (row.emailHash) identities.push(["email", row.emailHash]);
+  const lifted = identities.length > 0 ? await deps.customers.unblock(identities) : 0;
+  await recordAudit(deps.audit, {
+    action: "user.unblock",
+    actorType: "staff",
+    actorId: actor.id,
+    targetType: "user",
+    targetId: input.userId,
+    reason,
+    ipHash: context.ipHash,
+    metadata: { lifted },
+  });
+  return { lifted };
+}

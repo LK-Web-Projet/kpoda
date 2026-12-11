@@ -3,3 +3,7 @@ export * from "./schedule";
 export * from "./compose";
 export * from "./dispatch";
 export * from "./invitations";
+export * from "./templates";
+export * from "./tracking";
+export * from "./on-demand";
+export * from "./summary-report";

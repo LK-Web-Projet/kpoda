@@ -1,0 +1,17 @@
+{
+  "description": "Aucune facture à payer (toutes réglées) : l'API répond par le code SUBSCRIBER_HAS_NO_BILLS au lieu d'une liste vide.",
+  "source": "Même API que SBEE (service-public.bj) : même code attendu, à confirmer sur une vraie réponse SONEB ; référence fictive",
+  "reference": "123456789012AB",
+  "response": {
+    "status": 200,
+    "body": {
+      "result": [],
+      "error": {
+        "code": "SUBSCRIBER_HAS_NO_BILLS"
+      }
+    }
+  },
+  "expect": {
+    "dues": []
+  }
+}

@@ -39,11 +39,22 @@ export const ANALYTICS_EVENTS = {
   "service.removed": z.strictObject({ provider, via, lastFollower: z.boolean() }),
   "service.holder_revealed": z.strictObject({ provider }),
   "summary.viewed": z.strictObject({ via, services: z.number().int().min(0), openDues: z.number().int().min(0) }),
+  /** « M'envoyer mon résumé » : résumé envoyé tout de suite, à la demande de la personne. */
+  "summary.requested": z.strictObject({ channel: z.enum(["email"]), openDues: z.number().int().min(0) }),
+  /** Page « Mes dépenses » ou récap d'un service : période choisie, filtre sur un service ou non. */
+  "spending.viewed": z.strictObject({
+    via,
+    /** page : « Mes dépenses » ; service : récap sur la page d'un service. */
+    place: z.enum(["page", "service"]),
+    period: z.enum(["3m", "6m", "12m", "year"]),
+    filtered: z.boolean(),
+    services: z.number().int().min(0),
+  }),
 
   // Synchronisation (tâche de fond)
   "sync.completed": z.strictObject({
     provider,
-    trigger: z.enum(["schedule", "user_web", "user_whatsapp", "admin", "add"]),
+    trigger: z.enum(["schedule", "user_web", "user_whatsapp", "open_web", "open_whatsapp", "admin", "add"]),
     outcome: syncOutcome,
     durationMs: z.number().int().min(0),
     dues: z.number().int().min(0).nullable(),

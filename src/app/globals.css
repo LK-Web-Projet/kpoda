@@ -51,7 +51,8 @@
 /*
  * Jetons Kpoda (documentation/charte-graphique.md).
  * Mode clair : palette A « Indigo & Sable » (décidée le 2026-12-02).
- * Mode sombre : « Nuit & Or » (valeurs redéfinies dans .dark plus bas).
+ * Mode sombre : « Nuit & Indigo » (valeurs redéfinies dans .dark plus bas) : même indigo
+ * qu'en clair, éclairci pour le fond sombre. TOUTES les couleurs se changent ici, nulle part ailleurs.
  * Les utilitaires Tailwind lisent ces variables : bg-ok-bg, text-cat-water…
  * s'adaptent donc tout seuls au mode sombre.
  */
@@ -64,6 +65,9 @@
   --color-ink: #1c1917;
   --color-ink-soft: #57534e;
   --color-line: #e7e5e4;
+  /* Grandes surfaces de marque (carte « Total à payer ») : indigo, texte blanc */
+  --color-hero: #4338ca;
+  --color-hero-foreground: #ffffff;
 
   /* États d'une échéance (toujours couleur + icône + mot) */
   --color-ok: #15803d;
@@ -132,9 +136,11 @@
 }
 
 /*
- * Mode sombre : Nuit & Or. Contrastes vérifiés (WCAG) le 2026-12-02 :
- * texte 16,3:1 · secondaire 8,7:1 · or 9,2:1 · bouton nuit sur or 8,3:1 ·
- * états et catégories ≥ 5,68:1 sur leur fond.
+ * Mode sombre : Nuit & Indigo (décidé le 2026-12-09, remplace Nuit & Or).
+ * Fond bleu nuit inchangé ; boutons, liens et total dans l'indigo de la marque, comme en clair.
+ * Contrastes vérifiés (WCAG) le 2026-12-09 : texte 16,3:1 · secondaire 8,7:1 ·
+ * indigo 6,2:1 sur fond, 5,5:1 sur carte, 4,9:1 sur surface secondaire ·
+ * texte nuit sur bouton indigo 6,2:1 · sélection 10,7:1 · états et catégories ≥ 5,68:1.
  */
 .dark {
   --background: #0a1428;
@@ -143,40 +149,43 @@
   --card-foreground: #f5f1e8;
   --popover: #0f1e3d;
   --popover-foreground: #f5f1e8;
-  --primary: #e2b04a;
-  --primary-foreground: #0f1e3d;
+  --primary: #818cf8;
+  --primary-foreground: #0a1428;
   --secondary: #16284d;
   --secondary-foreground: #f5f1e8;
   --muted: #16284d;
   --muted-foreground: #a8b3c7;
-  --accent: #2a2410;
-  --accent-foreground: #e2b04a;
+  --accent: #1e1b4b;
+  --accent-foreground: #c7d2fe;
   --destructive: #f87171;
   --border: #22345a;
   --input: #5a6f99; /* bordure des champs : 3,3:1 */
-  --ring: #e2b04a;
-  --chart-1: #e2b04a;
+  --ring: #818cf8;
+  --chart-1: #818cf8;
   --chart-2: #38bdf8;
   --chart-3: #facc15;
   --chart-4: #2dd4bf;
   --chart-5: #f472b6;
   --sidebar: #0f1e3d;
   --sidebar-foreground: #f5f1e8;
-  --sidebar-primary: #e2b04a;
-  --sidebar-primary-foreground: #0f1e3d;
-  --sidebar-accent: #16284d;
-  --sidebar-accent-foreground: #f5f1e8;
+  --sidebar-primary: #818cf8;
+  --sidebar-primary-foreground: #0a1428;
+  --sidebar-accent: #1e1b4b;
+  --sidebar-accent-foreground: #c7d2fe;
   --sidebar-border: #22345a;
-  --sidebar-ring: #e2b04a;
+  --sidebar-ring: #818cf8;
 
   /* Jetons Kpoda en sombre */
-  --color-brand-50: #2a2410;
-  --color-brand-600: #e2b04a;
-  --color-brand-800: #f0c96a;
+  --color-brand-50: #1e1b4b;
+  --color-brand-600: #818cf8;
+  --color-brand-800: #c7d2fe;
   --color-sand: #0a1428;
   --color-ink: #f5f1e8;
   --color-ink-soft: #a8b3c7;
   --color-line: #22345a;
+  /* Indigo nuit : un grand aplat d'indigo clair éblouirait sur fond sombre (blanc dessus : 11,4:1) */
+  --color-hero: #312e81;
+  --color-hero-foreground: #ffffff;
 
   --color-ok: #4ade80;
   --color-ok-bg: #0d2e1f;

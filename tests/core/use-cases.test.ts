@@ -25,6 +25,7 @@ import {
   previewService,
   readContactUnsubscribe,
   refreshAccount,
+  refreshStaleAccounts,
   removeContact,
   revealHolderName,
   runManualSchedule,
@@ -153,6 +154,18 @@ describe("scénario BILLS : nouvelle facture → réglée → facture suivante",
     expect(summary.openDues).toBe(1);
   });
 
+  it("« aucune facture » (SUBSCRIBER_HAS_NO_BILLS) : la facture est réglée, le service reste à jour (pas « indisponible »)", async () => {
+    const t = setup();
+    t.respond(ok(bill("FE800000000001", 202610, 6354, 20261218)));
+    const added = await addSoneb(t.deps);
+    t.at("2026-12-10T09:00:00Z");
+    t.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ result: [], error: { code: "SUBSCRIBER_HAS_NO_BILLS" } }) });
+    expect(await syncAccount(t.deps, { accountId: added.accountId, trigger: "schedule" })).toMatchObject({ status: "ok", openDues: 0 });
+    expect(t.store.events.map((e) => e.type)).toEqual(["appeared", "settled"]);
+    const summary = await getSummary(t.deps, { userId: "u1", via: "web" });
+    expect(summary.services[0]).toMatchObject({ providerUnavailable: false, amountDue: 0 });
+  });
+
   it("paiement partiel puis solde", async () => {
     const t = setup();
     t.respond(ok(bill("FE800000000001", 202610, 10_000, 20261218)));
@@ -212,6 +225,60 @@ describe("garde-fou : un échec n'est jamais un paiement", () => {
     const before = t.calls.length;
     expect((await refreshAccount(t.deps, { userId: "u1", followId: added.followId, via: "web" })).status).toBe("cached");
     expect(t.calls.length).toBe(before);
+  });
+});
+
+describe("actualisation à l'ouverture de l'app", () => {
+  it("revérifie ce qui date de plus d'une heure ; rien si c'est récent ; jamais plus d'une fois par 10 min", async () => {
+    const t = setup();
+    t.respond(ok(bill("FE800000000001", 202610, 6354, 20261218)));
+    const added = await addSoneb(t.deps);
+    await addService(t.deps, {
+      userId: "u1",
+      providerCode: "LOYER",
+      fields: { name: "Loyer" },
+      label: null,
+      via: "web",
+      schedule: { amount: 50000, frequency: "monthly", firstDueDate: "2026-12-12" },
+    });
+    const callsAfterAdd = t.calls.length;
+
+    // 30 min après l'ajout : tout est récent, aucun appel au fournisseur.
+    t.at("2026-12-01T09:30:00Z");
+    expect(await refreshStaleAccounts(t.deps, { userId: "u1", via: "web" })).toEqual({ checked: 0, changed: false, errors: [] });
+    expect(t.calls.length).toBe(callsAfterAdd);
+
+    // Payée sur le site officiel le lendemain : à l'ouverture, elle passe « réglée » (le loyer, manuel, n'est pas interrogé).
+    t.at("2026-12-02T08:00:00Z");
+    t.respond(ok());
+    expect(await refreshStaleAccounts(t.deps, { userId: "u1", via: "web" })).toEqual({ checked: 1, changed: true, errors: [] });
+    expect(t.calls.length).toBe(callsAfterAdd + 1);
+    expect(t.store.events.map((e) => e.type)).toEqual(["appeared", "settled"]);
+    expect(t.store.syncRuns.at(-1)?.trigger).toBe("open_web");
+
+    // Fournisseur en panne à l'ouverture suivante : rien ne change, rien n'est levé.
+    t.at("2026-12-02T09:30:00Z");
+    t.respond(DOWN);
+    expect(await refreshStaleAccounts(t.deps, { userId: "u1", via: "web" })).toEqual({ checked: 1, changed: true, errors: [] });
+    expect(t.store.accounts.get(added.accountId)?.lastSyncStatus).toBe("unavailable");
+    // Rechargements répétés dans les 10 minutes : pas de nouvel appel, même en échec.
+    t.at("2026-12-02T09:35:00Z");
+    t.respond(ok());
+    expect(await refreshStaleAccounts(t.deps, { userId: "u1", via: "web" })).toEqual({ checked: 0, changed: false, errors: [] });
+    // Passé 10 minutes, l'échec est retenté et l'état redevient « à jour ».
+    t.at("2026-12-02T09:41:00Z");
+    expect(await refreshStaleAccounts(t.deps, { userId: "u1", via: "web" })).toEqual({ checked: 1, changed: true, errors: [] });
+    expect(t.store.accounts.get(added.accountId)?.lastSyncStatus).toBe("ok");
+
+    // Base momentanément indisponible pendant l'enregistrement : l'erreur est rendue, jamais levée.
+    t.at("2026-12-02T11:00:00Z");
+    const busy = new Error("Transaction API error: Unable to start a transaction in the given time.");
+    const applyChanges = t.store.applyChanges;
+    t.store.applyChanges = async () => {
+      throw busy;
+    };
+    expect(await refreshStaleAccounts(t.deps, { userId: "u1", via: "web" })).toEqual({ checked: 0, changed: false, errors: [busy] });
+    t.store.applyChanges = applyChanges;
   });
 });
 

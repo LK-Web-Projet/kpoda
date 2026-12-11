@@ -7,6 +7,10 @@ import { CategoryIcon, type ServiceCategory } from "@/components/kpoda/category-
 import { FieldWithHelp } from "@/components/kpoda/field-with-help";
 import { ProviderTile } from "@/components/kpoda/provider-tile";
 import { ServiceCard } from "@/components/kpoda/service-card";
+import { MonthlyChart } from "@/components/kpoda/spending/monthly-chart";
+import { ServiceShares } from "@/components/kpoda/spending/service-shares";
+import { SpendingFilters } from "@/components/kpoda/spending/spending-filters";
+import { SpendingTiles } from "@/components/kpoda/spending/spending-tiles";
 import { StatusBadge } from "@/components/kpoda/status-badge";
 import { SyncStamp } from "@/components/kpoda/sync-stamp";
 import { ThemeSwitcher } from "@/components/kpoda/theme-switcher";
@@ -19,6 +23,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DUE_STATUS_LABELS, type DueDisplayStatus } from "@/core/due-display";
 import { formatDueHint } from "@/core/format/date";
+import type { SpendingStats } from "@/core/use-cases";
 
 /**
  * Vitrine du design system — DÉVELOPPEMENT UNIQUEMENT (404 en production).
@@ -32,6 +37,36 @@ const day = (offset: number) => new Date(NOW.getTime() + offset * 86_400_000);
 
 const STATUSES = Object.keys(DUE_STATUS_LABELS) as DueDisplayStatus[];
 const CATEGORIES: ServiceCategory[] = ["electricity", "water", "tv", "internet", "housing", "school", "other"];
+
+/** Statistiques FICTIVES pour la section « Mes dépenses ». */
+const MONTH_TOTALS = [["juil.", "juillet", 0, 0], ["août", "août", 56_000, 2], ["sept.", "septembre", 63_200, 3], ["oct.", "octobre", 59_400, 3], ["nov.", "novembre", 61_850, 3], ["déc.", "décembre", 6_354, 1]] as const;
+const SPENDING: SpendingStats = {
+  period: "6m",
+  periodLabel: "6 derniers mois",
+  followId: null,
+  scopeName: null,
+  services: [
+    { followId: "f1", name: "Maison", providerCode: "SBEE", category: "electricity" },
+    { followId: "f2", name: "Loyer Cotonou", providerCode: "LOYER", category: "housing" },
+    { followId: "f3", name: "Chez maman", providerCode: "SONEB", category: "water" },
+  ],
+  total: 246_804,
+  toPay: 18_354,
+  bills: 12,
+  monthsWithData: 5,
+  averagePerMonth: 49_361,
+  trend: 0.08,
+  highest: { serviceName: "Loyer Cotonou", title: "Loyer", amount: 40_000, month: "novembre 2026" },
+  lowest: { serviceName: "Chez maman", title: "Facture d'octobre 2026", amount: 3_100, month: "octobre 2026" },
+  months: MONTH_TOTALS.map(([label, month, total, bills], i) => ({ key: `2026-${String(i + 7).padStart(2, "0")}`, label, fullLabel: `${month} 2026`, total, bills })),
+  byService: [
+    { followId: "f2", name: "Loyer Cotonou", providerLabel: "Loyer", providerCode: "LOYER", category: "housing", total: 160_000, share: 0.648, bills: 4 },
+    { followId: "f1", name: "Maison", providerLabel: "SBEE – Électricité", providerCode: "SBEE", category: "electricity", total: 72_104, share: 0.292, bills: 4 },
+    { followId: "f3", name: "Chez maman", providerLabel: "SONEB – Eau", providerCode: "SONEB", category: "water", total: 14_700, share: 0.06, bills: 4 },
+  ],
+  punctuality: { onTime: 9, late: 2, overdue: 1, averageDaysToPay: 6 },
+  since: "août 2026",
+};
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -213,6 +248,17 @@ export default function DesignPage() {
         <div className="flex flex-col gap-2">
           <Label htmlFor="demo-simple">Champ simple</Label>
           <Input id="demo-simple" placeholder="Votre prénom" />
+        </div>
+      </Section>
+
+      <Section title="Mes dépenses">
+        <SpendingFilters stats={SPENDING} now={NOW} />
+        <SpendingTiles stats={SPENDING} />
+        <div className="rounded-card bg-card p-4 ring-1 ring-border">
+          <MonthlyChart months={SPENDING.months} title="Dépenses par mois – tous vos services" />
+        </div>
+        <div className="rounded-card bg-card p-4 ring-1 ring-border">
+          <ServiceShares services={SPENDING.byService} period="6m" />
         </div>
       </Section>
 

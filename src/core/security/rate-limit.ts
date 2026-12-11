@@ -31,19 +31,33 @@ export const RATE_LIMITS = {
   codeVerifyPerIpHour: { limit: 30, windowMs: HOUR },
   codeFailuresPerTargetHour: { limit: 10, windowMs: HOUR },
   codeFailuresPerIpHour: { limit: 20, windowMs: HOUR },
+  // Connexion de l'équipe (back-office) : codes par adresse professionnelle, codes TOTP par membre.
+  staffCodeRequestPerEmailHour: { limit: 5, windowMs: HOUR },
+  staffMfaFailuresPerStaffHour: { limit: 5, windowMs: HOUR },
+  // Back-office : afficher un numéro ou une adresse en entier (au-delà : signe d'abus), vérification forcée.
+  staffRevealPerStaffHour: { limit: 30, windowMs: HOUR },
+  adminSyncPerAccount: { limit: 3, windowMs: 10 * MINUTE },
   // Connexion par WhatsApp (message prérempli) et par Google : démarrages par IP.
   waLoginStartPerIpHour: { limit: 10, windowMs: HOUR },
   googleLoginStartPerIpHour: { limit: 20, windowMs: HOUR },
   // Relier son numéro WhatsApp (inscription, Réglages) : demandes par compte.
   phoneVerifyStartPerUserHour: { limit: 5, windowMs: HOUR },
+  // « Ouvrir le site » depuis le bot : liens de connexion par compte.
+  siteLinkPerUserHour: { limit: 5, windowMs: HOUR },
   // Ce qui coûte ou exporte : par compte.
   dataExportPerUserDay: { limit: 3, windowMs: DAY },
   supportTicketPerUserDay: { limit: 5, windowMs: DAY },
+  // « M'envoyer mon résumé » (email) : coûte un envoi, et ne doit pas servir à inonder une boîte.
+  summaryEmailPerUserDay: { limit: 3, windowMs: DAY },
   referencePreviewPerUserDay: { limit: 10, windowMs: DAY },
   // Invitations de destinataires : un numéro inconnu reçoit un message en notre nom, donc plafond strict.
   contactInvitePerUserDay: { limit: 5, windowMs: DAY },
   paymentLinkPerUserDay: { limit: 20, windowMs: DAY },
+  // Modèles WhatsApp (payants, hors fenêtre de 24 h) : plafond par compte, proches compris (anti-fraude, coûts).
+  waTemplatePerUserDay: { limit: 20, windowMs: DAY },
   manualRefreshPerAccount: { limit: 1, windowMs: 10 * MINUTE },
+  // Actualisation à l'ouverture de l'app : des rechargements répétés n'appellent pas le fournisseur.
+  openRefreshPerAccount: { limit: 1, windowMs: 10 * MINUTE },
   botMessagesPerPhoneMinute: { limit: 30, windowMs: MINUTE },
   serverActionsPerSessionMinute: { limit: 60, windowMs: MINUTE },
   // Alertes à l'équipe (worker) : une par heure et par sujet, pas de rafale.

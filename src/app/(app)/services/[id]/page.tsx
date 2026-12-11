@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight, CircleCheck, ExternalLink } from "lucide-react";
+import { ArrowLeft, ChartColumn, ChevronRight, CircleCheck, ExternalLink } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -19,7 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { NotFoundError } from "@/core/errors";
 import { calendarDaysFrom, formatDueHint, formatFullDate } from "@/core/format";
-import { type DueView, getServiceHistory, type ServiceView } from "@/core/use-cases";
+import { type DueView, getServiceHistory, getSpendingStats, type ServiceView, type SpendingStats } from "@/core/use-cases";
 import {
   markDuePaidAction,
   muteServiceAction,
@@ -54,8 +54,10 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
   const session = await requireMember();
   const [{ id }, query] = await Promise.all([params, searchParams]);
   let data;
+  let spending: SpendingStats;
   try {
     data = await getServiceHistory(serviceDeps(), { userId: session.userId, followId: id });
+    spending = await getSpendingStats(serviceDeps(), { userId: session.userId, followId: id, period: "12m", via: "web", place: "service" });
   } catch (error) {
     if (error instanceof NotFoundError) notFound();
     throw error;
@@ -173,6 +175,8 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
           <SharePaymentLink followId={service.followId} serviceName={service.providerLabel} />
         </section>
       ) : null}
+
+      {spending.bills > 0 ? <SpendingRecap stats={spending} followId={service.followId} /> : null}
 
       {history.length > 0 || averageAmount !== null ? (
         <section aria-labelledby="historique" className="flex flex-col gap-3">
@@ -363,5 +367,50 @@ function DetailSkeleton() {
       <Skeleton className="h-36 w-full rounded-card" />
       <Skeleton className="h-28 w-full rounded-card" />
     </div>
+  );
+}
+
+/** Récap des dépenses de ce service sur 12 mois, avec un lien vers « Mes dépenses » déjà filtré. */
+function SpendingRecap({ stats, followId }: { stats: SpendingStats; followId: string }) {
+  const settled = stats.punctuality.onTime + stats.punctuality.late;
+  return (
+    <section aria-labelledby="statistiques" className="flex flex-col gap-3 rounded-card bg-card p-4 ring-1 ring-border">
+      <h2 id="statistiques" className="font-heading text-xl font-bold">
+        Statistiques
+      </h2>
+      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="flex flex-col gap-1">
+          <dt className="text-sm font-semibold text-muted-foreground">Sur 12 mois</dt>
+          <dd>
+            <Amount value={stats.total} size="md" />
+          </dd>
+        </div>
+        {stats.averagePerMonth !== null ? (
+          <div className="flex flex-col gap-1">
+            <dt className="text-sm font-semibold text-muted-foreground">En moyenne par mois</dt>
+            <dd>
+              <Amount value={stats.averagePerMonth} size="md" />
+            </dd>
+          </div>
+        ) : null}
+        {settled > 0 ? (
+          <div className="flex flex-col gap-1">
+            <dt className="text-sm font-semibold text-muted-foreground">Payées à temps</dt>
+            <dd className="font-heading text-lg font-bold tabular-nums">
+              {stats.punctuality.onTime} sur {settled}
+            </dd>
+          </div>
+        ) : null}
+      </dl>
+      {stats.highest && stats.lowest ? (
+        <p className="text-sm text-muted-foreground">
+          La plus élevée : {stats.highest.amount.toLocaleString("fr-FR")} FCFA ({stats.highest.month}) · la plus basse : {stats.lowest.amount.toLocaleString("fr-FR")} FCFA ({stats.lowest.month})
+        </p>
+      ) : null}
+      <Link href={`/depenses?service=${followId}&periode=12m`} className={buttonVariants({ variant: "outline", className: "self-start" })}>
+        <ChartColumn aria-hidden />
+        Voir toutes les statistiques
+      </Link>
+    </section>
   );
 }

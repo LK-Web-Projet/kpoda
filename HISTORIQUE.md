@@ -37,9 +37,365 @@
 
 ## Journal
 
-### 2026-12-07 · Une seule commande pour tout lancer : `pnpm lancer`
+### 2026-12-11 · Build Vercel : client Prisma généré pendant le build, Node 24
 **Type** : Configuration
 **Commit** : non commité
+
+**Quoi** : `package.json` :
+- `"build": "prisma generate && next build"` ;
+- `"engines": { "node": "24.x" }`.
+
+**Pourquoi** : le build Vercel échouait. Le client Prisma est généré dans `src/generated/prisma`, et ce dossier est ignoré par git (`.gitignore`) : il n'existe donc pas sur une machine neuve. Avec le générateur `prisma-client` de Prisma 7, rien ne le génère automatiquement à l'installation.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `Module not found: Can't resolve '@/generated/prisma/client'` (5 erreurs Turbopack, `next build` sur Vercel) | Client Prisma absent : dossier ignoré par git, jamais généré pendant le build | `prisma generate` avant `next build` dans le script `build`. Vérifié : la génération fonctionne sans `DATABASE_URL`. |
+| `Prisma only supports Node.js versions 20.19+, 22.12+, 24.0+` à l'installation | Version de Node du projet Vercel trop ancienne | `engines.node` à `24.x` (la version utilisée en local) ; Vercel suit ce champ |
+
+**Reste à faire / points d'attention** :
+- Pas de `postinstall: prisma generate` : `prisma` est une dépendance de développement, et une installation de production (`--prod`, image Docker de l'étape 11) échouerait.
+- Sur Vercel, `DATABASE_URL` doit être renseignée (Production et Preview) : `src/lib/env.ts` la vérifie dès le chargement de `src/lib/db.ts`, donc pendant le build.
+
+### 2026-12-11 · Étape 9, partie 2 : fiche client du back-office
+**Type** : Fonctionnalité · Sécurité
+**Commit** : non commité (branche `etape-9-backoffice`)
+
+**Quoi** :
+- **Noyau** `src/core/staff/customers.ts` (nouveau) :
+  - `searchCustomers` (permission `users.read`) cherche par numéro (normalisé puis empreinte), adresse email (empreinte), identifiant, référence de compteur ou d'abonné (empreinte calculée pour chaque fournisseur automatique) ou prénom. La recherche est journalisée (`user.search`) avec sa nature et le nombre de résultats, jamais avec ce qui a été tapé.
+  - `getCustomerRecord` donne la fiche. Numéro, adresse et destinataires y sont masqués, et les empreintes ne sortent jamais du noyau. Chaque ouverture est journalisée (`user.view`).
+  - `revealCustomerContact` (permission `users.reveal`) affiche le numéro ou l'adresse en entier. Motif obligatoire, `user.reveal_phone` ou `user.reveal_email`, nouvelle limite `staffRevealPerStaffHour` (30 par heure et par membre).
+  - Dépannage (permission `users.assist`) :
+    - `forceCustomerSync` passe par `requireFollow` et `syncAccount` avec le déclencheur `admin` ; nouvelle limite `adminSyncPerAccount` (3 par 10 min et par compte) ;
+    - `revokeCustomerSessions` ;
+    - `unblockCustomer` ne lève que les blocages du numéro et de l'adresse du client.
+  - `setCustomerSuspended` (permission `users.suspend`, exploitation seulement) suspend ou réactive le compte ; suspendre ferme ses sessions. Un compte supprimé ne se réactive pas d'ici.
+  - Nouvelles actions d'audit : `user.search`, `user.reveal_email`, `user.sync_forced`, `user.sessions_revoked`, `user.unblock`, `user.reactivate` (motif obligatoire pour les trois dernières et pour l'affichage).
+- **Base** : `src/lib/stores/customers-admin.ts`. La fiche est lue en une requête (plus les messages et les blocages). Pas de migration.
+- **Serveur** :
+  - `src/server/staff/customers-deps.ts` ;
+  - `src/server/staff/actor.ts` : session, permission et limite, partagés par toutes les actions du back-office ;
+  - actions dans `src/server/actions/admin-customers.ts`.
+- **Pages** :
+  - `/admin/utilisateurs` : recherche, résultats masqués.
+  - `/admin/utilisateurs/[id]` : coordonnées (affichage motivé), consentements, services avec les 5 dernières vérifications et le bouton « Vérifier maintenant », destinataires, tickets, 20 derniers rappels, conversation WhatsApp (30 derniers messages, repliée), sessions (« Déconnecter partout »), blocages (« Débloquer »), suspension.
+  - Pastilles et libellés dans `src/components/kpoda/admin/customer-bits.tsx`.
+- **Tests** : `tests/core/customers-admin.test.ts` (11 tests : recherches, masquage, journalisation sans contenu, permissions, motif obligatoire, plafonds, vérification forcée, service d'un autre client, suspension, déblocage ciblé).
+
+**Pourquoi** : étape 9, partie 2. Le service client doit pouvoir aider sans voir plus que nécessaire. Toute consultation laisse une trace.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Aucun | — | Tests passés du premier coup ; types et lint propres |
+
+**Reste à faire / points d'attention** :
+- Écrans non vérifiés en vrai : il faut une connexion de l'équipe (double authentification sur votre téléphone).
+- « Voir comme le client » (lecture seule, 30 min, motif) : plus tard.
+- Renvoyer une vérification de numéro, demandes d'export et de suppression : avec la partie « Données ».
+- Partie 3 : boîte de réception du service client.
+
+### 2026-12-09 · Étape 9, partie 1 : back-office, comptes de l'équipe, double authentification, journal d'audit
+**Type** : Fonctionnalité · Sécurité · Données
+**Commit** : non commité (branche `etape-9-backoffice`, créée depuis `etape-8-whatsapp`)
+
+**Quoi** :
+- **Noyau** `src/core/staff/` (nouveau) :
+  - `login.ts` : `requestStaffCode` (code par email ; adresse inconnue ou désactivée → même réponse, aucun email, jeton leurre), `verifyStaffCode`, `getStaffMfaChallenge`, `verifyStaffMfa` (TOTP, anti-rejeu, inscription à la première connexion), `validateStaffSession` (8 h, durée absolue), `logoutStaff`.
+  - `team.ts` : `listStaff`, `createStaff`, `updateStaff`, `setStaffActive`, `resetStaffMfa` (permission `team.manage`, motif obligatoire pour retirer un accès ou réinitialiser la 2FA, pas d'action sur soi-même, toujours un super-administrateur actif) ; `createStaffFromConsole`, `resetStaffMfaFromConsole` ; `listAudit` (permission `audit.read`, filtres contrôlés, pages de 50, prénoms des membres) et `AUDIT_ACTION_LABELS`.
+  - `types.ts` (contrats `StaffStore`, `StaffTotp`, `StaffDeps`), `memory-store.ts` (référence pour les tests).
+- **Sécurité** :
+  - `src/lib/crypto/totp.ts` : TOTP maison (RFC 6238, vérifié sur les vecteurs de la RFC), sans dépendance.
+  - `src/core/security/permissions.ts` : rôles, libellés, matrice des permissions, `can()`.
+  - Nouvelles actions d'audit `staff.logout`, `staff.mfa_enrolled`, `staff.create`, `staff.update`, `staff.deactivate`, `staff.reactivate`, `staff.mfa_reset` (motif obligatoire pour les trois dernières), `staff.console` (système).
+  - Nouvelles limites `staffCodeRequestPerEmailHour` et `staffMfaFailuresPerStaffHour`.
+  - `enforceWithAudit` et `registerFailure` (`src/core/auth/login-code.ts`) n'exigent plus que les limites, la liste de blocage et l'audit : la connexion de l'équipe applique exactement les mêmes protections que celle des clients.
+- **Base** : migration `20261209120000_backoffice_equipe` (`StaffUser.mfaLastStep`, index `StaffSession.staffId` et `AuditLog.createdAt`) ; stockage `src/lib/stores/staff.ts`.
+- **Serveur** : `src/server/staff/` (`deps`, `session` avec `getCurrentStaff` et `requireStaff(permission)`, `pending`) ; actions `src/server/actions/staff.ts` ; cookies `kpoda-staff`, `kpoda-staff-code`, `kpoda-staff-mfa` (`SameSite=Strict`) ; email de code avec l'objet « Code de connexion à l'administration ».
+- **Pages** :
+  - Les pages existantes passent dans le groupe protégé `src/app/admin/(espace)/`. Sa mise en page affiche l'en-tête (membre, rôle, déconnexion) et le menu filtré par rôle. Chaque page revérifie sa permission.
+  - Écrans de connexion : `/admin/connexion`, `/admin/connexion/code`, `/admin/connexion/double-authentification` (clé à recopier, bouton copier, lien d'ouverture de l'application sur téléphone).
+  - Nouvelle page `/admin/equipe`.
+  - `/admin/securite` devient le journal d'audit.
+- **Proxy** : en production, `/admin` n'est servi que sur l'hôte `ADMIN_HOST` (404 ailleurs, la racine de cet hôte mène à `/admin`). Sans cookie de l'équipe, redirection vers `/admin/connexion`.
+- **Console** : `pnpm kpoda equipe-ajout <email> <prénom> [RÔLE]`, `equipe-liste`, `equipe-2fa-reset <email>`.
+- **Tests** : `tests/core/staff.test.ts` (31 tests : vecteurs TOTP, matrice des permissions, énumération impossible, inscription, rejeu, blocage, sessions de 8 h, gestion de l'équipe, journal). Au total, 391 tests passent ; tsc et lint sont propres.
+- **Docs** : `pipeline.md` (étape 9 découpée en parties), `securite.md` 4.2 (mise en œuvre).
+
+**Pourquoi** : étape 9 de la pipeline. L'équipe doit pouvoir se connecter de façon sûre avant toute fiche client ou boîte de réception. Chaque action est tracée.
+
+**Correction au passage (bug existant)** : le stockage PostgreSQL de l'authentification gardait sa propre liste des sortes de preuves, sans `site_link`. Le lien « Ouvrir le site » envoyé par le bot était donc refusé en base réelle (les tests, en mémoire, ne le voyaient pas). Il n'existe plus qu'une seule liste, `TOKEN_KINDS`, dans `src/core/auth/types.ts`, relue par `src/lib/stores/auth.ts`.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `pnpm add qrcode` refusé par le mode automatique | Ajout de dépendance soumis à validation | Pas de QR code pour l'instant. L'écran affiche la clé groupée par 4 caractères, un bouton « Copier » et un lien `otpauth://` sur téléphone. QR code à ajouter si `qrcode` est installé. |
+| `git mv src/app/admin/utilisateurs …` : `Permission denied` | Dossier verrouillé par Windows (serveur de dev qui le surveille) | Déplacement fichier par fichier (`git mv` de chaque `page.tsx`), puis suppression des dossiers vides |
+| Appeler `adminSectionsFor()` depuis une page serveur | Une fonction exportée d'un module `"use client"` n'est, côté serveur, qu'une référence client, et ne peut pas être appelée | Liste des rubriques déplacée dans un module neutre, `src/components/kpoda/admin/sections.ts` |
+| Test `otpauth://` : `expected '/Kpoda Admin:…' to be '//totp/…'` | `new URL` range « totp » dans l'hôte | Test corrigé (`host` = `totp`, puis chemin) |
+| Capture à 420 px : texte coupé à droite | Largeur minimale de la fenêtre de Chrome sans interface | Capture dans un `iframe` de 390 px : l'affichage est correct |
+| `ADMIN_HOST` ajouté en double dans `.env.example` | La variable y figurait déjà (`admin.kpoda.bj`) | Doublon retiré, aucune modification du fichier |
+
+**Reste à faire / points d'attention** :
+- **Appliquer la migration** : `pnpm prisma migrate dev` (ou `deploy`). La base de développement est hébergée, donc je ne l'ai pas appliquée moi-même.
+- Créer le premier super-administrateur : `pnpm kpoda equipe-ajout <email professionnel> <prénom>`.
+- En production : renseigner `ADMIN_HOST`, et ajouter Cloudflare Access ou une liste d'IP devant l'hôte de l'administration (`securite.md`, 4.2).
+- La pagination du journal se fait par date : deux entrées de la même milliseconde à la limite d'une page peuvent être sautées (risque négligeable, à revoir si besoin).
+- Parties suivantes de l'étape 9 : fiche client, service client, exploitation.
+
+### 2026-12-09 · Statistiques de dépenses : page « Mes dépenses » et récap par service
+**Type** : Fonctionnalité
+**Commit** : non commité (branche `etape-8-whatsapp`)
+
+**Quoi** :
+- **Noyau** : `src/core/use-cases/spending.ts` (nouveau).
+  - `getSpendingStats` (autorisation : seulement ses services ; le service d'un autre donne NotFoundError) s'appuie sur `computeSpending` (calcul pur).
+  - Filtres : un service ou tous ; période de 3, 6 ou 12 mois glissants (mois en cours compris), ou « année » depuis janvier.
+  - Une facture compte dans le mois qu'elle concerne : mois de consommation, sinon mois de la date limite, sinon mois où Kpoda l'a vue. Annulées et expirées exclues.
+  - Résultats :
+    - dépenses de la période et reste à payer ;
+    - moyenne par mois (sur les mois qui ont des factures) et tendance par rapport à la période d'avant (rien n'est inventé s'il n'y a pas de période d'avant) ;
+    - facture la plus haute et la plus basse ;
+    - un point par mois ;
+    - répartition par service ;
+    - ponctualité : à temps, après la date limite, encore en retard, délai moyen de paiement (un jour de tolérance quand le paiement est détecté par la vérification du lendemain) ;
+    - `since` : début des données.
+- **Analytics** : événement `spending.viewed` (`via`, `place` page/service, période, filtré, nombre de services ; aucune donnée personnelle).
+- **Site** :
+  - page `src/app/(app)/depenses/page.tsx`, avec des filtres en liens (fonctionnent sans JavaScript, bouton retour du téléphone), 4 tuiles de chiffres clés, le graphique « Mois par mois » (une teinte, pas de barre pour un mois sans facture, montant du mois le plus cher écrit, bulle au survol ou au toucher, tableau pour lecteurs d'écran, détail dépliable), la répartition par service (barres horizontales triées) et une note sur le début de l'historique.
+  - Composants dans `src/components/kpoda/spending/`.
+  - Carte « Mes dépenses » sur l'accueil.
+  - Section « Statistiques » (12 mois) sur la page d'un service, avec « Voir toutes les statistiques » déjà filtré.
+  - Route protégée dans `src/proxy.ts`.
+  - Section de démonstration (données fictives) sur `/design`.
+- **Tests** : `tests/core/spending.test.ts`, 4 scénarios :
+  - totaux, mois, ponctualité et analytics ;
+  - tendance ;
+  - filtre et isolement entre personnes ;
+  - bornes des périodes.
+- **Docs** : `idéé.md` (pages, section 12.2), `pipeline.md`.
+
+**Pourquoi** : demande de l'utilisateur : des statistiques de dépenses par service (un compteur SBEE, par exemple) et globales, filtrables par service et par période. Il a choisi l'emplacement (page dédiée et récap par service, menu du bas inchangé) et les quatre familles de statistiques.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `TS2344 : "/depenses" does not satisfy AppRoutes` | Types de routes Next pas encore régénérés pour la nouvelle page | `next typegen` |
+| Gabarits `${…}` vidés dans des correctifs passés par le shell | Interprétation par bash | Correction avec l'outil d'édition |
+
+**Reste à faire / points d'attention** :
+- L'historique ne commence qu'au premier suivi du compteur : SBEE et SONEB ne renvoient pas les factures déjà payées. Les statistiques s'enrichissent donc avec le temps.
+- Pistes : statistiques dans le bot (« Mes dépenses »), export CSV, comparaison avec des foyers semblables.
+
+### 2026-12-09 · Mode sombre harmonisé : « Nuit & Indigo » (fin de l'or)
+**Type** : Design
+**Commit** : non commité (branche `etape-8-whatsapp`)
+
+**Quoi** :
+- `src/app/globals.css`, bloc `.dark` uniquement :
+  - fond bleu nuit conservé ;
+  - boutons, liens, total, anneau de focus et graphiques passent de l'or `#E2B04A` à l'indigo clair `#818CF8`, avec un texte nuit `#0A1428` sur les boutons ;
+  - survol et sélection : fond `#1E1B4B`, texte `#C7D2FE` ;
+  - jetons de marque `brand-50/600/800` alignés.
+- Nouveau jeton `hero` / `hero-foreground` pour les grands aplats de marque (carte « Total à payer ») : indigo `#4338CA` en clair (comme avant), indigo nuit `#312E81` en sombre, texte blanc (11,4:1). Un aplat d'indigo clair éblouissait sur fond sombre. `total-card.tsx` utilise `bg-hero`.
+- `src/app/layout.tsx` : la couleur de la barre du navigateur vient de `THEME_BAR_COLORS` (`src/lib/theme.ts`) au lieu d'être recopiée.
+- Docs : `charte-graphique.md` (v1.2, section 3 bis, règle « un seul endroit pour les couleurs ») et `pipeline.md`.
+
+**Pourquoi** : retour de l'utilisateur. Le mode sombre (boutons dorés) n'était pas cohérent avec le mode clair (indigo et blanc). Il a choisi de garder le fond nuit et de reprendre l'indigo du mode clair pour les boutons. Les couleurs ne se changent qu'à un seul endroit : `globals.css`.
+
+**Contrastes vérifiés (WCAG)** :
+- indigo : 6,2:1 sur le fond, 5,5:1 sur les cartes, 4,9:1 sur les surfaces secondaires ;
+- texte nuit sur bouton indigo : 6,2:1 ;
+- sélection : 10,7:1.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Carte « Total à payer » éblouissante en sombre (vu sur la page `/design`) | Elle utilisait `bg-primary`, devenu indigo clair | Jeton `hero` : indigo nuit en sombre |
+
+**Reste à faire / points d'attention** : la planche visuelle de la charte (artefact) montre encore Nuit & Or. Les emails gardent leur propre palette fixe (indigo sur fond clair), puisqu'ils ne suivent pas le mode sombre.
+
+### 2026-12-09 · Résumé par email : correction de l'envoi, email détaillé « premium », référence en majuscules, nombre de factures sur les cartes
+**Type** : Correction | Design | Fonctionnalité
+**Commit** : non commité (branche `etape-8-whatsapp`)
+
+**Quoi** :
+- **Correction de l'envoi** :
+  - `refreshStaleAccounts` (`src/core/use-cases/services.ts`) ne lève plus : chaque compte est vérifié dans son propre `try`, les erreurs sont rendues (`errors`) et les autres comptes sont quand même vérifiés.
+  - Actions `refreshOnOpenAction` et `sendSummaryEmailAction` (`src/server/actions/services.ts`) : nouvelle fonction `refreshQuietly`. L'actualisation est journalisée (warn) et jamais bloquante ; le résumé part avec l'état connu si elle échoue.
+  - `src/lib/db.ts` : `transactionOptions` est passé à `maxWait` 10 s et `timeout` 20 s (au lieu de 2 s et 5 s).
+- **Email détaillé** :
+  - `src/core/notifications/summary-report.ts` (nouveau) : `buildSummaryReport` produit les données du résumé, service par service et facture par facture (titre, reste à payer, payée en partie, date limite, délai, état), plus les services à jour, le total et les nombres (en retard, bientôt) ; `summaryReportText` en donne la version texte avec émojis.
+  - `src/channels/email/summary.ts` (nouveau) : HTML d'email soigné. Il contient un bandeau du total avec des pastilles (factures, en retard, bientôt), une phrase d'accroche selon la situation, une carte par service (sous-total, chaque facture avec badge coloré, lien « Voir le détail »), un bloc « À jour », le bouton « Voir et payer mes factures » et un rappel de sécurité.
+  - Nouvelle méthode facultative `sendSummaryReport` de `EmailNotificationSender` (Brevo et terminal de développement). L'objet du mail devient « 📊 Votre point factures détaillé · 61 454 FCFA à payer », ou « · tout est à jour ».
+- **Référence SBEE / SONEB en majuscules** :
+  - le champ `uppercase` du contrat fournisseur (`contract.ts`) est activé pour SBEE et SONEB ; le formulaire d'ajout (`add-service-form.tsx`) met les lettres en majuscules pendant la saisie, sans déplacer le curseur, avec un clavier en majuscules sur téléphone.
+  - L'enregistrement passait déjà par `normalize` (majuscules), sur le site comme sur le bot.
+  - CanalBox (code sensible à la casse) n'a plus le clavier en majuscules.
+- **Cartes des services** (accueil, « Mes services ») : une pastille « 2 factures à payer », « 1 échéance à payer » ou « 1 réabonnement à payer » apparaît sous le montant (`service-card.tsx`, `service-summary-card.tsx`).
+- **Tests** :
+  - email soigné : textes échappés, liens seulement vers Kpoda, aucune référence ;
+  - contenu détaillé du résumé ;
+  - base indisponible pendant l'actualisation : l'erreur est rendue, jamais levée.
+
+**Pourquoi** : retours de l'utilisateur :
+- un clic sur « M'envoyer mon résumé » affichait « Un problème est survenu » ;
+- le mail reçu ne détaillait pas les factures une à une : il le voulait plus vivant, plus sérieux, plus « premium » ;
+- il voulait les références en majuscules, et le nombre de factures visible sur chaque carte.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| « Un problème est survenu » au clic, journal `Transaction API error: Unable to start a transaction in the given time.` | La base est distante, et l'actualisation de l'ouverture tournait en même temps que l'action. SBEE ne répondait pas (15 s), puis la transaction d'enregistrement n'a pas obtenu de connexion en 2 s. L'erreur remontait et annulait l'envoi. | Actualisation non bloquante, erreur par compte, délai de transaction plus large. |
+| Montants absents dans le HTML d'un test | `formatFcfa` met une espace insécable avant « FCFA » | Le test compare avec `formatFcfa(…)`. |
+| Lint : variables `_u`, `_f` inutilisées | Déstructuration pour retirer les champs de tri | Tableau intermédiaire `{ service, urgency, firstDue }`. |
+
+**Reste à faire / points d'attention** : le premier chargement de la page reste lent avec la base distante (≈ 20 s en développement) : à surveiller en production, où la base sera plus proche.
+
+### 2026-12-09 · Bouton « M'envoyer mon résumé » (email à la demande)
+**Type** : Fonctionnalité
+**Commit** : non commité (branche `etape-8-whatsapp`)
+
+**Quoi** :
+- Noyau : `sendSummaryEmailNow` (`src/core/notifications/on-demand.ts`) : le point de toutes les factures (même texte que le résumé du mois : total, chaque échéance ouverte, date limite), envoyé tout de suite par email. `summaryFor` (`dispatch.ts`) est maintenant partagé. Seulement à l'adresse **vérifiée** du compte ; 3 envois / jour / compte (`summaryEmailPerUserDay`) ; à toute heure (demandé par la personne). Événement analytics `summary.requested` (canal, nombre d'échéances ; aucune donnée personnelle).
+- Site : action `sendSummaryEmailAction` (revérifie d'abord les services vérifiés il y a plus d'1 h) et carte « Mon résumé par email » sur l'accueil (`src/app/(app)/accueil/page.tsx`) avec le bouton « M'envoyer mon résumé » ; message « Résumé envoyé à a••••@… » (adresse masquée). Sans adresse vérifiée : bouton « Ajouter mon adresse email ».
+- Tests : 3 scénarios dans `tests/core/notifications.test.ts` (envoi à 22 h 30 avec le bon contenu et sans référence, limite de 3 par jour, sans adresse ou sans service, rien à payer).
+- Docs : `idéé.md` (section 2, résumé à la demande), `securite.md` (limites).
+
+**Pourquoi** : demande de l'utilisateur : pouvoir s'envoyer un résumé quand on veut, d'un clic.
+
+**Problèmes rencontrés** : aucun.
+
+**Reste à faire / points d'attention** : en développement sans `BREVO_API_KEY`, l'email n'est pas envoyé : il s'affiche dans le terminal du site (comme les autres emails).
+
+### 2026-12-09 · Factures actualisées au chargement de l'app (site et WhatsApp)
+**Type** : Fonctionnalité
+**Commit** : non commité (branche `etape-8-whatsapp`)
+
+**Quoi** :
+- Noyau : `refreshStaleAccounts` et `needsOpenRefresh` (`src/core/use-cases/services.ts`) : revérifie chez le fournisseur les services de la personne vérifiés il y a plus d'**1 heure** ou dont la dernière vérification a échoué, l'un après l'autre ; les services suivis à la main ne sont pas concernés. Nouvelle limite `openRefreshPerAccount` (1 / 10 min / compte, séparée du bouton « Actualiser »). Nouveaux déclencheurs `open_web` et `open_whatsapp` (historique des synchronisations, analytics).
+- Site : action `refreshOnOpenAction` et composant `<OpenRefresh />` (`src/components/kpoda/open-refresh.tsx`) dans l'espace client (`src/app/(app)/layout.tsx`) : la page s'affiche tout de suite, la vérification part juste après, la page se réaffiche seule si quelque chose a changé. Une fois par chargement de l'app, pas à chaque changement de page.
+- WhatsApp : « Mes factures » fait la même vérification avant de répondre.
+- Tests : `tests/core/use-cases.test.ts` (récent : aucun appel ; plus d'1 h : facture réglée ; panne ; rechargements dans les 10 min ; reprise après échec) et `tests/core/bot.test.ts` (« Mes factures » 2 h après, facture payée entre-temps).
+- Docs : `idéé.md` (section 10, synchronisation), `securite.md` (limites).
+
+**Pourquoi** : demande de l'utilisateur : à chaque chargement de l'app, les factures doivent être à jour. Constat (historique des synchronisations) : rien n'était actualisé à la connexion ni à l'ouverture ; le worker ne revérifie chaque service qu'une fois par 24 h (6 h après un échec), et il fallait toucher « Actualiser » sur la page du service.
+
+**Problèmes rencontrés** : aucun.
+
+**Reste à faire / points d'attention** : le worker garde sa vérification quotidienne (rappels même sans ouverture de l'app).
+
+### 2026-12-08 · Correction : facture payée affichée « indisponible » (SBEE, SONEB)
+**Type** : Correction
+**Commit** : non commité (branche `etape-8-whatsapp`)
+
+**Quoi** : `src/core/providers/_service-public-bj/index.ts` : la réponse `200 { result: [], error: { code: "SUBSCRIBER_HAS_NO_BILLS" } }` veut dire « aucune facture à payer » ; elle est maintenant lue comme une liste vide (les échéances ouvertes passent « réglées », le service reste « à jour »). Fixtures `aucune-facture.json` (SBEE et SONEB), test de bout en bout dans `tests/core/use-cases.test.ts`, tableau des réponses dans `idéé.md` (section 3).
+**Pourquoi** : signalé par l'utilisateur : une facture SBEE / SONEB payée apparaissait « indisponible » au lieu de « réglée ».
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Service affiché « indisponible » après paiement ; historique : `Réponse inattendue de SBEE : erreur inconnue : SUBSCRIBER_HAS_NO_BILLS` (`format_error`) | Quand tout est payé, l'API ne renvoie pas une liste vide (seul cas prévu, d'après la documentation) mais ce code d'erreur, inconnu de l'adaptateur | Code reconnu comme « rien à payer », **seulement** avec une liste vide (tout autre code inconnu reste une réponse inattendue : un échec n'est jamais un paiement) |
+| Script de diagnostic : `Cannot find module 'dotenv/config'` | Script lancé depuis le dossier temporaire, hors du projet | Script temporaire dans `scripts/`, supprimé après usage (n'affichait que fournisseur, statut et code d'erreur, aucune référence) |
+
+**Reste à faire / points d'attention** : le compte concerné repasse « à jour » à sa prochaine vérification (au plus 6 h) ou tout de suite avec « Actualiser ». Pour SONEB, le même code est attendu (même API) mais n'a pas encore été vu sur une vraie réponse.
+
+### 2026-12-08 · Étape 8, partie 3 – Branchement sur Meta (file des messages, accusés de lecture, modèles hors fenêtre de 24 h)
+**Type** : Fonctionnalité · Sécurité · Données · Documentation
+**Commit** : non commité (branche `etape-8-whatsapp`)
+
+**Quoi** :
+- **Messages entrants** (`src/bot/inbound.ts`, `src/app/api/webhooks/whatsapp/route.ts`) : le webhook **enregistre** chaque message (`Message.body` chiffré, une seule fois grâce à `waMessageId`), répond **200 tout de suite**, puis le traite juste après la réponse (`after()` de Next.js). Un message n'est traité qu'une fois : la ligne est « réservée » (`processedAt`) avant traitement.
+- **Tâche `handle-inbound`** du worker (chaque minute) : reprend les messages restés sans traitement après 1 minute (serveur arrêté, délai dépassé), dans l'ordre d'arrivée ; au-delà d'1 heure, ils sont classés sans réponse. Migration `20261208120000_whatsapp_messages_a_traiter` : index `Message(direction, processedAt, createdAt)`.
+- **Contenu minimal** : après traitement, le contenu des messages techniques (connexion, numéro, invitation, STOP) est effacé ; l'échange avec le bot est gardé (historique du conseiller, réponses du bot comprises), sauf pour un numéro sans compte (inscription refusée, compte supprimé). Tout message reçu prolonge la fenêtre de 24 h.
+- **Accusés** (`parseDeliveryReceipts`, `src/bot/receipts.ts`, `src/core/notifications/tracking.ts`) : envoyé → reçu → lu, ou échec (code d'erreur seulement) → `Notification.status` (jamais de retour en arrière), événement `reminder.read` (minutes avant lecture), statut des réponses du bot.
+- **Client WhatsApp** : chaque envoi renvoie l'identifiant WhatsApp (gardé dans `Notification.providerMessageId`) ; nouvel envoi `sendTemplate` (Cloud API et simulateur, qui affiche le modèle et ses boutons). Lecture des boutons de modèles (`type: "button"`).
+- **Modèles hors fenêtre de 24 h** (`src/core/notifications/templates.ts`) : si la personne n'a pas écrit au bot depuis plus d'un jour (`BotSession.windowEndsAt`), le rappel part avec le modèle `rappel_kpoda` (une phrase sans montant ni nom, bouton [Voir le message]) ; le toucher renvoie le texte complet, au seul destinataire actuel de la notification. Invitations des proches : modèle `invitation_destinataire` ([Accepter] [Refuser], mêmes identifiants qu'avant).
+- **Anti-fraude** : pays autorisés vérifiés aussi au moment de l'envoi ; 20 modèles / jour / compte (`waTemplatePerUserDay`, proches compris).
+- **Docs** : nouvelle procédure [documentation/whatsapp-meta.md](documentation/whatsapp-meta.md) (compte Meta, variables, webhook, textes exacts des modèles, passage au numéro définitif) ; `pipeline.md`, `idéé.md` 11.4 et 11.5, `securite.md` 3.3 et 6, `README.md` (rôle du worker).
+- Tests : 6 scénarios dans `tests/core/notifications.test.ts` (modèle hors fenêtre sans donnée, [Voir le message] réservé au destinataire, texte libre dans la fenêtre, accusés sans recul + « rappel lu », pays non ouvert, invitation par modèle, variables) et `tests/lib/whatsapp-payload.test.ts` (4 : messages, boutons de modèles, accusés).
+
+**Pourquoi** : partie 3 de l'étape 8. Meta exige une réponse rapide du webhook (sinon il renvoie le message) et n'accepte hors de la fenêtre de 24 h que des modèles validés. Un **seul** modèle de rappel générique, sans donnée personnelle, plutôt qu'un modèle par événement : une seule validation chez Meta, et le même texte riche qu'en conversation.
+**Choix technique** : traitement juste après la réponse + reprise par le worker, plutôt qu'une file pg-boss alimentée par le site : pas de client pg-boss dans Next.js, et rien n'est perdu si le serveur s'arrête (le message est déjà en base).
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `TS2322` : `Promise<string \| undefined>` non assignable à `Promise<void>` (connexion par code WhatsApp) et expéditeur des tests | Les envois renvoient maintenant l'identifiant WhatsApp | Fonction enveloppe dans `src/server/actions/auth.ts` ; `return undefined` dans l'expéditeur des tests |
+| Remplacement Node en échec (`Error: x`) sur `tests/core/notifications.test.ts` | Fichier en CRLF, motif cherché en LF | Conversion LF avant remplacement, CRLF après |
+| Texte du simulateur sur plusieurs lignes dans le code (`\n` devenu un vrai retour à la ligne) | Échappement dans le gabarit du script | Corrigé avec l'outil d'édition |
+| Risque relevé en relisant : historique gardé pour un numéro qui refuse l'inscription, ou ligne mise à jour après suppression du compte | Le traitement ne savait pas si un compte existait encore | Contenu gardé seulement si un compte existe après traitement ; mise à jour par `updateMany` |
+
+**Vérifié** : VERIF_TESTS
+
+**Reste à faire / points d'attention** :
+- Appliquer la migration (`pnpm lancer` le fait), et **garder le worker allumé** : il reprend les messages non traités.
+- Chez Meta : soumettre `rappel_kpoda` et `invitation_destinataire` (textes exacts dans `whatsapp-meta.md`), s'abonner au champ `messages`, puis passer au numéro définitif. Tant qu'un modèle n'est pas validé, ses envois échouent et sont réessayés.
+- « Actualiser » interroge toujours les fournisseurs pendant le traitement ; ce n'est plus un problème pour Meta (réponse 200 déjà partie).
+
+### 2026-12-08 · Étape 8, partie 2 – Le reste du menu (proches, réglages, mes données, conseiller)
+**Type** : Fonctionnalité · Sécurité
+**Commit** : non commité (branche `etape-8-whatsapp`)
+
+**Quoi** :
+- **Menu complet** (10 lignes, le maximum de WhatsApp) : Mes factures, Actualiser, Ajouter, Payer, **Mes proches**, **Réglages**, **Mes données**, Ouvrir le site, Aide, **Parler à un conseiller**. « J'ai payé » reste accessible par mot-clé et par les boutons après un paiement.
+- **Nouveau fichier** `src/core/bot/account-flows.ts` (mêmes cas d'usage que les pages du site) et `src/core/bot/replies.ts` (briques communes : réponses dans les limites de WhatsApp, menu, contexte d'un message).
+  - **Mes proches** : liste (adresse masquée, état), ajout (nom, puis email ou WhatsApp ; email seulement si WhatsApp est en pause), retrait avec confirmation. Un identifiant de proche d'un autre compte est refusé (« introuvable »).
+  - **Réglages** : jour (1 à 28) et heure (6 h à 21 h) du résumé, canaux de réception (si une adresse email est vérifiée), types de messages (✅ / ⬜ d'un toucher).
+  - **Mes données** : consentements facultatifs d'un toucher, téléchargement via un lien de connexion au site, suppression du compte en écrivant *SUPPRIMER* (même traitement que le site ; rien n'est gardé de la conversation).
+  - **Parler à un conseiller** : la question (10 à 1 000 caractères) ouvre un ticket chiffré (canal « whatsapp », `openSupportTicket` prend désormais un canal), puis le bot se tait **48 h au plus** ; la fenêtre de 24 h reste ouverte pour la réponse. 5 demandes / jour / compte.
+- **Mémoire** : `BotSessionStore` gagne `handOver` (conseiller) et `openWindow` ; `save` rend la main au bot. Nouvelles étapes dans `src/lib/stores/bot.ts`. Mots-clés : « conseiller », « mes données », « proches », « réglages ».
+- Tests : `tests/core/bot.test.ts` passe à 26 scénarios (+9 : proche ajouté puis retiré, WhatsApp en pause, proche d'un autre compte, jour/heure, type de message, consentement + export, suppression confirmée ou annulée, conseiller 48 h, « conseiller » en toutes lettres).
+
+**Pourquoi** : partie 2 de l'étape 8 : tout ce qui se fait sur le site doit se faire dans WhatsApp. Décision du 2026-12-07 : « Parler à un conseiller » enregistre la demande et le bot se tait.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `router.ts` : mots-clés jamais reconnus après modification | Dans le script de remplacement, `\b` est devenu le caractère de contrôle 0x08 (retour arrière) | Caractères remplacés par `\b` ; vérification qu'aucun 0x08 ne reste |
+| Test « ajoute un compteur SONEB… » : `Test timed out in 5000ms` | Conversations longues sur une machine chargée (premier test : chargement des modules) | `vi.setConfig({ testTimeout: 30_000 })` dans ce fichier |
+| Test « Retirer \*Maman\* » en échec | `\*` perdu dans le gabarit du script (expression « Retirer *Maman* ») | Corrigé avec l'outil d'édition |
+| Lint : `security/detect-unsafe-regex` sur la lecture de l'heure (« 19 h », « 08:00 ») | Groupes optionnels successifs | La fin (« h », « heures », « :00 ») est retirée d'abord, puis un nombre seul est attendu |
+
+**Reste à faire / points d'attention** : la réponse du conseiller et « rendre la main au bot » viendront du back-office (étape 9).
+
+### 2026-12-07 · Étape 8, partie 1 – Le bot WhatsApp (menu, factures, ajout de service, inscription)
+**Type** : Fonctionnalité · Données · Sécurité
+**Commit** : `ad4025c` – fix: Étape 8, partie 1 – Le bot WhatsApp (menu, factures, ajout de service, inscription) (branche `etape-8-whatsapp`, créée depuis `develop`)
+
+**Quoi** :
+- **Noyau du bot** `src/core/bot/` (pur, sans WhatsApp ni Prisma) : `conversation.ts` (parcours), `router.ts` (identifiants de boutons et mots-clés), `texts.ts`, `types.ts`, `memory-store.ts`. Il réutilise les cas d'usage du site (`getSummary`, `addService`, `previewService`, `refreshAccount`, `createPaymentLink`, `markDuePaid`).
+- **Parcours** : menu (liste interactive de 7 lignes), Mes factures (total, état de chaque service, nom masqué), Actualiser, Ajouter un service (questions tirées des `fields` du fournisseur, aperçu « au nom de T. K… ? », échéances manuelles : montant, date, fréquence), Payer (lien `/p/…`), « J'ai payé » (avec confirmation), Ouvrir le site, Aide.
+- **Inscription par WhatsApp** (décision de l'utilisateur) : un numéro inconnu reçoit la présentation et [✅ J'accepte] [Non merci] ; compte créé seulement au clic, pays autorisés seulement ; consentements « whatsapp » (IA refusée) ; prénom ; premier service. Un compte dont les conditions ne sont plus à jour doit les accepter à nouveau.
+- **« Ouvrir le site »** : `src/core/auth/site-link.ts` (jeton `site_link` : id + secret de 256 bits, empreinte seule stockée, usage unique, 15 min, 5 par heure `siteLinkPerUserHour`), page `/connexion/lien/[token]` avec bouton « Se connecter » (afficher la page ne connecte pas), action `openSiteLinkAction`, audit `auth.site_link_used`.
+- **Mémoire de la conversation** : `BotSession` (30 min, fenêtre de 24 h). Migration `20261207120000_bot_whatsapp` : la colonne JSON `context` (jamais utilisée) devient `draft`, **chiffrée** (`ENCRYPTED_FIELDS`, contrainte CHECK), car une référence peut s'y trouver pendant l'ajout. Stockage `src/lib/stores/bot.ts`, assemblage `src/server/bot/deps.ts`. `pnpm db:check-security` vérifie la nouvelle contrainte.
+- **Branchement** : `src/bot/inbound.ts` envoie au bot tout ce qui n'est pas technique (connexion, numéro, invitation, STOP) ; intention enregistrée dans `Message.intent`. Client WhatsApp : `sendList` (Cloud API et simulateur) ; lecture des réponses de liste (`list_reply`). Simulateur : affichage des listes.
+- **Mots-clés** : actifs au repos et dans les choix ; quand le bot attend un texte libre (nom, référence, montant, date), le texte est une réponse.
+- Bot muet si la conversation a été reprise par un conseiller (`BotSession.mode = human`, étape 9).
+- Docs : `pipeline.md` (étape 8 découpée en 3 parties), `idéé.md` 11.4 (mise en œuvre), `securite.md` 3.3 (limite du lien).
+- Tests : `tests/core/bot.test.ts`, 17 scénarios (inscription, refus, pays non ouvert, conditions à revalider, ajout SONEB, référence inconnue ou mal écrite, loyer, oubli après 30 min, mot-clé dans une réponse, payer, J'ai payé, bouton visant l'échéance d'un autre compte, lien du site à usage unique / expiré / falsifié, conseiller, mots-clés, dates). Les limites de WhatsApp (3 boutons de 20 caractères, 10 lignes de 24) sont vérifiées sur chaque réponse.
+
+**Pourquoi** : étape 8 de la pipeline. Décisions de l'utilisateur (2026-12-07) : un inconnu qui écrit peut créer son compte ; « Parler à un conseiller » enregistrera la demande (partie 2) ; découpage en 3 parties, le bot d'abord.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Test « site » : aucun lien renvoyé juste après l'inscription | Après le prénom, le bot attend le choix d'un service ; « site » y était lu comme une réponse | Les mots-clés ne sont bloqués que dans les étapes à texte libre (nom, référence, montant, date) |
+| Lint : `security/detect-unsafe-regex` sur la lecture des dates (deux fois) | Quantificateurs imbriqués, puis alternance optionnelle | Séparateurs ramenés à « / », puis découpage et vérification de chaque morceau |
+| Script de remplacement Node : `absent:` sur des textes contenant `\d` ou `\n` | Heredoc + gabarits JavaScript : les barres obliques inverses sont mal transmises | Modifications faites avec l'outil d'édition |
+| Identifiants trop courts pour le lien du site dans les tests (`tok_1`) | Le stockage en mémoire numérote `tok_1`, `tok_2`… | Identifiant accepté de 1 à 64 caractères (le secret reste de 32 caractères au moins) |
+
+**Vérifié** : 328 tests passent ; typecheck, lint et build OK (nouvelle route `/connexion/lien/[token]`).
+
+**Reste à faire / points d'attention** :
+- Appliquer les migrations : `pnpm lancer` le fait au démarrage (ou `pnpm db:deploy`), puis tester dans `/simulateur-whatsapp` avec un numéro qui n'a pas de compte.
+- Partie 2 : Proches, Réglages, Mes données, « Parler à un conseiller ». Partie 3 : file `handle-inbound`, statuts de livraison, modèles Meta, numéro réel.
+- « Actualiser » interroge les fournisseurs pendant le traitement du message : à passer en file à la partie 3 (Meta attend une réponse rapide du webhook).
+
+### 2026-12-07 · Une seule commande pour tout lancer : `pnpm lancer`
+**Type** : Configuration
+**Commit** : `c06f489` – add: Une seule commande pour tout lancer
 
 **Quoi** :
 - `scripts/lancer.ts` (nouveau) et script `pnpm lancer` dans `package.json`. Dans un seul terminal :
@@ -67,7 +423,7 @@
 
 ### 2026-12-07 · Ménage des branches git
 **Type** : Configuration
-**Commit** : aucun (opération sur les branches, pas sur les fichiers)
+**Commit** : `d1b7728` – Ménage des branches git (entrée de cet historique ; la suppression des branches ne change aucun fichier)
 
 **Quoi** : suppression de toutes les branches déjà fusionnées dans `develop`, vérifiées avec `git branch --merged develop` (aucune branche non fusionnée) :
 - en local : `etape-0-fondations`, `etape-1-socle`, `etape-2-design-system`, `etape-3-authentification`, `etape-4-fournisseurs`, `etape-5-moteurs`, `etape-6-web`, `etape-7-automatisation`, `etape-7bis-canalbox`, `rappels-par-email`, `profil-et-canaux` (avec `git branch -d`, qui refuse une branche non fusionnée) ;

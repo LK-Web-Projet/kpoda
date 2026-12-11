@@ -7,6 +7,13 @@ import { serviceStatus } from "@/core/service-status";
 import type { ServiceView } from "@/core/use-cases";
 import { markDuePaidAction } from "@/server/actions/services";
 
+/** « 1 facture à payer », « 2 échéances à payer », « 1 réabonnement à payer ». */
+export function openCountLabel(count: number, kind: ServiceView["kind"]): string | undefined {
+  if (count === 0) return undefined;
+  const word = kind === "MANUAL" ? "échéance" : kind === "SUBSCRIPTION" ? "réabonnement" : "facture";
+  return `${count} ${word}${count > 1 ? "s" : ""} à payer`;
+}
+
 /**
  * Carte d'un service suivi, avec ses actions rapides (maquette de l'accueil, idéé.md 12.3) :
  * [Payer] pour une facture d'un fournisseur, [J'ai payé] pour une échéance manuelle.
@@ -29,6 +36,7 @@ export function ServiceSummaryCard({ service, now }: { service: ServiceView; now
       status={s.status}
       statusLabel={s.label}
       hint={s.hint ?? undefined}
+      countLabel={openCountLabel(service.openDues.length, service.kind)}
       actions={
         next ? (
           manual ? (

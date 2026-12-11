@@ -10,6 +10,8 @@
 import type { DueEventType, DueStatus, EventSnapshot, SettledBy } from "../engines/types";
 import type { DueType } from "../providers/contract";
 import type { FollowRecord, ServiceDeps } from "../use-cases/types";
+import type { SummaryReport } from "./summary-report";
+import type { TemplateMessage } from "./templates";
 
 /** Événement d'échéance pas encore traité pour tous ses suiveurs (DueEvent.notifiedAt vide). */
 export type PendingEvent = {
@@ -151,8 +153,25 @@ export interface NotificationStore {
   markEventsNotified(eventIds: readonly string[], now: Date): Promise<void>;
   /** Notifications en attente (queued) ou en échec, créées après `since`, essayées moins de `maxAttempts` fois. */
   listUnsent(input: { since: Date; maxAttempts: number; createdBefore: Date }): Promise<UnsentNotification[]>;
-  /** Résultat d'un envoi ; le nombre de tentatives augmente de 1. */
-  markNotification(id: string, result: { status: "sent" | "failed"; error: string | null }, now: Date): Promise<void>;
+  /**
+   * Résultat d'un envoi ; le nombre de tentatives augmente de 1.
+   * `providerMessageId` : identifiant WhatsApp (accusés de réception et de lecture) ;
+   * `template` : modèle utilisé (envoi hors de la fenêtre de 24 h).
+   */
+  markNotification(
+    id: string,
+    result: { status: "sent" | "failed"; error: string | null; providerMessageId?: string | null; template?: string | null },
+    now: Date,
+  ): Promise<void>;
+  /** Notification par son identifiant WhatsApp (accusés de réception et de lecture). */
+  findByProviderMessageId(providerMessageId: string): Promise<{ id: string; userId: string; eventType: string; status: string; sentAt: Date | null } | null>;
+  /** Nouveau statut d'un message WhatsApp envoyé (jamais de retour en arrière : décidé par le noyau). */
+  setDeliveryStatus(id: string, status: DeliveryStatus, error: string | null): Promise<void>;
+  /**
+   * Notification pour « Voir le message » : son texte, et l'adresse ACTUELLE de son destinataire
+   * (numéro du compte, ou du proche ; null s'il n'est plus joignable).
+   */
+  findForDetail(id: string): Promise<{ id: string; userId: string; contactId: string | null; channel: Channel; eventType: string; messageText: string; to: string | null } | null>;
 
   /** Destinataires invités (PENDING) depuis `createdAfter`, à qui l'invitation n'a pas encore été envoyée. */
   listInvitationsToSend(input: { limit: number; createdAfter: Date; channels: readonly Channel[] }): Promise<InvitationToSend[]>;
@@ -160,10 +179,18 @@ export interface NotificationStore {
   markInvited(contactId: string, now: Date, options?: { activate?: boolean }): Promise<void>;
 }
 
-/** Envoi d'un message ; une erreur = échec (réessayé plus tard). */
+/** Statuts renvoyés par WhatsApp pour un message envoyé, du moins au plus avancé. */
+export type DeliveryStatus = "sent" | "delivered" | "read" | "failed";
+
+/**
+ * Envoi d'un message ; une erreur = échec (réessayé plus tard).
+ * Renvoie l'identifiant WhatsApp du message quand il est connu (accusés de lecture).
+ */
 export interface MessageSender {
-  sendText(to: string, body: string): Promise<void>;
-  sendButtons(to: string, body: string, buttons: readonly { readonly id: string; readonly title: string }[]): Promise<void>;
+  sendText(to: string, body: string): Promise<string | undefined>;
+  sendButtons(to: string, body: string, buttons: readonly { readonly id: string; readonly title: string }[]): Promise<string | undefined>;
+  /** Modèle validé par Meta : seul envoi permis hors de la fenêtre de 24 h. Absent : texte libre. */
+  sendTemplate?(to: string, template: TemplateMessage): Promise<string | undefined>;
 }
 
 /** Envoi d'un rappel par email ; une erreur = échec (réessayé plus tard). */
@@ -178,6 +205,8 @@ export interface EmailNotificationSender {
       readonly unsubscribeUrl?: string;
     },
   ): Promise<void>;
+  /** Résumé détaillé à la demande : mis en page soignée (services, factures, total). Absent : texte simple. */
+  sendSummaryReport?(to: string, message: { readonly subject: string; readonly report: SummaryReport }): Promise<void>;
 }
 
 export type NotificationDeps = {
@@ -188,6 +217,11 @@ export type NotificationDeps = {
   readonly sender: MessageSender;
   /** false : WhatsApp mis en pause (WHATSAPP_ENABLED=false) ; rien ne part sur WhatsApp. Par défaut : true. */
   readonly whatsappEnabled?: boolean;
+  /**
+   * Fenêtre de 24 h ouverte avec ce numéro (il a écrit au bot depuis moins d'un jour) : texte libre permis.
+   * Fermée : modèle validé (rappel_kpoda, invitation_destinataire). Absent : toujours ouverte (tests).
+   */
+  readonly whatsappWindowOpen?: (phone: string, now: Date) => Promise<boolean>;
   /** Email (personne et proches). Absent : pas d'email. */
   readonly emailSender?: EmailNotificationSender | null;
   /** Adresse du site, sans « / » final (liens dans les messages). */

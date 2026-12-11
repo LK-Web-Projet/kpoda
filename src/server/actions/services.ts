@@ -3,16 +3,19 @@
 /**
  * Actions des services suivis (documentation/idéé.md, section 12.5) : ajouter (vérifier puis
  * confirmer), actualiser, « J'ai payé », renommer, sourdine, ne plus suivre, afficher le
- * titulaire (bouton « œil »), lien de paiement à partager.
+ * titulaire (bouton « œil »), lien de paiement à partager, « M'envoyer mon résumé ».
  *
  * Toutes passent par memberSession() puis par un cas d'usage du noyau, qui vérifie que le
  * suivi ou l'échéance appartient bien à la personne.
  */
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
+import { getEmailSender } from "@/channels/email";
 import { ProviderFormatError, ProviderUnavailableError } from "@/core/errors";
 import { formatFcfa, formatFullDate } from "@/core/format";
 import { isAutomatic } from "@/core/providers/contract";
+import { sendSummaryEmailNow } from "@/core/notifications";
+import { getProfile } from "@/core/profile";
 import { findProvider } from "@/core/providers/registry";
 import {
   addService,
@@ -20,13 +23,26 @@ import {
   markDuePaid,
   previewService,
   refreshAccount,
+  refreshStaleAccounts,
   revealHolderName,
   unfollowService,
   updateFollow,
 } from "@/core/use-cases";
 import { getConfig } from "@/lib/config";
-import { serviceDeps } from "@/server/services/deps";
+import { logger } from "@/lib/logger";
+import { profileDeps, serviceDeps } from "@/server/services/deps";
 import { type ActionState, idFrom, memberSession, text, toActionState } from "./helpers";
+
+const log = logger.child({ module: "actions" });
+
+/** Actualisation « au passage » : ses échecs sont journalisés, jamais montrés ni bloquants. */
+async function refreshQuietly(deps: ReturnType<typeof serviceDeps>, userId: string): Promise<boolean> {
+  const { changed, errors } = await refreshStaleAccounts(deps, { userId, via: "web" });
+  for (const error of errors) {
+    log.warn("Actualisation à l'ouverture : un service n'a pas pu être vérifié", { error: error instanceof Error ? error.message : String(error) });
+  }
+  return changed;
+}
 
 // ───────────────────────────── Ajouter un service ─────────────────────────────
 
@@ -165,6 +181,45 @@ export async function refreshServiceAction(_prev: ActionState, formData: FormDat
     };
   } catch (error) {
     return toActionState(error, "actualiser");
+  }
+}
+
+/**
+ * Chargement de l'app : revérifie les services pas vérifiés depuis plus d'une heure (ou en échec).
+ * Appelée par <OpenRefresh /> une fois la page affichée ; vrai si l'écran doit être réaffiché.
+ * Silencieuse : un fournisseur en panne garde simplement l'état connu.
+ */
+export async function refreshOnOpenAction(): Promise<{ changed: boolean }> {
+  try {
+    const session = await memberSession();
+    return { changed: await refreshQuietly(serviceDeps(), session.userId) };
+  } catch (error) {
+    toActionState(error, "actualiser à l'ouverture");
+    return { changed: false };
+  }
+}
+
+/** « M'envoyer mon résumé » : le point de toutes ses factures, tout de suite, à son adresse email vérifiée. */
+export async function sendSummaryEmailAction(): Promise<ActionState> {
+  try {
+    const session = await memberSession();
+    const deps = serviceDeps();
+    // Résumé à jour : ce qui n'a pas été vérifié depuis plus d'une heure l'est d'abord.
+    // Jamais bloquant : un fournisseur en panne ou une base lente n'empêche pas l'envoi.
+    try {
+      await refreshQuietly(deps, session.userId);
+    } catch (error) {
+      log.warn("Résumé à la demande : actualisation impossible, envoi avec l'état connu", { error: error instanceof Error ? error.message : String(error) });
+    }
+    const profile = await getProfile(profileDeps(), session.userId);
+    const { sentTo } = await sendSummaryEmailNow(
+      { services: deps, emailSender: getEmailSender(), appUrl: getConfig().appUrl },
+      { userId: session.userId, email: profile.email, displayName: profile.displayName, timeZone: profile.timezone },
+    );
+    refresh();
+    return { ok: `Résumé envoyé à ${sentTo}. Pensez à regarder dans les courriers indésirables.` };
+  } catch (error) {
+    return toActionState(error, "envoyer le résumé");
   }
 }
 

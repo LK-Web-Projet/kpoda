@@ -13,7 +13,9 @@ import { env } from "@/lib/env";
  */
 function createClient() {
   const adapter = new PrismaPg({ connectionString: env.DATABASE_URL });
-  return new PrismaClient({ adapter }).$extends(encryptionExtension(() => getSecrets().keyring));
+  // Base distante : ouvrir une transaction peut dépasser les 2 s par défaut quand plusieurs
+  // requêtes tournent en même temps (page + actualisation + action). On laisse plus de marge.
+  return new PrismaClient({ adapter, transactionOptions: { maxWait: 10_000, timeout: 20_000 } }).$extends(encryptionExtension(() => getSecrets().keyring));
 }
 
 export type Db = ReturnType<typeof createClient>;

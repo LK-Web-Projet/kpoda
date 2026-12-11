@@ -10,6 +10,7 @@ import {
   type DeliveryOutcome,
   DuplicateDeliveryError,
   type NewNotification,
+  type NotificationKind,
   type NotificationStore,
   type RecipientRecord,
 } from "./types";
@@ -29,10 +30,14 @@ export type MemoryUser = {
   notifications: Partial<Record<string, boolean>>;
 };
 
-export type MemoryNotification = Omit<NewNotification, "key"> & {
+export type MemoryNotification = Omit<NewNotification, "key" | "kind" | "template"> & {
+  /** Devient « template » si le message est parti hors de la fenêtre de 24 h. */
+  kind: NotificationKind;
+  template: string | null;
   id: string;
-  status: "queued" | "sent" | "failed";
+  status: "queued" | "sent" | "delivered" | "read" | "failed";
   attempts: number;
+  providerMessageId: string | null;
   error: string | null;
   createdAt: Date;
   sentAt: Date | null;
@@ -156,7 +161,7 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
       const ids = new Map<string, string>();
       for (const { key, ...n } of news) {
         const id = `ntf_${++seq}`;
-        notifications.push({ ...n, id, status: "queued", attempts: 0, error: null, createdAt: now, sentAt: null });
+        notifications.push({ ...n, id, status: "queued", attempts: 0, providerMessageId: null, error: null, createdAt: now, sentAt: null });
         ids.set(key, id);
       }
       for (const d of traces) {
@@ -201,6 +206,32 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
       n.error = result.error;
       n.attempts += 1;
       n.sentAt = result.status === "sent" ? now : n.sentAt;
+      if (result.providerMessageId) n.providerMessageId = result.providerMessageId;
+      if (result.template) {
+        n.kind = "template";
+        n.template = result.template;
+      }
+    },
+
+    async findByProviderMessageId(providerMessageId) {
+      const n = notifications.find((x) => x.providerMessageId === providerMessageId);
+      return n ? { id: n.id, userId: n.userId, eventType: n.eventType, status: n.status, sentAt: n.sentAt } : null;
+    },
+
+    async setDeliveryStatus(id, status, error) {
+      const n = notifications.find((x) => x.id === id);
+      if (!n) return;
+      n.status = status;
+      n.error = error;
+    },
+
+    async findForDetail(id) {
+      const n = notifications.find((x) => x.id === id);
+      if (!n) return null;
+      const user = users.get(n.userId);
+      const contact = n.contactId ? services.contacts.get(n.contactId) : undefined;
+      const to = !user?.active ? null : n.contactId ? (contact?.status === "ACTIVE" ? contact.address : null) : (user.phone ?? null);
+      return { id: n.id, userId: n.userId, contactId: n.contactId, channel: n.channel, eventType: n.eventType, messageText: n.messageText, to };
     },
 
     async listInvitationsToSend({ limit, createdAfter, channels }) {

@@ -66,6 +66,7 @@ Un client inscrit par le web reçoit un message d'accueil WhatsApp qui lui prés
 - **Services manuels** : loyer, scolarité, tontine, abonnement sans API… Le client saisit un montant et une échéance (éventuellement récurrente), puis Kpoda rappelle et le client confirme « J'ai payé ».
 - Plusieurs **destinataires** par compte (le mari, la femme, le gestionnaire), chacun avec son consentement.
 - **Résumé mensuel** au jour et à l'heure choisis, plus un **résumé à la demande**.
+  > **Mise en œuvre (2026-12-09)** : bouton « M'envoyer mon résumé » sur l'accueil : le point de toutes les factures (même contenu que le résumé du mois) part tout de suite **par email**, à l'adresse vérifiée du compte seulement, 3 fois par jour au plus, à toute heure (c'est la personne qui le demande). Les services vérifiés il y a plus d'une heure sont revérifiés avant l'envoi. Sans adresse vérifiée : lien « Ajouter mon adresse email ». Sur WhatsApp, « Mes factures » joue déjà ce rôle. Code : `sendSummaryEmailNow` (`src/core/notifications/on-demand.ts`).
 - **Rappel d'échéance** : J-3 pour une facture, J-7 / J-3 / J-1 pour un abonnement.
 - **Historique par service** : toutes les échéances vues, avec leurs dates d'apparition et de règlement.
 - **Bot WhatsApp** avec menus à boutons pour toutes les actions principales.
@@ -161,6 +162,7 @@ Traduction des réponses, dans `src/core/providers/_service-public-bj/index.ts` 
 |---|---|
 | 200, `result` sans `error` | factures non soldées (liste vide = rien à payer) |
 | 200 + `error.code = SUBSCRIBER_NOT_EXIST` | `InvalidReferenceError` (à corriger par la personne) |
+| 200 + `error.code = SUBSCRIBER_HAS_NO_BILLS`, `result` vide | **rien à payer** : les échéances ouvertes passent « réglées » (constaté sur SBEE le 2026-12-08 ; avant, lu à tort comme une réponse inattendue, donc « indisponible ») |
 | 400 + `code = INVALID_SUBSCRIBER` | `InvalidReferenceError` |
 | 429, 5xx, délai dépassé, erreur réseau | `ProviderUnavailableError` (nouvel essai, rien ne change) |
 | tout le reste (HTML, champ manquant, montant illisible, facture d'une autre référence) | `ProviderFormatError` (rien ne change, alerte) |
@@ -1086,7 +1088,8 @@ Code : `src/core/engines/` (moteurs purs), `src/core/use-cases/` (cas d'usage), 
 >   - un rappel vieux de plus de 3 jours (après une panne), ou portant sur une facture réglée entre-temps.
 >
 >   Les messages « réglée » sont retenus tant que le disjoncteur du fournisseur est déclenché (section 9.5).
-> - **Synchronisation** : `plan-sync` tourne toutes les 15 min. Elle met en file `sync-account` pour chaque compte dont `nextSyncAt` est passé, avec au plus une tâche en attente par compte et une synchronisation à la fois par fournisseur (groupe pg-boss).
+> - **Synchronisation** : `plan-sync` tourne toutes les 15 min. Elle met en file `sync-account` pour chaque compte dont `nextSyncAt` est passé (24 h après une vérification réussie, 6 h après un échec), avec au plus une tâche en attente par compte et une synchronisation à la fois par fournisseur (groupe pg-boss).
+> - **À l'ouverture de l'app** (décision du 2026-12-09) : la page s'affiche tout de suite avec l'état connu, puis les services vérifiés il y a plus d'une heure (ou en échec) sont revérifiés ; si quelque chose a changé, la page se réaffiche seule. Même chose sur WhatsApp en ouvrant « Mes factures ». Au plus une vérification par 10 min et par compte par ce biais (`openRefreshPerAccount`). Code : `refreshStaleAccounts` (`src/core/use-cases/services.ts`), `<OpenRefresh />` dans l'espace client.
 > - **Invitations des destinataires** (`send-invitations`) : envoyées une seule fois, de 8 h à 20 h. Le bot traite les réponses [Accepter] / [Refuser] et le mot STOP.
 > - **Surveillance** :
 >   - `security-watch` (toutes les 5 min) et `provider-health` (chaque heure) écrivent les alertes dans le journal et dans l'audit (`security.alert`) ;
@@ -1187,8 +1190,18 @@ Bot    : C'est fait ✅ 1 facture en cours : 15 230 F, avant le 07/12.   [📋 M
 
 Les questions viennent directement des `fields` du fournisseur : **un nouveau fournisseur apparaît dans le bot sans code supplémentaire.**
 
+**Mise en œuvre (étape 8, partie 1, 2026-12-07)** : `src/core/bot` (noyau pur, testé dans `tests/core/bot.test.ts`), branché par `src/bot/inbound.ts` après les messages techniques (connexion, numéro, invitation, STOP).
+- **Inscription par WhatsApp** (décision du 2026-12-07) : un numéro inconnu reçoit la présentation et [✅ J'accepte] [Non merci] ; le compte n'est créé qu'au clic (le numéro est prouvé : c'est lui qui écrit ; pays autorisés seulement). Conditions et confidentialité sont enregistrées avec le canal « whatsapp », l'IA reste refusée. Puis le prénom ([Passer] possible), puis le premier service.
+- **Mots-clés** : actifs au repos et dans les choix ; quand le bot attend un texte libre (nom, référence, montant, date), le texte est une réponse, et seuls un bouton du menu ou « menu » / « annuler » interrompent.
+- **Payer** : lien `/p/<jeton>` pour les services qui ont un site de paiement ; pour le loyer, la tontine… : « payez comme d'habitude, puis J'ai payé ».
+- **Ouvrir le site** : lien `/connexion/lien/<id>.<secret>` (secret de 256 bits, seule son empreinte est stockée), à usage unique, 15 min, 5 par heure ; ouvrir la page ne connecte pas, il faut toucher « Se connecter ».
+- **Mémoire** : `BotSession` garde l'étape et les réponses en cours (`draft`, chiffré : une référence peut s'y trouver) 30 min après le dernier message, et la fin de la fenêtre de 24 h.
+- **Partie 2 (2026-12-08)** : le menu a ses 10 lignes (« J'ai payé » reste accessible par mot-clé et par les boutons après un paiement). Proches, Réglages et Mes données utilisent les mêmes cas d'usage que les pages du site (`src/core/bot/account-flows.ts`). Le téléchargement des données passe par un lien de connexion au site (un fichier ne s'envoie pas sur WhatsApp). La suppression du compte demande d'écrire *SUPPRIMER*, comme sur le site ; rien n'est gardé de la conversation ensuite.
+- **Parler à un conseiller** (décision du 2026-12-07) : la question (10 à 1 000 caractères) ouvre un ticket chiffré (canal « whatsapp »), puis le bot se tait **48 h au plus** (`BotSession.mode = human`) ; chaque message reçu pendant ce temps prolonge la fenêtre de 24 h pour que le conseiller puisse répondre. 5 demandes / jour / compte.
+- **Partie 3 (2026-12-08)** : le webhook enregistre chaque message (contenu chiffré), répond 200 tout de suite et le traite juste après (`after()` de Next.js). La tâche `handle-inbound` du worker reprend chaque minute ce qui serait resté sans traitement (au-delà d'1 heure : classé sans réponse). Un message n'est traité qu'une fois (ligne « réservée » avant traitement). Après traitement, le contenu des messages techniques (connexion, numéro, invitation, STOP) est effacé ; l'échange avec le bot reste (historique du conseiller), sauf pour un numéro sans compte (inscription refusée, compte supprimé).
+
 **Fonctionnement technique :**
-- Le webhook vérifie la signature `X-Hub-Signature-256`, enregistre le message dans `Message` (**idempotence** sur `waMessageId`), met en file `handle-inbound` et **répond 200 immédiatement**.
+- Le webhook vérifie la signature `X-Hub-Signature-256`, enregistre le message dans `Message` (**idempotence** sur `waMessageId`), **répond 200 immédiatement**, puis le traite (repris par la tâche `handle-inbound` si besoin).
 - Si `BotSession.mode = human` (conversation reprise par un conseiller), le bot se tait et le message va dans la boîte de réception du support ([back-office.md](back-office.md), section 4).
 - Chaque message est **enregistré avec son intention** (pour le support et pour améliorer le bot), et son contenu est chiffré.
 - `router.ts` : identifiant de bouton ou de ligne de liste → intention ; sinon mots-clés (« facture », « payer », « menu », « stop », « site »…) ; sinon, réponse d'aide + menu.
@@ -1197,6 +1210,12 @@ Les questions viennent directement des `fields` du fournisseur : **un nouveau fo
 - Le bot n'affiche jamais une référence complète d'un tiers et applique les mêmes limites que le web.
 
 ### 11.5 Modèles à soumettre à Meta
+
+> **Mise en œuvre (étape 8, partie 3, 2026-12-08)** : deux modèles seulement au lancement, textes exacts et procédure dans [whatsapp-meta.md](whatsapp-meta.md) (source : `src/core/notifications/templates.ts`).
+> - `rappel_kpoda` (Utility) remplace les modèles par événement ci-dessous : une phrase courte sans montant ni nom (« une facture arrive bientôt à échéance »), et le bouton [Voir le message]. Le toucher ouvre la fenêtre de 24 h et le bot envoie le texte complet, vérifié pour ce seul destinataire. Un seul modèle à faire valider, aucune donnée personnelle dans le modèle, et le même texte riche que dans la fenêtre.
+> - `invitation_destinataire` (Utility) : comme prévu, [Accepter] [Refuser].
+> - Dans la fenêtre de 24 h (la personne a écrit au bot depuis moins d'un jour), le rappel part directement en texte libre.
+> Le tableau ci-dessous reste la piste si Meta refusait le modèle générique.
 
 | Événement | Modèle | Catégorie | Contenu |
 |---|---|---|---|
@@ -1302,7 +1321,8 @@ Un message part seulement si le type est activé dans les Réglages **et** la ca
 |---|---|
 | **Accueil** | Total à payer (en très grand), alertes de retard, une carte par service, prochaine échéance, bouton « Recevoir sur WhatsApp » |
 | **Services** | Liste + bouton central « Ajouter » |
-| **Service** (ex. SONEB – Maison Calavi) | État actuel (`display` du fournisseur), échéances en cours, **historique**, statistiques simples, [Actualiser] [Payer] |
+| **Service** (ex. SONEB – Maison Calavi) | État actuel (`display` du fournisseur), échéances en cours, **statistiques sur 12 mois** (total, moyenne, paiements à temps, plus haute / plus basse) avec [Voir toutes les statistiques], **historique**, [Actualiser] [Payer] |
+| **Mes dépenses** (`/depenses`) | Filtres : un service ou tous, période (3, 6, 12 mois, année en cours). Dépenses de la période et reste à payer, moyenne par mois et tendance par rapport à la période d'avant, facture la plus haute / la plus basse, paiements à temps, graphique mois par mois (avec détail), répartition par service. Accès depuis l'accueil et depuis chaque service |
 | **Échéance** | Montant, solde, période, dates, chronologie des événements, [J'ai payé] pour une échéance manuelle |
 | **Destinataires** | Ajouter (invitation WhatsApp), statut (en attente / actif / refusé), retirer |
 | **Paramètres** | Jour et heure du rappel, préférences, profil (commune, foyer) |

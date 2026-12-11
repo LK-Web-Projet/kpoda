@@ -20,7 +20,8 @@ import type { AuditStore, RateLimitStore } from "../security";
 export type Via = "web" | "whatsapp";
 export type AccountStatus = "ACTIVE" | "PAUSED" | "INVALID";
 export type SyncStatus = "ok" | "unavailable" | "format_error" | "invalid";
-export type SyncTrigger = "schedule" | "user_web" | "user_whatsapp" | "admin" | "add";
+/** open_web / open_whatsapp : vérification lancée à l'ouverture de l'app ou de « Mes factures » (bot). */
+export type SyncTrigger = "schedule" | "user_web" | "user_whatsapp" | "open_web" | "open_whatsapp" | "admin" | "add";
 export type ContactStatus = "PENDING" | "ACTIVE" | "DECLINED" | "STOPPED";
 
 export type AccountRecord = {
