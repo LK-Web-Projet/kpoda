@@ -202,8 +202,15 @@ Découpée en trois parties (décision du 2026-12-07) :
 - [x] Journal d'audit consultable (filtres, pages, prénoms des membres)
 - [ ] QR code d'inscription à la double authentification (bibliothèque `qrcode` à installer ; la clé à saisir suffit en attendant)
 
-**Partie 2 – Fiche client** : recherche, numéro masqué et affichage motivé, services et vérifications, sessions, actions de dépannage
-- [ ] Fiche client, fournisseurs et leur santé, files de tâches, notifications, réglages
+**Partie 2 – Fiche client** (2026-12-11)
+- [x] Recherche par numéro, adresse email (empreintes), référence de compteur ou d'abonné, prénom, identifiant ; recherche journalisée sans son contenu
+- [x] Fiche : profil, consentements, services et dernières vérifications, destinataires, rappels envoyés, conversation WhatsApp, tickets, sessions, blocages ; numéro et adresses masqués ; chaque ouverture journalisée
+- [x] Afficher le numéro ou l'adresse en entier : motif obligatoire, journalisé, 30 par heure et par membre au plus
+- [x] Dépannage : vérification forcée (cas d'usage, déclencheur « équipe »), déconnexion partout, suspension / réactivation, levée de blocage (motif obligatoire)
+- [ ] « Voir comme le client » (lecture seule, 30 min, motif)
+
+**Partie 4 – Exploitation**
+- [ ] Fournisseurs et leur santé, files de tâches, notifications, réglages, tableau de bord
 
 **Partie 3 – Service client**
 - [ ] Boîte de réception, passage bot ↔ humain, réponses types

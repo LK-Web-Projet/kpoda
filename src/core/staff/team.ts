@@ -304,8 +304,14 @@ export async function listAudit(deps: Pick<StaffDeps, "staff">, actor: StaffActo
 
 /** Libellés lisibles des actions du journal. */
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
+  "user.search": "Recherche de client",
   "user.view": "Fiche client consultée",
   "user.reveal_phone": "Numéro client affiché",
+  "user.reveal_email": "Adresse client affichée",
+  "user.sync_forced": "Vérification forcée",
+  "user.sessions_revoked": "Client déconnecté partout",
+  "user.unblock": "Client débloqué",
+  "user.reactivate": "Compte client réactivé",
   "user.impersonate": "Assistance sur un compte",
   "user.update": "Compte client modifié",
   "user.suspend": "Compte client suspendu",

@@ -10,8 +10,14 @@ import { ValidationError } from "../errors";
 
 export const AUDIT_ACTIONS = {
   // Équipe
+  "user.search": { actor: "staff", reasonRequired: false },
   "user.view": { actor: "staff", reasonRequired: false },
   "user.reveal_phone": { actor: "staff", reasonRequired: true },
+  "user.reveal_email": { actor: "staff", reasonRequired: true },
+  "user.sync_forced": { actor: "staff", reasonRequired: false },
+  "user.sessions_revoked": { actor: "staff", reasonRequired: true },
+  "user.unblock": { actor: "staff", reasonRequired: true },
+  "user.reactivate": { actor: "staff", reasonRequired: true },
   "user.impersonate": { actor: "staff", reasonRequired: true },
   "user.update": { actor: "staff", reasonRequired: true },
   "user.suspend": { actor: "staff", reasonRequired: true },

@@ -37,6 +37,45 @@
 
 ## Journal
 
+### 2026-12-11 · Étape 9, partie 2 : fiche client du back-office
+**Type** : Fonctionnalité · Sécurité
+**Commit** : non commité (branche `etape-9-backoffice`)
+
+**Quoi** :
+- **Noyau** `src/core/staff/customers.ts` (nouveau) :
+  - `searchCustomers` (permission `users.read`) cherche par numéro (normalisé puis empreinte), adresse email (empreinte), identifiant, référence de compteur ou d'abonné (empreinte calculée pour chaque fournisseur automatique) ou prénom. La recherche est journalisée (`user.search`) avec sa nature et le nombre de résultats, jamais avec ce qui a été tapé.
+  - `getCustomerRecord` donne la fiche. Numéro, adresse et destinataires y sont masqués, et les empreintes ne sortent jamais du noyau. Chaque ouverture est journalisée (`user.view`).
+  - `revealCustomerContact` (permission `users.reveal`) affiche le numéro ou l'adresse en entier. Motif obligatoire, `user.reveal_phone` ou `user.reveal_email`, nouvelle limite `staffRevealPerStaffHour` (30 par heure et par membre).
+  - Dépannage (permission `users.assist`) :
+    - `forceCustomerSync` passe par `requireFollow` et `syncAccount` avec le déclencheur `admin` ; nouvelle limite `adminSyncPerAccount` (3 par 10 min et par compte) ;
+    - `revokeCustomerSessions` ;
+    - `unblockCustomer` ne lève que les blocages du numéro et de l'adresse du client.
+  - `setCustomerSuspended` (permission `users.suspend`, exploitation seulement) suspend ou réactive le compte ; suspendre ferme ses sessions. Un compte supprimé ne se réactive pas d'ici.
+  - Nouvelles actions d'audit : `user.search`, `user.reveal_email`, `user.sync_forced`, `user.sessions_revoked`, `user.unblock`, `user.reactivate` (motif obligatoire pour les trois dernières et pour l'affichage).
+- **Base** : `src/lib/stores/customers-admin.ts`. La fiche est lue en une requête (plus les messages et les blocages). Pas de migration.
+- **Serveur** :
+  - `src/server/staff/customers-deps.ts` ;
+  - `src/server/staff/actor.ts` : session, permission et limite, partagés par toutes les actions du back-office ;
+  - actions dans `src/server/actions/admin-customers.ts`.
+- **Pages** :
+  - `/admin/utilisateurs` : recherche, résultats masqués.
+  - `/admin/utilisateurs/[id]` : coordonnées (affichage motivé), consentements, services avec les 5 dernières vérifications et le bouton « Vérifier maintenant », destinataires, tickets, 20 derniers rappels, conversation WhatsApp (30 derniers messages, repliée), sessions (« Déconnecter partout »), blocages (« Débloquer »), suspension.
+  - Pastilles et libellés dans `src/components/kpoda/admin/customer-bits.tsx`.
+- **Tests** : `tests/core/customers-admin.test.ts` (11 tests : recherches, masquage, journalisation sans contenu, permissions, motif obligatoire, plafonds, vérification forcée, service d'un autre client, suspension, déblocage ciblé).
+
+**Pourquoi** : étape 9, partie 2. Le service client doit pouvoir aider sans voir plus que nécessaire. Toute consultation laisse une trace.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Aucun | — | Tests passés du premier coup ; types et lint propres |
+
+**Reste à faire / points d'attention** :
+- Écrans non vérifiés en vrai : il faut une connexion de l'équipe (double authentification sur votre téléphone).
+- « Voir comme le client » (lecture seule, 30 min, motif) : plus tard.
+- Renvoyer une vérification de numéro, demandes d'export et de suppression : avec la partie « Données ».
+- Partie 3 : boîte de réception du service client.
+
 ### 2026-12-09 · Étape 9, partie 1 : back-office, comptes de l'équipe, double authentification, journal d'audit
 **Type** : Fonctionnalité · Sécurité · Données
 **Commit** : non commité (branche `etape-9-backoffice`, créée depuis `etape-8-whatsapp`)

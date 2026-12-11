@@ -12,7 +12,6 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getEmailSender } from "@/channels/email";
-import { enforce, type Permission } from "@/core/security";
 import {
   createStaff,
   logoutStaff,
@@ -28,7 +27,7 @@ import { COOKIES, PENDING_COOKIE_MAX_AGE, staffCookie } from "@/server/auth/cook
 import { requestContext } from "@/server/auth/request";
 import { staffDeps } from "@/server/staff/deps";
 import { readStaffCodeCookie, encodeStaffCodeCookie } from "@/server/staff/pending";
-import { requireStaff } from "@/server/staff/session";
+import { staffActor } from "@/server/staff/actor";
 import { type ActionState, idFrom, text, toActionState } from "./helpers";
 
 // ─── Connexion ───
@@ -89,14 +88,6 @@ export async function logoutStaffAction(): Promise<void> {
 }
 
 // ─── Gestion de l'équipe (SUPER_ADMIN) ───
-
-/** Session de l'équipe + permission + 60 actions par minute au plus. */
-async function staffActor(permission: Permission) {
-  const current = await requireStaff(permission);
-  await enforce(staffDeps().rateLimits, [["serverActionsPerSessionMinute", current.sessionId]], new Date());
-  const context = await requestContext();
-  return { actor: { id: current.staff.id, role: current.staff.role }, context };
-}
 
 export async function createStaffAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   try {

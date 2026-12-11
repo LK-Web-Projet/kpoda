@@ -34,6 +34,9 @@ export const RATE_LIMITS = {
   // Connexion de l'équipe (back-office) : codes par adresse professionnelle, codes TOTP par membre.
   staffCodeRequestPerEmailHour: { limit: 5, windowMs: HOUR },
   staffMfaFailuresPerStaffHour: { limit: 5, windowMs: HOUR },
+  // Back-office : afficher un numéro ou une adresse en entier (au-delà : signe d'abus), vérification forcée.
+  staffRevealPerStaffHour: { limit: 30, windowMs: HOUR },
+  adminSyncPerAccount: { limit: 3, windowMs: 10 * MINUTE },
   // Connexion par WhatsApp (message prérempli) et par Google : démarrages par IP.
   waLoginStartPerIpHour: { limit: 10, windowMs: HOUR },
   googleLoginStartPerIpHour: { limit: 20, windowMs: HOUR },
