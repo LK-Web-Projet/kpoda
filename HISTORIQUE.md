@@ -37,6 +37,26 @@
 
 ## Journal
 
+### 2026-12-11 · Build Vercel : client Prisma généré pendant le build, Node 24
+**Type** : Configuration
+**Commit** : non commité
+
+**Quoi** : `package.json` :
+- `"build": "prisma generate && next build"` ;
+- `"engines": { "node": "24.x" }`.
+
+**Pourquoi** : le build Vercel échouait. Le client Prisma est généré dans `src/generated/prisma`, et ce dossier est ignoré par git (`.gitignore`) : il n'existe donc pas sur une machine neuve. Avec le générateur `prisma-client` de Prisma 7, rien ne le génère automatiquement à l'installation.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `Module not found: Can't resolve '@/generated/prisma/client'` (5 erreurs Turbopack, `next build` sur Vercel) | Client Prisma absent : dossier ignoré par git, jamais généré pendant le build | `prisma generate` avant `next build` dans le script `build`. Vérifié : la génération fonctionne sans `DATABASE_URL`. |
+| `Prisma only supports Node.js versions 20.19+, 22.12+, 24.0+` à l'installation | Version de Node du projet Vercel trop ancienne | `engines.node` à `24.x` (la version utilisée en local) ; Vercel suit ce champ |
+
+**Reste à faire / points d'attention** :
+- Pas de `postinstall: prisma generate` : `prisma` est une dépendance de développement, et une installation de production (`--prod`, image Docker de l'étape 11) échouerait.
+- Sur Vercel, `DATABASE_URL` doit être renseignée (Production et Preview) : `src/lib/env.ts` la vérifie dès le chargement de `src/lib/db.ts`, donc pendant le build.
+
 ### 2026-12-11 · Étape 9, partie 2 : fiche client du back-office
 **Type** : Fonctionnalité · Sécurité
 **Commit** : non commité (branche `etape-9-backoffice`)

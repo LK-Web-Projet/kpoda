@@ -5,7 +5,7 @@
   "scripts": {
     "lancer": "tsx scripts/lancer.ts",
     "dev": "next dev",
-    "build": "next build",
+    "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
@@ -60,5 +60,8 @@
     "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@10.17.0",
+  "engines": {
+    "node": "24.x"
+  },
   "description": "Kpoda – suivi et rappel des factures (web + WhatsApp). Développé par lk.corp solution."
 }
