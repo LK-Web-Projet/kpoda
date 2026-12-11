@@ -20,6 +20,14 @@ export const AUDIT_ACTIONS = {
   "provider.update": { actor: "staff", reasonRequired: false },
   "setting.update": { actor: "staff", reasonRequired: false },
   "staff.login": { actor: "staff", reasonRequired: false },
+  "staff.logout": { actor: "staff", reasonRequired: false },
+  "staff.mfa_enrolled": { actor: "staff", reasonRequired: false },
+  // Gestion de l'équipe (SUPER_ADMIN) : la cible est un membre de l'équipe.
+  "staff.create": { actor: "staff", reasonRequired: false },
+  "staff.update": { actor: "staff", reasonRequired: false },
+  "staff.deactivate": { actor: "staff", reasonRequired: true },
+  "staff.reactivate": { actor: "staff", reasonRequired: true },
+  "staff.mfa_reset": { actor: "staff", reasonRequired: true },
   // Utilisateurs
   "auth.login": { actor: "user", reasonRequired: false },
   "auth.logout": { actor: "user", reasonRequired: false },
@@ -38,6 +46,8 @@ export const AUDIT_ACTIONS = {
   "security.otp_failed": { actor: "system", reasonRequired: false },
   "security.login_refused": { actor: "system", reasonRequired: false },
   "security.alert": { actor: "system", reasonRequired: false },
+  // Console du serveur (pnpm kpoda) : premier super administrateur, secours de double authentification.
+  "staff.console": { actor: "system", reasonRequired: false },
 } as const satisfies Record<string, { actor: "staff" | "user" | "system"; reasonRequired: boolean }>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

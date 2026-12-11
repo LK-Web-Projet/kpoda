@@ -31,6 +31,9 @@ export const RATE_LIMITS = {
   codeVerifyPerIpHour: { limit: 30, windowMs: HOUR },
   codeFailuresPerTargetHour: { limit: 10, windowMs: HOUR },
   codeFailuresPerIpHour: { limit: 20, windowMs: HOUR },
+  // Connexion de l'équipe (back-office) : codes par adresse professionnelle, codes TOTP par membre.
+  staffCodeRequestPerEmailHour: { limit: 5, windowMs: HOUR },
+  staffMfaFailuresPerStaffHour: { limit: 5, windowMs: HOUR },
   // Connexion par WhatsApp (message prérempli) et par Google : démarrages par IP.
   waLoginStartPerIpHour: { limit: 10, windowMs: HOUR },
   googleLoginStartPerIpHour: { limit: 20, windowMs: HOUR },

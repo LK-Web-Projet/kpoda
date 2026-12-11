@@ -192,10 +192,21 @@ Découpée en trois parties (décision du 2026-12-07) :
 **Fini quand** : tout ce qui se fait sur le web se fait aussi dans WhatsApp (liste de parité entièrement cochée).
 
 ### Étape 9 – Back-office et service client
-`src/app/admin/`
-- [ ] Comptes d'équipe séparés avec double authentification, rôles
+`src/app/admin/`, noyau `src/core/staff/`
+
+**Partie 1 – Équipe, connexion, journal** (2026-12-09)
+- [x] Comptes d'équipe séparés (`StaffUser`) : code par email professionnel (réponse identique pour une adresse inconnue), puis double authentification **obligatoire** par application (TOTP, anti-rejeu), jamais par SMS
+- [x] Sessions de 8 h sans prolongation, cookies `SameSite=Strict` ; back-office servi seulement sur `ADMIN_HOST` en production
+- [x] Rôles et permissions (matrice testée) ; menu filtré par rôle, chaque page et action revérifie
+- [x] Gestion de l'équipe (ajout, rôle, accès, réinitialisation de la double authentification ; motif obligatoire ; toujours un super-administrateur actif) ; premier membre par la console (`pnpm kpoda equipe-ajout`)
+- [x] Journal d'audit consultable (filtres, pages, prénoms des membres)
+- [ ] QR code d'inscription à la double authentification (bibliothèque `qrcode` à installer ; la clé à saisir suffit en attendant)
+
+**Partie 2 – Fiche client** : recherche, numéro masqué et affichage motivé, services et vérifications, sessions, actions de dépannage
 - [ ] Fiche client, fournisseurs et leur santé, files de tâches, notifications, réglages
-- [ ] Boîte de réception, passage bot ↔ humain, réponses types, journal d'audit consultable
+
+**Partie 3 – Service client**
+- [ ] Boîte de réception, passage bot ↔ humain, réponses types
 
 **Fini quand** : un conseiller reprend une conversation WhatsApp puis la rend au bot, et chaque action apparaît dans le journal d'audit.
 

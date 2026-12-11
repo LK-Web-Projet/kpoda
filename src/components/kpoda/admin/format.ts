@@ -1,0 +1,11 @@
+import { DEFAULT_TIMEZONE } from "@/core/format/date";
+
+const DATE_TIME = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: DEFAULT_TIMEZONE });
+
+/** « 09/12/2026 14:05 » (heure du Bénin) : lecture rapide dans les tableaux du back-office. */
+export function formatAdminDateTime(date: Date): string {
+  return DATE_TIME.format(date);
+}
+
+export const adminSelect =
+  "h-10 w-full rounded-control border border-input bg-card px-3 text-[0.9375rem] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";

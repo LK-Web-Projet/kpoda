@@ -15,18 +15,20 @@ import { notificationHtml, notificationPlainText } from "./render";
 import { summaryReportHtml } from "./summary";
 
 export interface EmailSender extends EmailNotificationSender {
-  /** login : code de connexion ; verify : confirmer une nouvelle adresse (page « Mon profil »). */
+  /** login : code de connexion ; verify : confirmer une nouvelle adresse (page « Mon profil ») ;
+   * staff : connexion de l'équipe au back-office. */
   sendLoginCode(to: string, code: string, purpose?: CodePurpose): Promise<void>;
 }
 
 /** L'objet de chaque email commence par « Kpoda · » : on reconnaît l'expéditeur d'un coup d'œil. */
 const subjectOf = (subject: string) => `Kpoda · ${subject}`;
 
-export type CodePurpose = "login" | "verify";
+export type CodePurpose = "login" | "verify" | "staff";
 
 const CODE_WORDING = {
   login: { subject: "Votre code de connexion Kpoda", lead: "Votre code de connexion" },
   verify: { subject: "Confirmez votre adresse email sur Kpoda", lead: "Votre code pour confirmer cette adresse" },
+  staff: { subject: "Code de connexion à l'administration", lead: "Votre code de connexion à l'administration Kpoda" },
 } as const satisfies Record<CodePurpose, { subject: string; lead: string }>;
 
 function loginCodeText(code: string, purpose: CodePurpose): string {
@@ -99,7 +101,7 @@ function brevoSender(apiKey: string, from: { name: string; email: string }, appU
         subject: CODE_WORDING[purpose].subject,
         text: loginCodeText(code, purpose),
         html: loginCodeHtml(code, purpose),
-        tag: purpose === "login" ? "connexion" : "verification",
+        tag: purpose === "login" ? "connexion" : purpose === "staff" ? "equipe" : "verification",
       }),
     sendNotification: (to, message) =>
       send(to, {

@@ -125,6 +125,17 @@
 - **Rôles et moindre privilège** : voir [back-office.md](back-office.md).
 - Départ d'un membre de l'équipe : désactivation immédiate et rotation des secrets auxquels il avait accès.
 
+**Mise en œuvre (étape 9, partie 1 ; `src/core/staff/`)** :
+- Connexion en trois temps : adresse professionnelle → code à 6 chiffres par email (10 min, 5 essais, usage unique ; adresse inconnue ou désactivée : même réponse, aucun email, jeton leurre) → code de l'application TOTP (RFC 6238, SHA-1, 30 s, ±1 pas).
+- Première connexion : la clé TOTP est générée côté serveur, gardée chiffrée dans la preuve en cours (`AuthToken.target`) et n'est enregistrée (`StaffUser.mfaSecret`, chiffré) qu'après un premier code juste.
+- **Anti-rejeu** : `StaffUser.mfaLastStep` ; un code déjà accepté ne rouvre jamais une session (mise à jour atomique).
+- Échecs : essais par preuve, plafond de 5 échecs TOTP par heure et par membre, puis blocage temporaire de l'adresse ; tout est journalisé (`security.otp_failed`, `security.blocked`).
+- Cookies de l'équipe distincts (`kpoda-staff*`), `HttpOnly`, `SameSite=Strict`, `__Host-` en production ; session de 8 h, durée absolue.
+- En production, `/admin` n'existe que sur l'hôte `ADMIN_HOST` (404 ailleurs) ; le cookie client (`__Host-`) n'y est jamais envoyé.
+- Désactiver un membre ou réinitialiser sa double authentification ferme toutes ses sessions ; motif obligatoire, journalisé. Il reste toujours au moins un super-administrateur actif.
+- Premier super-administrateur et secours (téléphone perdu du seul super-administrateur) : console du serveur uniquement (`pnpm kpoda equipe-ajout`, `equipe-2fa-reset`), journalisé `staff.console`.
+- Clés d'accès (*passkeys*) : prévues plus tard, en complément du TOTP.
+
 ---
 
 ## 5. Protection des données

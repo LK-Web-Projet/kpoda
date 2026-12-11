@@ -16,6 +16,7 @@ import {
   type SessionRecord,
   type TokenChannel,
   type TokenKind,
+  TOKEN_KINDS,
 } from "@/core/auth/types";
 import type { ConsentPurpose, ConsentStore } from "@/core/consent";
 import type { BlocklistWriter } from "@/core/security";
@@ -25,7 +26,8 @@ import type { Db } from "@/lib/db";
 const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 
-const TOKEN_KINDS: readonly TokenKind[] = ["login_code", "wa_login", "phone_verify", "email_verify"];
+// Liste unique, venue du noyau (TOKEN_KINDS) : une sorte de preuve ajoutée est relue partout.
+// Avant, une copie locale oubliait site_link : le lien « Ouvrir le site » du bot était refusé en base.
 const TOKEN_CHANNELS: readonly TokenChannel[] = ["email", "whatsapp"];
 
 type TokenRow = {
@@ -47,7 +49,7 @@ type TokenRow = {
 function toToken(row: TokenRow | null): AuthTokenRecord | null {
   if (!row) return null;
   // Une valeur inattendue (ex. contact_invite) n'est jamais traitée comme une preuve de connexion.
-  if (!TOKEN_KINDS.includes(row.kind as TokenKind) || !TOKEN_CHANNELS.includes(row.channel as TokenChannel)) {
+  if (!(TOKEN_KINDS as readonly string[]).includes(row.kind) || !TOKEN_CHANNELS.includes(row.channel as TokenChannel)) {
     return null;
   }
   return { ...row, kind: row.kind as TokenKind, channel: row.channel as TokenChannel };

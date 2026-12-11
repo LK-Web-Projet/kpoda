@@ -37,6 +37,54 @@
 
 ## Journal
 
+### 2026-12-09 · Étape 9, partie 1 : back-office, comptes de l'équipe, double authentification, journal d'audit
+**Type** : Fonctionnalité · Sécurité · Données
+**Commit** : non commité (branche `etape-9-backoffice`, créée depuis `etape-8-whatsapp`)
+
+**Quoi** :
+- **Noyau** `src/core/staff/` (nouveau) :
+  - `login.ts` : `requestStaffCode` (code par email ; adresse inconnue ou désactivée → même réponse, aucun email, jeton leurre), `verifyStaffCode`, `getStaffMfaChallenge`, `verifyStaffMfa` (TOTP, anti-rejeu, inscription à la première connexion), `validateStaffSession` (8 h, durée absolue), `logoutStaff`.
+  - `team.ts` : `listStaff`, `createStaff`, `updateStaff`, `setStaffActive`, `resetStaffMfa` (permission `team.manage`, motif obligatoire pour retirer un accès ou réinitialiser la 2FA, pas d'action sur soi-même, toujours un super-administrateur actif) ; `createStaffFromConsole`, `resetStaffMfaFromConsole` ; `listAudit` (permission `audit.read`, filtres contrôlés, pages de 50, prénoms des membres) et `AUDIT_ACTION_LABELS`.
+  - `types.ts` (contrats `StaffStore`, `StaffTotp`, `StaffDeps`), `memory-store.ts` (référence pour les tests).
+- **Sécurité** :
+  - `src/lib/crypto/totp.ts` : TOTP maison (RFC 6238, vérifié sur les vecteurs de la RFC), sans dépendance.
+  - `src/core/security/permissions.ts` : rôles, libellés, matrice des permissions, `can()`.
+  - Nouvelles actions d'audit `staff.logout`, `staff.mfa_enrolled`, `staff.create`, `staff.update`, `staff.deactivate`, `staff.reactivate`, `staff.mfa_reset` (motif obligatoire pour les trois dernières), `staff.console` (système).
+  - Nouvelles limites `staffCodeRequestPerEmailHour` et `staffMfaFailuresPerStaffHour`.
+  - `enforceWithAudit` et `registerFailure` (`src/core/auth/login-code.ts`) n'exigent plus que les limites, la liste de blocage et l'audit : la connexion de l'équipe applique exactement les mêmes protections que celle des clients.
+- **Base** : migration `20261209120000_backoffice_equipe` (`StaffUser.mfaLastStep`, index `StaffSession.staffId` et `AuditLog.createdAt`) ; stockage `src/lib/stores/staff.ts`.
+- **Serveur** : `src/server/staff/` (`deps`, `session` avec `getCurrentStaff` et `requireStaff(permission)`, `pending`) ; actions `src/server/actions/staff.ts` ; cookies `kpoda-staff`, `kpoda-staff-code`, `kpoda-staff-mfa` (`SameSite=Strict`) ; email de code avec l'objet « Code de connexion à l'administration ».
+- **Pages** :
+  - Les pages existantes passent dans le groupe protégé `src/app/admin/(espace)/`. Sa mise en page affiche l'en-tête (membre, rôle, déconnexion) et le menu filtré par rôle. Chaque page revérifie sa permission.
+  - Écrans de connexion : `/admin/connexion`, `/admin/connexion/code`, `/admin/connexion/double-authentification` (clé à recopier, bouton copier, lien d'ouverture de l'application sur téléphone).
+  - Nouvelle page `/admin/equipe`.
+  - `/admin/securite` devient le journal d'audit.
+- **Proxy** : en production, `/admin` n'est servi que sur l'hôte `ADMIN_HOST` (404 ailleurs, la racine de cet hôte mène à `/admin`). Sans cookie de l'équipe, redirection vers `/admin/connexion`.
+- **Console** : `pnpm kpoda equipe-ajout <email> <prénom> [RÔLE]`, `equipe-liste`, `equipe-2fa-reset <email>`.
+- **Tests** : `tests/core/staff.test.ts` (31 tests : vecteurs TOTP, matrice des permissions, énumération impossible, inscription, rejeu, blocage, sessions de 8 h, gestion de l'équipe, journal). Au total, 391 tests passent ; tsc et lint sont propres.
+- **Docs** : `pipeline.md` (étape 9 découpée en parties), `securite.md` 4.2 (mise en œuvre).
+
+**Pourquoi** : étape 9 de la pipeline. L'équipe doit pouvoir se connecter de façon sûre avant toute fiche client ou boîte de réception. Chaque action est tracée.
+
+**Correction au passage (bug existant)** : le stockage PostgreSQL de l'authentification gardait sa propre liste des sortes de preuves, sans `site_link`. Le lien « Ouvrir le site » envoyé par le bot était donc refusé en base réelle (les tests, en mémoire, ne le voyaient pas). Il n'existe plus qu'une seule liste, `TOKEN_KINDS`, dans `src/core/auth/types.ts`, relue par `src/lib/stores/auth.ts`.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `pnpm add qrcode` refusé par le mode automatique | Ajout de dépendance soumis à validation | Pas de QR code pour l'instant. L'écran affiche la clé groupée par 4 caractères, un bouton « Copier » et un lien `otpauth://` sur téléphone. QR code à ajouter si `qrcode` est installé. |
+| `git mv src/app/admin/utilisateurs …` : `Permission denied` | Dossier verrouillé par Windows (serveur de dev qui le surveille) | Déplacement fichier par fichier (`git mv` de chaque `page.tsx`), puis suppression des dossiers vides |
+| Appeler `adminSectionsFor()` depuis une page serveur | Une fonction exportée d'un module `"use client"` n'est, côté serveur, qu'une référence client, et ne peut pas être appelée | Liste des rubriques déplacée dans un module neutre, `src/components/kpoda/admin/sections.ts` |
+| Test `otpauth://` : `expected '/Kpoda Admin:…' to be '//totp/…'` | `new URL` range « totp » dans l'hôte | Test corrigé (`host` = `totp`, puis chemin) |
+| Capture à 420 px : texte coupé à droite | Largeur minimale de la fenêtre de Chrome sans interface | Capture dans un `iframe` de 390 px : l'affichage est correct |
+| `ADMIN_HOST` ajouté en double dans `.env.example` | La variable y figurait déjà (`admin.kpoda.bj`) | Doublon retiré, aucune modification du fichier |
+
+**Reste à faire / points d'attention** :
+- **Appliquer la migration** : `pnpm prisma migrate dev` (ou `deploy`). La base de développement est hébergée, donc je ne l'ai pas appliquée moi-même.
+- Créer le premier super-administrateur : `pnpm kpoda equipe-ajout <email professionnel> <prénom>`.
+- En production : renseigner `ADMIN_HOST`, et ajouter Cloudflare Access ou une liste d'IP devant l'hôte de l'administration (`securite.md`, 4.2).
+- La pagination du journal se fait par date : deux entrées de la même milliseconde à la limite d'une page peuvent être sautées (risque négligeable, à revoir si besoin).
+- Parties suivantes de l'étape 9 : fiche client, service client, exploitation.
+
 ### 2026-12-09 · Statistiques de dépenses : page « Mes dépenses » et récap par service
 **Type** : Fonctionnalité
 **Commit** : non commité (branche `etape-8-whatsapp`)
