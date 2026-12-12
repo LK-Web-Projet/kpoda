@@ -209,11 +209,21 @@ Découpée en trois parties (décision du 2026-12-07) :
 - [x] Dépannage : vérification forcée (cas d'usage, déclencheur « équipe »), déconnexion partout, suspension / réactivation, levée de blocage (motif obligatoire)
 - [ ] « Voir comme le client » (lecture seule, 30 min, motif)
 
+**Partie 3 – Service client** (2026-12-12)
+`src/core/support/`, `src/server/support/`, `src/app/admin/(espace)/support/`
+- [x] Boîte de réception : demandes à traiter, en attente du client, résolues ; priorité, ancienneté, filtres, indicateurs (délais, satisfaction, volume par catégorie)
+- [x] Demande : conversation lisible, contexte du client, réponse, catégorie, priorité, attribution, notes internes chiffrées ; chaque action est dans le journal d'audit, sans le contenu
+- [x] Passage bot ↔ humain : une réponse met le bot en pause (48 h au plus), « menu » le rappelle, « Résoudre » lui rend la main et demande 👍 / 👎
+- [x] Réponse sur le canal du client : WhatsApp, sinon modèle `reponse_support`, sinon email vérifié, sinon page Aide ; si un canal échoue, le suivant est essayé
+- [x] Page Aide : « Mes demandes » (réponses, suite de la conversation, satisfaction)
+- [x] Réponses types (modèles de départ ajoutés en un clic)
+- [x] Équipe prévenue par email : client en attente (1 par heure au plus), puis alerte à 4 h sans réponse (`support-sla`, de 8 h à 20 h)
+- [ ] Migration `20261212120000_service_client` appliquée à la base hébergée, **avant** de déployer le code
+- [ ] Modèle `reponse_support` validé par Meta ([whatsapp-meta.md](whatsapp-meta.md), section 4)
+- [ ] Emails reçus à une adresse de support et rattachés à une demande
+
 **Partie 4 – Exploitation**
 - [ ] Fournisseurs et leur santé, files de tâches, notifications, réglages, tableau de bord
-
-**Partie 3 – Service client**
-- [ ] Boîte de réception, passage bot ↔ humain, réponses types
 
 **Fini quand** : un conseiller reprend une conversation WhatsApp puis la rend au bot, et chaque action apparaît dans le journal d'audit.
 

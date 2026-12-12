@@ -1,7 +1,8 @@
 /**
  * Envoi des emails (documentation/idéé.md, section 5 : Brevo, derrière une interface).
  * - le code de connexion ;
- * - les rappels (à la personne, et à ses proches : avec « Ne plus recevoir »).
+ * - les rappels (à la personne, et à ses proches : avec « Ne plus recevoir ») ;
+ * - les réponses du service client, et les alertes à l'équipe qui les traite.
  *
  * - Brevo (API transactionnelle) dès que BREVO_API_KEY est renseignée ;
  * - sinon, en développement seulement : le message est affiché dans le terminal.
@@ -18,6 +19,10 @@ export interface EmailSender extends EmailNotificationSender {
   /** login : code de connexion ; verify : confirmer une nouvelle adresse (page « Mon profil ») ;
    * staff : connexion de l'équipe au back-office. */
   sendLoginCode(to: string, code: string, purpose?: CodePurpose): Promise<void>;
+  /** Réponse du service client ; la suite se passe sur la page Aide (cette adresse n'est pas lue). */
+  sendSupportReply(to: string, message: { readonly subject: string; readonly text: string }): Promise<void>;
+  /** Alerte à un membre de l'équipe, avec un lien vers le back-office. */
+  sendTeamNotice(to: string, message: { readonly subject: string; readonly text: string; readonly url: string }): Promise<void>;
 }
 
 /** L'objet de chaque email commence par « Kpoda · » : on reconnaît l'expéditeur d'un coup d'œil. */
@@ -73,6 +78,9 @@ function unsubscribeHeaders(unsubscribeUrl: string | undefined): Record<string, 
   return { "List-Unsubscribe": `<${oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
 }
 
+const supportReplyText = (text: string, appUrl: string) =>
+  `${text}\n\nPour nous répondre, ouvrez la page Aide de Kpoda (cet email n'est pas lu) :\n${appUrl}/aide`;
+
 function brevoSender(apiKey: string, from: { name: string; email: string }, appUrl: string): EmailSender {
   async function send(to: string, mail: { subject: string; text: string; html: string; tag: string; headers?: Record<string, string> }) {
     const response = await fetch("https://api.brevo.com/v3/smtp/email", {
@@ -118,6 +126,20 @@ function brevoSender(apiKey: string, from: { name: string; email: string }, appU
         html: summaryReportHtml(message.report, appUrl),
         tag: "resume",
       }),
+    sendSupportReply: (to, message) =>
+      send(to, {
+        subject: subjectOf(`Réponse à votre demande : ${message.subject}`),
+        text: notificationPlainText(supportReplyText(message.text, appUrl)),
+        html: notificationHtml(supportReplyText(message.text, appUrl), appUrl),
+        tag: "support",
+      }),
+    sendTeamNotice: (to, message) =>
+      send(to, {
+        subject: subjectOf(message.subject),
+        text: notificationPlainText(`${message.text}\n\n${message.url}`),
+        html: notificationHtml(`${message.text}\n\n${message.url}`, message.url),
+        tag: "equipe",
+      }),
   };
 }
 
@@ -135,6 +157,14 @@ function devConsoleSender(): EmailSender {
     async sendSummaryReport(to, message) {
       logger.warn("Email non envoyé (BREVO_API_KEY absente) : résumé affiché ici pour le développement", { destinataire: maskAddress(to) });
       console.info(`\n  ✉️  ${subjectOf(message.subject)}\n\n${notificationPlainText(summaryReportText(message.report))}\n`);
+    },
+    async sendSupportReply(to, message) {
+      logger.warn("Email non envoyé (BREVO_API_KEY absente) : réponse affichée ici pour le développement", { destinataire: maskAddress(to) });
+      console.info(`\n  ✉️  ${subjectOf(message.subject)}\n\n${message.text}\n`);
+    },
+    async sendTeamNotice(to, message) {
+      logger.warn("Email non envoyé (BREVO_API_KEY absente) : alerte affichée ici pour le développement", { destinataire: maskAddress(to) });
+      console.info(`\n  ✉️  ${subjectOf(message.subject)}\n\n${message.text}\n${message.url}\n`);
     },
   };
 }

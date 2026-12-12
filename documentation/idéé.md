@@ -763,7 +763,7 @@ model Message {                                 // toutes les conversations What
   id           String    @id @default(cuid())
   waMessageId  String?   @unique                // idempotence du webhook
   userId       String?
-  phoneHash    String
+  phoneHash    String?                          // vide pour un échange fait sur le site
   direction    String                           // in, out
   author       String                           // user, bot, staff
   staffId      String?
@@ -901,9 +901,13 @@ model SupportTicket {
   createdAt       DateTime   @default(now())
   firstResponseAt DateTime?
   resolvedAt      DateTime?
-  csat            Int?                          // satisfaction (1 à 5, ou 👍 / 👎)
+  csat            Int?                          // satisfaction : 5 (👍) ou 1 (👎)
+  waitingSince    DateTime?  @default(now())    // le client attend depuis… ; vide quand l'équipe a répondu
+  slaAlertedAt    DateTime?                     // équipe déjà prévenue de cette attente (support-sla)
   notes           TicketNote[]
   @@index([status, createdAt])
+  @@index([userId, createdAt])
+  @@index([assigneeId, status])
 }
 
 model TicketNote {                              // notes internes, invisibles du client
@@ -911,8 +915,9 @@ model TicketNote {                              // notes internes, invisibles du
   ticketId  String
   ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
   staffId   String
-  body      String
+  noteText  String                              // 🔒 note interne
   createdAt DateTime      @default(now())
+  @@index([ticketId, createdAt])
 }
 
 model CannedResponse {                          // réponses types
@@ -1096,7 +1101,6 @@ Code : `src/core/engines/` (moteurs purs), `src/core/use-cases/` (cas d'usage), 
 >   - une alerte part aussi sur WhatsApp au numéro `ADMIN_ALERT_PHONE`, au plus une par heure et par sujet.
 > - **Pas encore codé** :
 >   - `handle-inbound` et `send-welcome` : étape 8 ;
->   - `support-sla` : étape 9 ;
 >   - `analytics-refresh` : étape 10 ;
 >   - `nps-survey`.
 > - **Avant l'étape 8**, les messages partent en texte libre. Avec la vraie API, Meta exige des modèles approuvés hors de la fenêtre de 24 h ; les textes de `src/core/notifications/compose.ts` servent de base aux modèles de la section 11.5.

@@ -101,31 +101,34 @@ Matrice détaillée des permissions : `src/core/security/permissions.ts`, testé
 |---|---|
 | **WhatsApp** (principal) | Le client écrit « aide », « conseiller », ou touche **[🙋 Parler à un conseiller]** dans le menu du bot |
 | **Web** | Page **Aide** : FAQ + formulaire « Nous contacter » (le ticket est rattaché au compte) |
-| **Email** | `support@<domaine>`, rattaché au ticket si l'adresse est connue |
+| **Email** | Réponses de l'équipe envoyées par email quand WhatsApp n'est pas possible. Réception sur `support@<domaine>` : **pas encore faite** (demande un nom de domaine) |
 
 ### 4.2 Passage du bot à un humain
 ```
 Client : (touche « Parler à un conseiller »)
 Bot    : Je vous mets en relation avec un conseiller 🙋
          Décrivez votre problème en un message.
-         (Réponse en général sous 2 h, de 8 h à 20 h.)
-         → création du ticket, BotSession.mode = HUMAN
+         (Réponse en général sous 24 h ouvrées.)
+         → création du ticket, bot en pause (48 h au plus), email à l'équipe
 Agent  : répond depuis la boîte de réception de l'admin
          → message envoyé par l'API WhatsApp (dans la fenêtre de 24 h)
 Agent  : [Résoudre]
 Bot    : Votre demande est résolue ? [👍 Oui] [👎 Non]   → satisfaction enregistrée
-         → BotSession.mode = BOT
+         → le bot reprend la main
 ```
 - Tant que la conversation est en mode `HUMAN`, le bot **se tait** (sauf « menu » ou « stop »).
 - Si la fenêtre de 24 h est fermée quand l'agent répond, l'envoi passe par un modèle Utility (`reponse_support`) qui la rouvre.
-- En dehors des heures de support, le bot l'indique et donne l'heure de réponse probable.
+- Si ni le texte libre ni le modèle ne passent, la réponse part à l'adresse email vérifiée ; sinon elle attend sur la page Aide. Elle y est visible dans tous les cas.
+- Si tous les envois échouent, le message est marqué « non envoyé » et la demande reste à traiter.
+- Les messages écrits pendant la pause sont ajoutés à la demande ouverte, et l'équipe est prévenue par email (1 par heure au plus).
 
 ### 4.3 Boîte de réception (dans l'admin)
 - Liste des conversations : **ouvertes / en attente du client / résolues**, avec priorité et ancienneté.
-- **Attribution** à un agent, automatique (tour de rôle) ou manuelle.
+- **Attribution** : répondre à une demande sans responsable l'attribue ; sinon, à la main. Pas de tour de rôle automatique pour l'instant.
+- **Alerte** : 4 h sans réponse → email à l'équipe, une seule fois par attente, entre 8 h et 20 h (`support-sla`, tâche du worker).
 - **Panneau de contexte** à côté de la conversation : services du client, dernières synchronisations et erreurs, échéances, notifications récentes. Ainsi, 80 % des problèmes se comprennent sans poser de question.
 - **Réponses types** (`CannedResponse`), insérables d'un clic : « Où trouver ma référence », « Pourquoi ma facture n'est pas à jour »…
-- **Notes internes**, invisibles pour le client.
+- **Notes internes**, invisibles pour le client et chiffrées en base ; supprimées avec le compte.
 - **Catégories** : référence introuvable, facture non mise à jour, faux « réglée », paiement, bug, suggestion, données personnelles, autre.
 - **Indicateurs** : délai de première réponse, délai de résolution, satisfaction, volume par catégorie. Ils alimentent l'amélioration du produit : une catégorie qui grimpe signale un problème à corriger.
 

@@ -5,12 +5,15 @@ import { CategoryIcon } from "@/components/kpoda/category-icon";
 import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import { formatDayMonth } from "@/core/format";
 import { isAutomatic } from "@/core/providers/contract";
-import { SUPPORT_CATEGORIES, SUPPORT_MESSAGE_MAX } from "@/server/account/support";
-import { contactSupportAction } from "@/server/actions/account";
+import { myTickets, SUPPORT_CATEGORIES, SUPPORT_MESSAGE_MAX } from "@/core/support";
+import { contactSupportAction, rateSupportAction, replySupportAction } from "@/server/actions/account";
 import { requireMember } from "@/server/auth/session";
 import { providersOpenTo } from "@/server/services/catalog";
 import { providerHealth } from "@/server/services/health";
+import { supportDeps } from "@/server/support/deps";
 
 export const metadata: Metadata = { title: "Aide" };
 
@@ -81,6 +84,10 @@ export default function Page() {
         <Status />
       </Suspense>
 
+      <Suspense fallback={null}>
+        <MyTickets />
+      </Suspense>
+
       <section aria-labelledby="contact" className="flex flex-col gap-4 rounded-card bg-card p-4 ring-1 ring-border">
         <h2 id="contact" className="font-heading text-xl font-bold">
           Nous contacter
@@ -116,6 +123,83 @@ export default function Page() {
         </ActionForm>
       </section>
     </div>
+  );
+}
+
+const TICKET_STATE = {
+  open: { label: "Nous préparons la réponse", className: "bg-soon-bg text-soon" },
+  pending_user: { label: "Nous vous avons répondu", className: "bg-ok-bg text-ok" },
+  resolved: { label: "Terminée", className: "bg-muted text-foreground" },
+} as const;
+
+/** « Mes demandes » : questions posées au service client, réponses, suite, satisfaction. */
+async function MyTickets() {
+  const session = await requireMember();
+  const tickets = await myTickets(supportDeps(), session.userId);
+  if (tickets.length === 0) return null;
+  return (
+    <section aria-labelledby="demandes" className="flex flex-col gap-3">
+      <h2 id="demandes" className="font-heading text-xl font-bold">
+        Mes demandes
+      </h2>
+      <div className="flex flex-col gap-2">
+        {tickets.map((ticket) => {
+          const state = TICKET_STATE[ticket.status];
+          return (
+            // Ouverte d'office quand une réponse attend d'être lue.
+            <details key={ticket.id} open={ticket.status === "pending_user"} className="rounded-card bg-card px-4 py-3 ring-1 ring-border">
+              <summary className="flex min-h-12 cursor-pointer list-none flex-wrap items-center justify-between gap-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+                <span className="text-base font-semibold">
+                  {ticket.subject} <span className="text-sm font-normal text-muted-foreground">du {formatDayMonth(ticket.createdAt)}</span>
+                </span>
+                <span className={cn("rounded-full px-2.5 py-0.5 text-sm font-semibold", state.className)}>{state.label}</span>
+              </summary>
+              <div className="flex flex-col gap-4 pt-2 pb-1">
+                <ol className="flex flex-col gap-3">
+                  {ticket.messages.map((message) => (
+                    <li key={message.id} className={cn("flex flex-col gap-0.5", message.from === "me" ? "items-end" : "items-start")}>
+                      <p
+                        className={cn(
+                          "max-w-[90%] rounded-control px-3.5 py-2.5 text-base break-words whitespace-pre-line",
+                          message.from === "me" ? "bg-accent text-accent-foreground" : "bg-muted text-foreground",
+                        )}
+                      >
+                        {message.text}
+                      </p>
+                      <span className="text-sm text-muted-foreground">
+                        {message.from === "me" ? "Vous" : "Service client"} · {formatDayMonth(message.createdAt)}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+                {ticket.status === "resolved" && ticket.csat === null ? (
+                  <ActionForm action={rateSupportAction} hidden={{ ticketId: ticket.id }}>
+                    <p className="text-base font-semibold">Êtes-vous satisfait de la réponse ?</p>
+                    <div className="flex gap-2">
+                      <SubmitButton name="answer" value="oui" variant="secondary">
+                        👍 Oui
+                      </SubmitButton>
+                      <SubmitButton name="answer" value="non" variant="secondary">
+                        👎 Non
+                      </SubmitButton>
+                    </div>
+                  </ActionForm>
+                ) : null}
+                <ActionForm action={replySupportAction} hidden={{ ticketId: ticket.id }}>
+                  <Label htmlFor={`suite-${ticket.id}`} className="text-base font-semibold">
+                    {ticket.status === "resolved" ? "Encore besoin d'aide ?" : "Répondre"}
+                  </Label>
+                  <textarea id={`suite-${ticket.id}`} name="message" required minLength={2} maxLength={SUPPORT_MESSAGE_MAX} rows={3} className={field} />
+                  <SubmitButton variant="secondary" className="self-start" pendingLabel="Envoi…">
+                    Envoyer
+                  </SubmitButton>
+                </ActionForm>
+              </div>
+            </details>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 

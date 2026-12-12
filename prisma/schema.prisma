@@ -325,15 +325,15 @@ model Message {
   id          String    @id @default(cuid())
   waMessageId String?   @unique // idempotence du webhook
   userId      String?
-  phoneHash   String
+  phoneHash   String? // vide pour un échange fait sur le site (demande d'aide)
   direction   String // in, out
   author      String // user, bot, staff
   staffId     String?
   ticketId    String?
-  kind        String // text, interactive, button_reply, template, audio…
+  kind        String // text, interactive, button_reply, template, audio… ; email, web (service client)
   body        String? // 🔒 contenu (supprimé après 12 mois)
   intent      String? // intention reconnue (conservée pour l'analytics)
-  status      String? // sent, delivered, read, failed (messages sortants)
+  status      String? // queued, sent, delivered, read, failed (messages sortants)
   createdAt   DateTime  @default(now())
   processedAt DateTime?
 
@@ -515,11 +515,15 @@ model SupportTicket {
   createdAt       DateTime   @default(now())
   firstResponseAt DateTime?
   resolvedAt      DateTime?
-  csat            Int? // satisfaction (1 à 5, ou 👍 / 👎)
+  csat            Int? // satisfaction : 5 (👍) ou 1 (👎)
+  waitingSince    DateTime?  @default(now()) // le client attend une réponse depuis… ; vide quand l'équipe a répondu
+  slaAlertedAt    DateTime? // équipe déjà prévenue de cette attente (tâche support-sla)
 
   notes TicketNote[]
 
   @@index([status, createdAt])
+  @@index([userId, createdAt])
+  @@index([assigneeId, status])
 }
 
 model TicketNote {
@@ -527,8 +531,10 @@ model TicketNote {
   ticketId  String
   ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
   staffId   String
-  text      String // « body » est réservé à Message.body, chiffré (src/lib/crypto/fields.ts)
+  noteText  String // 🔒 note interne, invisible du client
   createdAt DateTime      @default(now())
+
+  @@index([ticketId, createdAt])
 }
 
 model CannedResponse {

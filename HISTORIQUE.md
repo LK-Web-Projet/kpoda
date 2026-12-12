@@ -37,6 +37,62 @@
 
 ## Journal
 
+### 2026-12-12 · Étape 9, partie 3 : service client
+**Type** : Fonctionnalité · Données · Sécurité
+**Commit** : non commité
+
+**Quoi** :
+- **Back-office** (`/admin/support`) : boîte de réception, page d'une demande (conversation, contexte du client, réponse, notes, catégorie, priorité, attribution), réponses types.
+- **Client** : section « Mes demandes » sur la page Aide ; réponses reçues sur WhatsApp, par email ou sur le site.
+- **Bot** : en pause pendant qu'un conseiller répond ; « menu » le rappelle ; 👍 / 👎 à la fin.
+- **Équipe** : email quand un client attend, alerte après 4 h sans réponse (tâche `support-sla`).
+- **Code** : noyau `src/core/support/`, accès base `src/lib/stores/support.ts`, branchement `src/server/support/deps.ts`. `src/server/account/support.ts` est supprimé (remplacé).
+- **Base** : migration `20261212120000_service_client` (`SupportTicket.waitingSince` et `slaAlertedAt`, `TicketNote.text` → `noteText` chiffré, `Message.phoneHash` facultatif, 3 index).
+
+**Pourquoi** : les demandes d'aide étaient enregistrées, mais personne ne pouvait y répondre depuis l'application.
+
+**Choix retenus** :
+- La réponse suit le canal de la demande ; si un canal échoue, le suivant est essayé. Le client retrouve toujours la réponse sur la page Aide.
+- Répondre attribue la demande. Pas de tour de rôle automatique.
+- Le journal d'audit note les actions, jamais le contenu des messages.
+- L'export des données contient les échanges ; supprimer un compte supprime aussi les notes internes.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Fiche client : les messages s'affichaient en JSON brut | Le contenu est enregistré sous forme structurée | `readableMessage` (`src/core/support/messages.ts`) |
+| Zone de réponse trop basse sur une longue conversation | Tous les anciens échanges étaient affichés | Échanges d'avant la demande repliés |
+| Une base locale vide était nécessaire pour les essais | Le `.env` local pointe sur la base hébergée | PostgreSQL embarqué et jetable (PGlite), clés fictives |
+
+**Vérifié** : 426 tests, types et lint sans erreur, build de production, les 13 migrations sur une base vide, parcours complet (base jetable, envois simulés) et pages dans Chrome (ordinateur et 390 px).
+**Non vérifié** : vrais envois WhatsApp et email de ces nouveaux messages ; tâche `support-sla` dans le vrai worker.
+
+**Reste à faire / points d'attention** :
+- **Appliquer la migration avant de déployer** : `pnpm db:deploy` avec le port 5432. Sans elle, les demandes d'aide échouent avec le nouveau code.
+- Ajouter les réponses types de départ (bouton « Les ajouter »).
+- Faire valider le modèle `reponse_support` par Meta.
+- L'alerte à 4 h a besoin du worker, qui ne tourne pas sur Vercel.
+- Code de connexion à l'administration « envoyé » mais non reçu sur Vercel : l'adresse saisie n'était pas celle d'un membre de l'équipe (la réponse est volontairement identique). Utiliser la bonne adresse, ou `pnpm kpoda equipe-ajout`.
+
+### 2026-12-12 · Production : base Supabase par le pooler, tous les fournisseurs actifs
+**Type** : Configuration · Données
+**Commit** : non commité (historique seulement, aucun code modifié)
+
+**Quoi** : les 8 fournisseurs du registre sont passés en `ACTIVE` dans la base Supabase (`pnpm kpoda activer tous`) : SBEE, SONEB, CANALBOX, LOYER, SCOLARITE, TONTINE, ABONNEMENT, AUTRE.
+**Pourquoi** : les services doivent être visibles de tous les clients, et plus seulement des testeurs (BETA).
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `Configuration manquante en production : TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY` (Vercel) | Clés absentes des variables Vercel | Clés Turnstile ajoutées, puis redéploiement |
+| `Can't reach database server at db.….supabase.co` (Vercel et en local) | L'adresse directe de Supabase n'existe qu'en IPv6 ; Vercel sort en IPv4 | Passer par le pooler Supabase |
+| `prisma migrate status` ne répond pas | `DATABASE_URL` sur le port 6543 (mode transaction) | Port 5432 (mode session) pour les migrations et le worker |
+| `curl` : échec TLS sur `*.service-public.bj` | Propre au `curl` de Windows | Aucun souci pour l'application : Node reçoit 200 sur les pages de paiement SBEE et SONEB |
+
+**Reste à faire / points d'attention** :
+- `/admin` répond 404 en production tant que `ADMIN_HOST` ne désigne pas un domaine dédié. Ne pas y mettre le domaine du site client : `src/proxy.ts` y redirige toutes les pages vers `/admin`.
+- Le worker (vérifications et rappels) ne tourne pas sur Vercel : à héberger à part.
+
 ### 2026-12-11 · Build Vercel : client Prisma généré pendant le build, Node 24
 **Type** : Configuration
 **Commit** : non commité

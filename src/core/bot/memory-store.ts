@@ -32,6 +32,14 @@ export function createMemoryBotSessionStore(): MemoryBotSessionStore {
       const s = sessions.get(phoneHash);
       if (s) sessions.set(phoneHash, { ...s, windowEndsAt });
     },
+    async release(phoneHash) {
+      const s = sessions.get(phoneHash);
+      if (s?.mode === "human") sessions.set(phoneHash, { ...s, mode: "bot" });
+    },
+    async windowOpen(phoneHash, now) {
+      const s = sessions.get(phoneHash);
+      return s !== undefined && s.windowEndsAt.getTime() > now.getTime();
+    },
     setMode(phoneHash, mode) {
       const s = sessions.get(phoneHash);
       if (s) sessions.set(phoneHash, { ...s, mode });

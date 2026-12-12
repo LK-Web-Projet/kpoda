@@ -23,6 +23,12 @@ export const AUDIT_ACTIONS = {
   "user.suspend": { actor: "staff", reasonRequired: true },
   "data.export": { actor: "staff", reasonRequired: true },
   "data.delete": { actor: "staff", reasonRequired: true },
+  // Service client : la cible est la demande ; jamais de contenu dans le journal.
+  "ticket.view": { actor: "staff", reasonRequired: false },
+  "ticket.reply": { actor: "staff", reasonRequired: false },
+  "ticket.update": { actor: "staff", reasonRequired: false },
+  "ticket.note": { actor: "staff", reasonRequired: false },
+  "support.canned_update": { actor: "staff", reasonRequired: false },
   "provider.update": { actor: "staff", reasonRequired: false },
   "setting.update": { actor: "staff", reasonRequired: false },
   "staff.login": { actor: "staff", reasonRequired: false },

@@ -57,10 +57,19 @@ export const CONTACT_STATUS: Record<string, { label: string; tone: ChipTone }> =
 };
 
 export const TICKET_STATUS: Record<string, { label: string; tone: ChipTone }> = {
-  open: { label: "Ouvert", tone: "soon" },
+  open: { label: "À traiter", tone: "soon" },
   pending_user: { label: "En attente du client", tone: "neutral" },
-  resolved: { label: "Résolu", tone: "ok" },
+  resolved: { label: "Terminée", tone: "ok" },
 };
+
+export const TICKET_PRIORITY: Record<"high" | "normal" | "low", { label: string; tone: ChipTone }> = {
+  high: { label: "Urgente", tone: "late" },
+  normal: { label: "Normale", tone: "neutral" },
+  low: { label: "Peu urgente", tone: "neutral" },
+};
+
+/** Par où une demande d'aide est arrivée. */
+export const TICKET_CHANNELS: Record<string, string> = { web: "site", whatsapp: "WhatsApp", email: "email" };
 
 export const EVENT_TYPES: Record<string, string> = {
   monthly_summary: "Résumé du mois",

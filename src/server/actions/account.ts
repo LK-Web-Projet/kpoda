@@ -19,17 +19,17 @@ import {
   updateReceptionChannels,
   updateReminderSettings,
 } from "@/core/profile";
-import { enforce } from "@/core/security";
+import { openTicketFromSite, rateTicket, replyFromSite, SUPPORT_MESSAGE_MAX } from "@/core/support";
 import { ValidationError } from "@/core/errors";
 import { isWhatsAppEnabled, WHATSAPP_PAUSED } from "@/lib/whatsapp-pause";
 import { DELETE_CONFIRMATION, deleteUserAccount } from "@/server/account/data-rights";
-import { openSupportTicket, SUPPORT_CATEGORIES, SUPPORT_MESSAGE_MAX, type SupportCategory } from "@/server/account/support";
 import { COOKIES } from "@/server/auth/cookies";
 import { authDeps } from "@/server/auth/deps";
 import { requestContext } from "@/server/auth/request";
 import { profileDeps, serviceDeps } from "@/server/services/deps";
+import { noticeCustomerWaiting, supportDeps } from "@/server/support/deps";
 import { whatsAppLink } from "@/server/whatsapp-link";
-import { type ActionState, memberSession, text, toActionState } from "./helpers";
+import { type ActionState, idFrom, memberSession, text, toActionState } from "./helpers";
 
 // ───────────────────────────── Numéro WhatsApp ─────────────────────────────
 
@@ -225,26 +225,50 @@ export async function completeOnboardingAction(_prev: ActionState, formData: For
 
 // ───────────────────────────── Nous contacter ─────────────────────────────
 
-/** Caractères de contrôle remplacés par une espace (retours à la ligne gardés). */
-function withoutControlChars(value: string): string {
-  return [...value].map((c) => (c === "\n" || (c >= " " && c !== "\u007f") ? c : " ")).join("");
-}
-
 export async function contactSupportAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   try {
     const session = await memberSession();
-    const category = text(formData, "category", 40) ?? "";
-    const message = withoutControlChars(text(formData, "message", SUPPORT_MESSAGE_MAX + 1) ?? "").trim();
-    if (!(category in SUPPORT_CATEGORIES)) throw new ValidationError("Choisissez le sujet de votre demande.", "category");
-    if (message.length < 10) throw new ValidationError("Décrivez votre demande en quelques mots (10 caractères au moins).", "message");
-    if (message.length > SUPPORT_MESSAGE_MAX) throw new ValidationError(`${SUPPORT_MESSAGE_MAX} caractères au plus.`, "message");
-    const now = new Date();
-    await enforce(serviceDeps().rateLimits, [["supportTicketPerUserDay", session.userId]], now);
-    await openSupportTicket({ userId: session.userId, category: category as SupportCategory, message, now });
-    await track(serviceDeps().analytics, "support.contacted", { category, via: "web" }, { source: "web", userId: session.userId, now });
-    return { ok: "Message envoyé. Le service client vous répond sous 24 h ouvrées, sur WhatsApp ou par email." };
+    await openTicketFromSite(supportDeps(), {
+      userId: session.userId,
+      category: text(formData, "category", 40) ?? "",
+      message: text(formData, "message", SUPPORT_MESSAGE_MAX + 1) ?? "",
+    });
+    await noticeCustomerWaiting(new Date());
+    refresh();
+    return { ok: "Message envoyé. Le service client vous répond sous 24 h ouvrées. La réponse s'affichera aussi sur cette page." };
   } catch (error) {
     return toActionState(error, "nous contacter");
+  }
+}
+
+/** « Mes demandes » : répondre au service client. */
+export async function replySupportAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const ticketId = idFrom(formData, "ticketId");
+  if (!ticketId) return { error: "Demande introuvable." };
+  try {
+    const session = await memberSession();
+    await replyFromSite(supportDeps(), { userId: session.userId, ticketId, message: text(formData, "message", SUPPORT_MESSAGE_MAX + 1) ?? "" });
+    await noticeCustomerWaiting(new Date());
+    refresh();
+    return { ok: "Message envoyé." };
+  } catch (error) {
+    return toActionState(error, "répondre au service client");
+  }
+}
+
+/** « Mes demandes » : satisfait ou non, une fois la demande terminée. */
+export async function rateSupportAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const ticketId = idFrom(formData, "ticketId");
+  if (!ticketId) return { error: "Demande introuvable." };
+  try {
+    const session = await memberSession();
+    const satisfied = formData.get("answer") === "oui";
+    await rateTicket(supportDeps(), { userId: session.userId, ticketId, satisfied });
+    await track(serviceDeps().analytics, "support.rated", { satisfied, via: "web" }, { source: "web", userId: session.userId, now: new Date() });
+    refresh();
+    return { ok: "Merci pour votre réponse 🙏" };
+  } catch (error) {
+    return toActionState(error, "satisfaction");
   }
 }
 

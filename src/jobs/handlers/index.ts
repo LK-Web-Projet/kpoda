@@ -24,6 +24,8 @@ import { getConfig } from "@/lib/config";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { countAuditActions, providerRunStats, purgeExpiredData } from "@/lib/stores/automation";
+import { alertOverdueTickets } from "@/core/support";
+import { emailSupportTeam, supportDeps } from "@/server/support/deps";
 import { raiseAlerts } from "../alerts";
 import { automationDeps, notificationDeps } from "../deps";
 
@@ -141,6 +143,20 @@ export const JOBS: readonly JobDefinition[] = [
       const counts = await countAuditActions(db, WATCHED_ACTIONS, new Date(now.getTime() - SECURITY_WINDOW_MS));
       return { alerts: await raiseAlerts(securityAlerts(counts), now) };
     },
+  },
+  {
+    // Demandes d'aide sans réponse depuis 4 h (en journée) : email à l'équipe, et alerte d'astreinte.
+    name: "support-sla",
+    cron: "*/15 * * * *",
+    expireInSeconds: 120,
+    retryLimit: 0,
+    run: async () => ({
+      ...(await alertOverdueTickets(supportDeps(), async ({ count, oldestHours }) => {
+        const text = `${count} demande${count > 1 ? "s" : ""} de client sans réponse (la plus ancienne depuis ${oldestHours} h).`;
+        await emailSupportTeam({ subject: "Des clients attendent une réponse", text });
+        await raiseAlerts([{ key: "support:sla", message: text }], new Date());
+      })),
+    }),
   },
   {
     name: "provider-health",

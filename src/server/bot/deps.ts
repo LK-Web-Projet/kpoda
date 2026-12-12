@@ -8,15 +8,16 @@ import { acceptSignupConsents, hasAcceptedCurrentTerms } from "@/core/consent";
 import { track } from "@/core/analytics";
 import { updateProfile } from "@/core/profile";
 import { providers } from "@/core/providers/registry";
+import { SUPPORT_CATEGORIES } from "@/core/support";
 import { getConfig } from "@/lib/config";
 import { phoneIndex } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { prismaBotSessionStore } from "@/lib/stores/bot";
 import { isWhatsAppEnabled } from "@/lib/whatsapp-pause";
 import { deleteUserAccount } from "@/server/account/data-rights";
-import { openSupportTicket } from "@/server/account/support";
 import { authDeps } from "@/server/auth/deps";
 import { profileDeps, serviceDeps } from "@/server/services/deps";
+import { noticeCustomerWaiting, supportDeps } from "@/server/support/deps";
 
 const byOrder = [...providers].sort((a, b) => a.defaultSortOrder - b.defaultSortOrder);
 
@@ -28,7 +29,9 @@ export function botDeps(): BotDeps {
     profile: profileDeps(),
     account: {
       async openSupportTicket(userId, message) {
-        await openSupportTicket({ userId, category: "other", message, now: new Date(), channel: "whatsapp" });
+        const now = new Date();
+        await supportDeps().store.create({ userId, channel: "whatsapp", category: "other", subject: SUPPORT_CATEGORIES.other, firstMessage: message, now });
+        await noticeCustomerWaiting(now);
       },
       async deleteAccount(userId) {
         const now = new Date();

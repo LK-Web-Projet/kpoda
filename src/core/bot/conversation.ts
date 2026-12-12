@@ -81,8 +81,9 @@ export async function handleBotMessage(
   const stored = await deps.sessions.get(input.phoneHash);
   const live = stored && stored.expiresAt.getTime() > now.getTime() ? stored : null;
   // Conversation confiée à un conseiller : le bot se tait (au plus 48 h, ou jusqu'à ce que le
-  // back-office rende la main). Les messages restent enregistrés pour le conseiller.
-  if (live?.mode === "human") {
+  // back-office rende la main). Les messages restent enregistrés pour le conseiller. Seul « menu »
+  // rappelle le bot : la personne n'est jamais privée de ses factures en attendant une réponse.
+  if (live?.mode === "human" && !asksForMenu(input.message)) {
     await deps.sessions.openWindow(input.phoneHash, new Date(now.getTime() + SERVICE_WINDOW_MS));
     return [];
   }
@@ -114,6 +115,11 @@ export async function handleBotMessage(
   );
   if (result.handOverUntil) await deps.sessions.handOver(input.phoneHash, result.handOverUntil);
   return result.replies;
+}
+
+/** « menu », écrit seul ou choisi dans la liste. */
+function asksForMenu(input: BotInput): boolean {
+  return input.kind === "choice" ? input.id === MAIN_IDS.menu : normalizeText(input.text) === "menu";
 }
 
 async function step(t: Turn): Promise<AccountStep> {
