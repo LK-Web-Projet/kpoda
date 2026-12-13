@@ -15,7 +15,15 @@ export const WORKER_SILENCE_MS = 5 * 60_000;
 const LIST_LIMIT = 30;
 
 /** never : jamais lancé sur cette base. */
-export type WorkerState = { readonly status: "running" | "stopped" | "never"; readonly lastActivityAt: Date | null };
+export type WorkerState = {
+  readonly status: "running" | "stopped" | "never";
+  readonly lastActivityAt: Date | null;
+  /** « alarm » : sans worker, la base réveille Kpoda toutes les 15 minutes. */
+  readonly by?: "alarm";
+};
+
+export const isWorkerActive = (lastActivityAt: Date | null, now: Date) =>
+  lastActivityAt !== null && now.getTime() - lastActivityAt.getTime() <= WORKER_SILENCE_MS;
 
 export type QueueSummary = { readonly worker: WorkerState; readonly queues: readonly QueueRow[] };
 
@@ -23,8 +31,9 @@ export type QueueSummary = { readonly worker: WorkerState; readonly queues: read
 export async function queueSummary(queue: JobQueue, now: Date): Promise<QueueSummary> {
   const overview = await queue.overview(new Date(now.getTime() - DAY_MS));
   if (!overview) return { worker: { status: "never", lastActivityAt: null }, queues: [] };
-  const { lastActivityAt, queues } = overview;
-  const status = !lastActivityAt ? "never" : now.getTime() - lastActivityAt.getTime() <= WORKER_SILENCE_MS ? "running" : "stopped";
+  const { lastActivityAt, queues, by } = overview;
+  if (by === "alarm") return { worker: { status: "running", lastActivityAt, by }, queues };
+  const status = !lastActivityAt ? "never" : isWorkerActive(lastActivityAt, now) ? "running" : "stopped";
   return { worker: { status, lastActivityAt }, queues };
 }
 
@@ -59,9 +68,15 @@ export async function getJobBoard(deps: Pick<OpsDeps, "queue" | "services">, act
     jobs: JOB_NAMES.map((name) => {
       const { cron, label, detail } = JOB_CATALOG[name];
       const queue = queues.find((q) => q.name === name) ?? null;
-      return { name, label, detail, queue, nextRunAt: cron ? nextRun(cron, now) : null, runnable: canRunByHand(name) && queue !== null };
+      return { name, label, detail, queue, nextRunAt: cron ? nextPass(cron, worker, now) : null, runnable: canRunByHand(name) && queue !== null };
     }),
   };
+}
+
+/** Sans worker, une tâche attend le passage suivant : quart d'heure à partir de son horaire. */
+function nextPass(cron: string, worker: WorkerState, now: Date): Date {
+  const at = nextRun(cron, now);
+  return worker.by === "alarm" ? nextRun("*/15 * * * *", new Date(at.getTime() - 1)) : at;
 }
 
 function requireJob(name: string): JobName {
@@ -79,13 +94,13 @@ async function auditJob(
   await recordAudit(deps.services.audit, { action, actorType: "staff", actorId: actor.id, targetType: "job", targetId: name, ipHash: context.ipHash });
 }
 
-/** Lance une tâche planifiée sans attendre son heure (elle est faite par le worker, dès qu'il tourne). */
+/** Lance une tâche planifiée sans attendre son heure (elle est faite par le worker, dès qu'il tourne, ou au prochain réveil). */
 export async function runJobNow(
   deps: Pick<OpsDeps, "queue" | "services">,
   actor: StaffActor,
   input: { name: string },
   context: Pick<StaffRequestContext, "ipHash">,
-): Promise<{ worker: WorkerState["status"] }> {
+): Promise<{ worker: WorkerState["status"]; by?: "alarm" }> {
   assertCan(actor, "jobs.manage");
   const name = requireJob(input.name);
   if (!canRunByHand(name)) throw new ValidationError("Cette tâche ne se lance pas à la main.");
@@ -95,7 +110,7 @@ export async function runJobNow(
   }
   if (!(await deps.queue.send(name))) throw new ConflictError("Cette tâche attend déjà son tour.", `${name} déjà en attente`);
   await auditJob(deps, actor, "job.run", name, context);
-  return { worker: worker.status };
+  return { worker: worker.status, ...(worker.by ? { by: worker.by } : {}) };
 }
 
 const JOB_ID = /^[0-9a-f-]{36}$/;

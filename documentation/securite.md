@@ -185,6 +185,7 @@ Table `AuditLog` **en ajout seul** : un déclencheur SQL refuse toute modificati
 
 ## 6. WhatsApp
 
+- **Réveil automatique** (`/api/reveil`) : secret aléatoire de 256 bits, gardé dans le coffre de la base et changé à chaque activation ; Kpoda n'en connaît que l'empreinte, comparée à temps constant. Sans le bon secret : 404. Un appel en double ne fait rien de plus (verrou).
 - **Signature du webhook** `X-Hub-Signature-256` vérifiée avec `WA_APP_SECRET`, en comparaison à temps constant, **avant toute lecture du contenu**. Si la signature est invalide : 401 et entrée dans le journal d'audit.
 - **Idempotence** sur l'identifiant du message (Meta peut renvoyer un message plusieurs fois) ; un message enregistré n'est traité qu'une fois (ligne réservée avant traitement), même si le worker le reprend.
 - **Contenu des messages** chiffré (`Message.body`) ; celui des messages techniques (codes de connexion, numéro, invitation, STOP) est effacé une fois traité ; rien n'est gardé pour un numéro sans compte.

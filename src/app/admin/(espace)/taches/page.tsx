@@ -29,6 +29,7 @@ const RESULT_LABELS: Record<string, string> = {
   alerts: "alertes",
   providers: "fournisseurs",
   overdue: "en retard",
+  postponed: "remis au prochain passage",
   openDues: "factures à payer",
 };
 const SKIPPED: Record<string, string> = {
@@ -56,7 +57,7 @@ export default async function Page() {
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <h1 className="font-heading text-3xl font-extrabold">Tâches</h1>
-          <p className="text-base text-muted-foreground">Ce que le worker fait tout seul : vérifier les factures, envoyer les rappels.</p>
+          <p className="text-base text-muted-foreground">Ce que Kpoda fait tout seul : vérifier les factures, envoyer les rappels.</p>
         </div>
         <Link href="/admin/taches" prefetch={false} className={buttonVariants({ variant: "secondary", size: "sm" })}>
           <RefreshCw aria-hidden />
@@ -70,6 +71,7 @@ export default async function Page() {
         </p>
         <p className="text-[0.9375rem] text-muted-foreground">
           {lastSeen(board.worker)}
+          {board.worker.by === "alarm" ? " Le worker ne tourne pas : la base réveille Kpoda toutes les 15 minutes pour faire son travail." : ""}
           {board.worker.status === "running" ? "" : " Tant qu'il est arrêté, rien n'est vérifié automatiquement et aucun rappel ne part."}
         </p>
       </section>
@@ -121,6 +123,7 @@ function JobLine({ job }: { job: JobBoardItem }) {
           {job.nextRunAt ? ` · horaire suivant : ${formatAdminDateTime(job.nextRunAt)}` : ""}
         </p>
         {result ? <p className="text-sm">{result}</p> : null}
+        {last?.error ? <p className="text-sm break-words text-late">{last.error}</p> : null}
       </div>
       {job.runnable ? (
         <ActionForm action={runJobAction} hidden={{ name: job.name }} className="sm:max-w-64">

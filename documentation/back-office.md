@@ -83,6 +83,7 @@ Matrice détaillée des permissions : `src/core/security/permissions.ts`, testé
 
 ### 3.5 Tâches et files
 > **En place** (`src/core/ops/jobs.ts`). Le worker est dit « En marche » s'il a terminé une tâche depuis moins de 5 minutes.
+> Sans worker, le réveil automatique fait le même travail (pipeline, étape 9 quater) : la page l'indique, et « Lancer » fait partir la tâche au prochain passage.
 > Les horaires viennent de `job-catalog.ts`, seule source pour le worker et pour l'affichage.
 
 - Files pg-boss : en attente, en cours, en échec ; détail d'une erreur ; relancer ou annuler.

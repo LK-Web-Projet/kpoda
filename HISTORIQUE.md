@@ -37,9 +37,38 @@
 
 ## Journal
 
+### 2026-12-13 · Étape 9 quater, partie 2 : le réveil automatique sans worker
+**Type** : Fonctionnalité · Données · Sécurité · Documentation
+**Commit** : non commité
+
+**Quoi** : toutes les 15 minutes, la base hébergée appelle Kpoda, qui fait le travail du worker : vérifier les factures, créer les échéances manuelles, préparer et envoyer les rappels, surveiller, effacer les données anciennes.
+- Décision et ordre des tâches : `src/core/automation/alarm.ts`. Ce sont celles du worker, sans copie (`src/jobs/handlers`).
+- Adresse protégée : `src/app/api/reveil/route.ts`. Elle répond tout de suite et travaille ensuite.
+- Commande : `pnpm reveil activer <adresse>`, `couper`, `etat` (`scripts/reveil.ts`).
+- Back-office : « Réveil automatique » à la place de « Worker arrêté », résultat et erreur de chaque tâche, « Lancer » au prochain passage.
+
+**Pourquoi** : le worker demande un serveur permanent, pas encore en place. Sans lui, aucun rappel ne partait et les factures n'étaient vérifiées qu'à l'ouverture de l'application.
+
+**Choix retenus** :
+- Le secret est tiré au hasard par la commande et gardé dans le coffre de la base ; Kpoda n'en garde que l'empreinte. Aucune clé à ajouter chez l'hébergeur du site.
+- Le worker garde la priorité : s'il tourne, le réveil ne fait rien ; s'il s'arrête, le réveil reprend. Rien à couper à la main.
+- Une tâche est due d'après son dernier succès : un passage manqué ou un échec est rattrapé tout seul.
+- Les liens des messages viennent de `APP_URL` : si ce n'est pas l'adresse appelée, rien ne part.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| L'hébergeur du site arrête un travail trop long | Durée limitée par appel | Passages de moins d'une minute ; les vérifications restantes attendent le suivant |
+| Les tâches planifiées de l'hébergeur ne passent qu'une fois par jour | Limite de l'offre gratuite | L'horaire est donné par la base (`pg_cron`) |
+| En production, aucun rappel par email ne pouvait partir quand WhatsApp était en pause sans ses clés (`WhatsApp Cloud API non configurée en production.`) | L'envoi WhatsApp était préparé d'abord, et son refus arrêtait toute la tâche, worker compris | WhatsApp en pause refuse seulement au moment d'écrire (`src/channels/whatsapp/client.ts`) ; trouvé par l'essai de bout en bout, test ajouté |
+
+**Vérifié** : 512 tests (dont 14 nouveaux), types, lint, build de production. Serveur de production d'essai sur une base jetable, envois captés : sans secret ou avec un mauvais, 404 ; deux appels en même temps, un seul passage (1,3 s) ; un email par personne ; toutes les tâches refaites, aucun doublon. Commande `reveil` essayée sur une imitation de la base hébergée (activer, refus du site, changement de secret, couper).
+**Migration** : `20261213230000_reveil` (une table ajoutée), appliquée à la base hébergée le 2026-12-13 ; garde-fous relus ensuite, tous au vert
+**Reste à faire** : après le déploiement, `pnpm reveil activer` avec l'adresse du site ; puis partie 3 (notifications sur le téléphone).
+
 ### 2026-12-13 · Étape 9 quater, partie 1 : la cloche des notifications
 **Type** : Fonctionnalité · Données · Documentation
-**Commit** : non commité
+**Commit** : `e8c5d3d` – add: Étape 9 quater, partie 1 : la cloche des notifications
 
 **Quoi** : une cloche en haut à droite, sur toutes les pages, avec le nombre de nouvelles.
 - Page « Notifications » : nouvelle facture, date limite proche, retard, facture réglée, abonnement, partages avec les proches, sur 30 jours. Un clic ouvre la facture (`src/core/use-cases/inbox.ts`, `src/app/(app)/notifications/page.tsx`).
@@ -64,7 +93,7 @@
 | Un message « facture réglée » pouvait partir alors que la facture était de nouveau à payer | L'envoi ne revérifiait pas ce cas | Règle commune à la cloche et aux messages (`isStillTrue`) |
 
 **Vérifié** : 498 tests (dont 12 nouveaux), types, lint, build de production ; migration sur une base jetable, sans écart avec le schéma ; dans Chrome, sur téléphone, tablette et ordinateur : pastille, liste, ouverture d'une facture, pastille effacée. Deux comptes servis en même temps : aucun mélange entre leurs listes.
-**Migration** : `20261213220000_cloche` (une colonne ajoutée), à appliquer à la base hébergée **avant** le déploiement.
+**Migration** : `20261213220000_cloche` (une colonne ajoutée), appliquée à la base hébergée le 2026-12-13 ; garde-fous relus ensuite, tous au vert.
 **Reste à faire** : partie 2 (réveil automatique sans worker), partie 3 (notifications sur le téléphone).
 
 ### 2026-12-13 · Kpoda s'installe comme une application (PWA)

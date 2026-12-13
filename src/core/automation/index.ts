@@ -79,5 +79,6 @@ export async function produceDailyReminders(deps: AutomationDeps, onError?: (id:
   return eachAccount(await deps.store.listAccountsWithOpenDues(), async (id) => (await scanReminders(deps.services, id)).eventsCreated, onError);
 }
 
+export * from "./alarm";
 export * from "./retention";
 export * from "./watch";

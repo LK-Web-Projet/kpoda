@@ -1083,6 +1083,8 @@ Code : `src/core/engines/` (moteurs purs), `src/core/use-cases/` (cas d'usage), 
 
 **Heures silencieuses** : aucun message entre 20:00 et 08:00 (heure du Bénin), sauf une réponse directe à un message du client.
 
+> **Sans worker (étape 9 quater, 2026-12-13)** : la base hébergée réveille Kpoda toutes les 15 minutes (`/api/reveil`) et les mêmes tâches sont faites par le site, en moins d'une minute par passage. Environ 1 000 vérifications par jour et par fournisseur : au-delà, il faut le worker.
+
 > **Mise en œuvre (étape 7, 2026-12-04)** : code dans `src/core/automation`, `src/core/notifications` et `src/jobs` ; lancement par `pnpm worker`.
 > - **Une seule tâche d'envoi** : `dispatch-events` et `send-summary` sont réunis dans `dispatch-notifications`, lancée toutes les 15 min.
 >   - Chaque personne reçoit ses messages à partir de l'**heure des messages** choisie dans ses réglages, et jusqu'à 20 h. Ce qui arrive après 20 h attend le lendemain, à son heure.
@@ -1643,7 +1645,7 @@ L'ordre de réalisation complet, étape par étape, avec le critère « **Fini q
 | 9 | Back-office et service client | À faire |
 | 9 bis | Partage des services avec les proches | Code fait (2026-12-13) ; envois en attente du worker en ligne |
 | 9 ter | Application installable (PWA) | Code fait (2026-12-13) ; essai sur de vrais téléphones et logo à faire |
-| 9 quater | Notifications dans l'application | Partie 1 (cloche) : code fait (2026-12-13) ; réveil automatique et téléphone à faire |
+| 9 quater | Notifications dans l'application | Parties 1 (cloche) et 2 (réveil automatique) : code fait (2026-12-13) ; téléphone à faire |
 | 10 | Données (consentements, analytics, Metabase) | À faire |
 | 11 | Mise en production | À faire |
 | 12 | Bêta puis lancement | À faire |

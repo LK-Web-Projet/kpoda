@@ -293,12 +293,18 @@ Décidée le 2026-12-13 (décision D17 de [idéé.md](idéé.md)). À réaliser 
 - [x] Une facture = une seule ligne, toujours d'après son état du jour ; réglée, ses rappels disparaissent
 - [x] Mêmes choix que les messages : types cochés dans Réglages, cases et sourdine de chaque service
 - [x] Rappels du jour préparés aussi à l'ouverture de l'application (une fois par heure au plus) : la cloche n'attend pas le worker
-- [ ] Migration `20261213220000_cloche` appliquée à la base hébergée (avant le déploiement)
+- [x] Migration `20261213220000_cloche` appliquée à la base hébergée (2026-12-13)
 
-**Partie 2 – Réveil automatique sans worker**
-- [ ] La base hébergée (`pg_cron` et `pg_net`) appelle Kpoda toutes les 15 minutes, par une adresse protégée par un secret
-- [ ] Mêmes tâches que le worker (`src/jobs/handlers`) : vérification des factures, échéances manuelles, rappels, envois
-- [ ] Le worker sur le VPS prend ensuite le relais avec le même code, et ce réveil est coupé ; jamais deux envois
+**Partie 2 – Réveil automatique sans worker** (2026-12-13)
+`src/core/automation/alarm.ts` · `src/app/api/reveil/route.ts` · `scripts/reveil.ts`
+- [x] La base hébergée (`pg_cron` et `pg_net`) appelle Kpoda toutes les 15 minutes, par une adresse protégée par un secret gardé dans le coffre de la base (rien à ajouter chez l'hébergeur du site)
+- [x] Mêmes tâches que le worker (`src/jobs/handlers`) : vérification des factures, échéances manuelles, rappels, envois, surveillance, purge
+- [x] Un seul passage à la fois ; une tâche manquée ou en échec est rattrapée au passage suivant ; jamais deux envois
+- [x] Passages de moins d'une minute : les vérifications qui ne tiennent pas attendent le passage suivant
+- [x] Le worker tourne : le réveil ne fait rien, sans rien couper à la main ; le worker s'arrête : le réveil reprend
+- [x] Visible dans le back-office (« Tâches » et tableau de bord), avec « Lancer » au prochain réveil
+- [x] Migration `20261213230000_reveil` appliquée à la base hébergée (2026-12-13)
+- [ ] Activé en ligne, après le déploiement : `pnpm reveil activer https://adresse-du-site` (la même que `APP_URL`)
 
 **Partie 3 – Notifications sur le téléphone** (web push)
 - [ ] Reçues même quand Kpoda est fermé ; activées ou coupées dans Réglages, appareil par appareil, avec « M'envoyer un essai »

@@ -27,6 +27,7 @@ export function HealthChip({ health }: { health: ProviderHealth }) {
 }
 
 export function WorkerChip({ worker }: { worker: WorkerState }) {
+  if (worker.by === "alarm") return <Chip tone="ok">Réveil automatique</Chip>;
   if (worker.status === "running") return <Chip tone="ok">En marche</Chip>;
   if (worker.status === "never") return <Chip tone="late">Jamais lancé</Chip>;
   return <Chip tone="late">Arrêté</Chip>;

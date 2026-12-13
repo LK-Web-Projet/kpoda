@@ -609,6 +609,18 @@ model SystemSetting {
   updatedAt DateTime @updatedAt
 }
 
+/// Réveil automatique (étape 9 quater) : une ligne par tâche, et « reveil » (verrou, empreinte du secret).
+model ScheduledTask {
+  name        String    @id
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  succeededAt DateTime? // début du dernier passage réussi
+  lockedUntil DateTime?
+  tokenHash   String?
+  result      Json?
+  error       String?
+}
+
 model RateLimitBucket {
   key     String   @id // ex. "otp:phone:<hash>", "preview:user:<id>"
   count   Int

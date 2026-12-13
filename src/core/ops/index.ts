@@ -1,3 +1,4 @@
+export * from "./alarm-queue";
 export * from "./dashboard";
 export * from "./job-catalog";
 export * from "./jobs";
