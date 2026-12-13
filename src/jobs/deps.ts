@@ -10,11 +10,13 @@ import type { AutomationDeps } from "@/core/automation";
 import type { NotificationDeps } from "@/core/notifications";
 import { getEmailSender } from "@/channels/email";
 import { getWhatsAppSender } from "@/channels/whatsapp/client";
+import { pushToUser } from "@/core/push";
 import { getConfig } from "@/lib/config";
 import { phoneIndex } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { prismaAutomationStore } from "@/lib/stores/automation";
 import { prismaNotificationStore } from "@/lib/stores/notifications";
+import { pushDeps } from "@/server/push/deps";
 import { serviceDeps } from "@/server/services/deps";
 
 let notifications: NotificationDeps | undefined;
@@ -34,6 +36,7 @@ export function notificationDeps(): NotificationDeps {
       return session?.windowEndsAt != null && session.windowEndsAt.getTime() > now.getTime();
     },
     emailSender: getEmailSender(),
+    push: (userId, message, now) => pushToUser(pushDeps(), userId, message, now),
     appUrl: config.appUrl,
   };
   return notifications;

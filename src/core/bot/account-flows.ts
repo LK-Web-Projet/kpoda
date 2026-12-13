@@ -426,11 +426,12 @@ async function chooseContactToRemove(t: Turn, userId: string): Promise<BotReply[
 
 // ───────────────────────────── Réglages ─────────────────────────────
 
-function channelsLabel(channels: ReadonlyArray<"whatsapp" | "email">): string {
-  if (channels.length === 2) return "WhatsApp et email";
-  if (channels[0] === "whatsapp") return "WhatsApp";
-  if (channels[0] === "email") return "email";
-  return "aucun (vous ne recevez rien)";
+const CHANNEL_LABELS = { whatsapp: "WhatsApp", email: "email", push: "notifications du téléphone" } as const;
+
+function channelsLabel(channels: ReturnType<typeof effectiveChannels>): string {
+  const labels = channels.map((c) => CHANNEL_LABELS[c]);
+  if (labels.length === 0) return "aucun (vous ne recevez rien)";
+  return labels.length > 1 ? `${labels.slice(0, -1).join(", ")} et ${labels.at(-1)}` : labels[0]!;
 }
 
 async function settingsReplies(t: Turn, userId: string): Promise<BotReply[]> {

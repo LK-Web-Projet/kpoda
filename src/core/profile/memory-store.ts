@@ -34,6 +34,8 @@ export function createMemoryProfileStore(): MemoryProfileStore {
         lastName: null,
         notifyByEmail: true,
         notifyByWhatsapp: true,
+        pushDevices: 0,
+        pushDetails: false,
         email: null,
         phone: null,
         phoneVerifiedAt: null,

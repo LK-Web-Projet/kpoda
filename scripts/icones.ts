@@ -35,9 +35,16 @@ function ico(images: { size: number; data: Buffer }[]): Buffer {
   return Buffer.concat([head, ...images.map((image) => image.data)]);
 }
 
+/** Barre d'état d'Android : le système ne garde que la forme, en blanc sur fond transparent. */
+const badge = square
+  .replace('viewBox="0 0 512 512"', 'viewBox="92 92 328 328"')
+  .replace(/<rect[^>]*\/>/, "")
+  .replaceAll(/fill="#[0-9A-F]{6}"/gi, 'fill="#FFFFFF"');
+
 async function main() {
   writeFileSync("public/icones/icone-192.png", await png(rounded, 192));
   writeFileSync("public/icones/icone-512.png", await png(rounded, 512));
+  writeFileSync("public/icones/badge-96.png", await png(badge, 96));
   // Plein cadre : Android et iPhone arrondissent eux-mêmes.
   writeFileSync("public/icones/icone-masque-192.png", await png(square, 192));
   writeFileSync("public/icones/icone-masque-512.png", await png(square, 512));

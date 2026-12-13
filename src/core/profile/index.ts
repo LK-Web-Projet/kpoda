@@ -77,6 +77,10 @@ export type ProfileRecord = {
   readonly notifyByEmail: boolean;
   /** Recevoir ses rappels sur WhatsApp (si le numéro est vérifié et WhatsApp actif). */
   readonly notifyByWhatsapp: boolean;
+  /** Appareils où les notifications sont activées (src/core/push). */
+  readonly pushDevices: number;
+  /** Détails lisibles écran verrouillé. */
+  readonly pushDetails: boolean;
   /** En clair une fois lus (chiffrés en base). */
   readonly email: string | null;
   readonly phone: string | null;
@@ -142,18 +146,29 @@ export async function getProfile(deps: Pick<ProfileDeps, "store">, userId: strin
   return { ...record, phoneVerified: record.phone !== null && record.phoneVerifiedAt !== null, notifications };
 }
 
+export type ReceptionChannel = "whatsapp" | "email" | "push";
+
 /**
- * Moyens qui reçoivent VRAIMENT les rappels : cochés, vérifiés, et (WhatsApp) pas en pause.
+ * Moyens qui reçoivent VRAIMENT les rappels : cochés, vérifiés, et (WhatsApp) pas en pause ; « push » : au moins un appareil.
  * Même règle que l'envoi (src/core/notifications/dispatch.ts, userChannelsFor), pour l'affichage.
  */
 export function effectiveChannels(
-  profile: Pick<Profile, "email" | "phoneVerified" | "notifyByEmail" | "notifyByWhatsapp">,
+  profile: Pick<Profile, "email" | "phoneVerified" | "notifyByEmail" | "notifyByWhatsapp" | "pushDevices">,
   whatsappEnabled: boolean,
-): ReadonlyArray<"whatsapp" | "email"> {
-  const channels: Array<"whatsapp" | "email"> = [];
+): ReadonlyArray<ReceptionChannel> {
+  const channels: ReceptionChannel[] = [];
   if (whatsappEnabled && profile.notifyByWhatsapp && profile.phoneVerified) channels.push("whatsapp");
   if (profile.notifyByEmail && profile.email) channels.push("email");
+  if (profile.pushDevices > 0) channels.push("push");
   return channels;
+}
+
+const CHANNEL_WORDS: Record<ReceptionChannel, string> = { email: "par email", whatsapp: "sur WhatsApp", push: "sur votre téléphone" };
+
+/** « par email, sur WhatsApp et sur votre téléphone » ; vide s'il n'y a aucun moyen. */
+export function channelsSentence(channels: ReadonlyArray<ReceptionChannel>): string {
+  const words = (["email", "whatsapp", "push"] as const).filter((c) => channels.includes(c)).map((c) => CHANNEL_WORDS[c]);
+  return words.length > 1 ? `${words.slice(0, -1).join(", ")} et ${words.at(-1)}` : (words[0] ?? "");
 }
 
 // ───────────────────────────── Validation ─────────────────────────────

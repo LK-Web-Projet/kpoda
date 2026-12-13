@@ -7,6 +7,7 @@ import { ValidationError } from "@/core/errors";
 import {
   COMMUNES,
   completeOnboarding,
+  channelsSentence,
   effectiveChannels,
   getConsents,
   getProfile,
@@ -90,7 +91,7 @@ describe("où recevoir les rappels (Mon profil)", () => {
   });
 
   it("canaux effectifs : cochés, vérifiés et disponibles (même règle que l'envoi)", () => {
-    const base = { email: "awa@example.test", phoneVerified: true, notifyByEmail: true, notifyByWhatsapp: true };
+    const base = { email: "awa@example.test", phoneVerified: true, notifyByEmail: true, notifyByWhatsapp: true, pushDevices: 0 };
     expect(effectiveChannels(base, true)).toEqual(["whatsapp", "email"]);
     // WhatsApp en pause : l'email seul.
     expect(effectiveChannels(base, false)).toEqual(["email"]);
@@ -98,6 +99,12 @@ describe("où recevoir les rappels (Mon profil)", () => {
     expect(effectiveChannels({ ...base, phoneVerified: false }, true)).toEqual(["email"]);
     expect(effectiveChannels({ ...base, email: null }, true)).toEqual(["whatsapp"]);
     expect(effectiveChannels({ ...base, notifyByEmail: false, notifyByWhatsapp: false }, true)).toEqual([]);
+    // Un appareil abonné aux notifications suffit à être prévenu.
+    expect(effectiveChannels({ ...base, email: null, notifyByWhatsapp: false, pushDevices: 2 }, true)).toEqual(["push"]);
+    expect(channelsSentence(effectiveChannels({ ...base, pushDevices: 1 }, true))).toBe("par email, sur WhatsApp et sur votre téléphone");
+    expect(channelsSentence(["push", "email"])).toBe("par email et sur votre téléphone");
+    expect(channelsSentence(["whatsapp"])).toBe("sur WhatsApp");
+    expect(channelsSentence([])).toBe("");
   });
 });
 

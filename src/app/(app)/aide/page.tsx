@@ -52,6 +52,10 @@ const FAQ: ReadonlyArray<{ q: string; a: string }> = [
     a: "Elle montre les nouvelles de vos services : nouvelle facture, date limite qui approche, retard, facture réglée. Le nombre en rouge indique ce que vous n'avez pas encore vu. Pour choisir ce qui s'y affiche : Réglages, puis « Mes rappels ».",
   },
   {
+    q: "Puis-je être prévenu sur mon téléphone, même quand Kpoda est fermé ?",
+    a: "Oui : dans Réglages, rubrique « Notifications sur cet appareil », touchez « Activer ». Sur iPhone, il faut d'abord installer Kpoda sur l'écran d'accueil. Par défaut, l'écran verrouillé ne montre ni le service ni le montant ; vous pouvez choisir de les afficher. Se déconnecter coupe les notifications de l'appareil.",
+  },
+  {
     q: "Comment arrêter les messages WhatsApp ?",
     a: "Dans Réglages, décochez les messages que vous ne voulez plus, ou coupez les rappels d'un seul service sur sa page. Un destinataire peut écrire STOP à tout moment.",
   },

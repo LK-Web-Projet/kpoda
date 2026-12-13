@@ -934,7 +934,7 @@ describe("rappels par email (WhatsApp en pause, ou personne sans numéro)", () =
   });
 
   it("choix des canaux et objets des emails", () => {
-    const both = { phone: U1_PHONE, email: U1_EMAIL, notifyByEmail: true, notifyByWhatsapp: true };
+    const both = { userId: "u1", phone: U1_PHONE, email: U1_EMAIL, notifyByEmail: true, notifyByWhatsapp: true, pushDevices: 0 };
     const email = { sendNotification: async () => undefined };
     const wa = { channel: "whatsapp", to: U1_PHONE };
     const mail = { channel: "email", to: U1_EMAIL };

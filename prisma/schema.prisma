@@ -49,6 +49,7 @@ model User {
   signupChannel     String    @default("web") // web, whatsapp
   onboardedAt       DateTime?
   inboxSeenAt       DateTime? // dernière ouverture de la cloche : ce qui est arrivé depuis est « nouveau »
+  pushDetails       Boolean   @default(false) // notifications du téléphone : montants et noms lisibles écran verrouillé
   createdAt         DateTime  @default(now())
   deletedAt         DateTime?
 
@@ -57,6 +58,7 @@ model User {
   preferences   NotificationPreference[]
   notifications Notification[]
   sessions      Session[]
+  pushDevices   PushDevice[]
   identities    AuthIdentity[]
   consents      ConsentRecord[]
   tickets       SupportTicket[]
@@ -448,7 +450,35 @@ model Session {
   expiresAt  DateTime
   createdAt  DateTime @default(now())
 
+  push PushDevice?
+
   @@index([userId])
+}
+
+/// Appareil qui reçoit les notifications, même Kpoda fermé (étape 9 quater, partie 3).
+/// Lié à la connexion de cet appareil : se déconnecter, ici ou à distance, coupe aussi les notifications.
+model PushDevice {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId    String    @unique
+  session      Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  pushEndpoint String // 🔒 adresse donnée par le navigateur : qui la connaît peut tenter d'écrire à l'appareil
+  endpointHash String    @unique
+  pushPublic   String // clé publique de l'appareil (p256dh)
+  pushAuth     String // 🔒 secret partagé avec l'appareil
+  lastSentAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([userId])
+}
+
+/// Clés qui signent les notifications du téléphone (VAPID) : une seule ligne, « vapid », créée au premier usage.
+model PushKey {
+  id          String   @id
+  vapidPublic String
+  vapidSecret String // 🔒
+  createdAt   DateTime @default(now())
 }
 
 // ─────────────────────────── Consentements et données ───────────────────────────

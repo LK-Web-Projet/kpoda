@@ -70,6 +70,7 @@ export function prismaCustomerAdminStore(db: CustomerDb): CustomerAdminStore {
           signupChannel: true,
           notifyByEmail: true,
           notifyByWhatsapp: true,
+          _count: { select: { pushDevices: true } },
           reminderDay: true,
           reminderHour: true,
           commune: true,
@@ -159,10 +160,11 @@ export function prismaCustomerAdminStore(db: CustomerDb): CustomerAdminStore {
       const latestConsents = new Map<string, (typeof user.consents)[number]>();
       for (const consent of user.consents) if (!latestConsents.has(consent.purpose)) latestConsents.set(consent.purpose, consent);
 
-      const { identities, consents: _consents, follows, contacts, sharesGiven, sharesReceived, ...profile } = user;
+      const { identities, consents: _consents, follows, contacts, sharesGiven, sharesReceived, _count, ...profile } = user;
       void _consents;
       return {
         ...profile,
+        pushDevices: _count.pushDevices,
         authMethods: [...new Set(identities.map((i) => i.method))],
         consents: [...latestConsents.values()],
         services: follows.map((follow) => ({

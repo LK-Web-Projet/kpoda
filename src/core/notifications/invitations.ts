@@ -11,7 +11,8 @@ import { contactUnsubscribeUrl } from "../use-cases/contacts";
 import { contactWelcomeEmail, INVITATION_BUTTONS, invitationMessage } from "./compose";
 import { DEFAULT_WINDOW, isInWindow } from "./schedule";
 import { invitationTemplate } from "./templates";
-import type { Channel, NotificationDeps } from "./types";
+import type { ContactChannel } from "../use-cases/types";
+import type { NotificationDeps } from "./types";
 
 const BATCH = 200;
 /** Une invitation qui n'a pas pu partir en 7 jours est abandonnée (le destinataire peut être réinvité). */
@@ -22,7 +23,7 @@ export async function sendContactInvitations(
 ): Promise<{ sent: number; failed: number }> {
   const now = deps.services.now();
   // WhatsApp en pause : ses invitations attendent (elles restent valables 7 jours). Les emails partent.
-  const channels: Channel[] = [];
+  const channels: ContactChannel[] = [];
   if (deps.whatsappEnabled !== false) channels.push("whatsapp");
   if (deps.emailSender) channels.push("email");
   if (channels.length === 0) return { sent: 0, failed: 0 };

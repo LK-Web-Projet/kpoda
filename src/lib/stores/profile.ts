@@ -12,6 +12,8 @@ const PROFILE_SELECT = {
   lastName: true,
   notifyByEmail: true,
   notifyByWhatsapp: true,
+  pushDetails: true,
+  _count: { select: { pushDevices: true } },
   email: true,
   phone: true,
   phoneVerifiedAt: true,
@@ -30,8 +32,8 @@ export function prismaProfileStore(db: Pick<Db, "$transaction" | "user" | "notif
     async getProfile(userId) {
       const row = await db.user.findFirst({ where: { id: userId, deletedAt: null }, select: PROFILE_SELECT });
       if (!row) return null;
-      const { id, ...rest } = row;
-      return { userId: id, ...rest };
+      const { id, _count, ...rest } = row;
+      return { userId: id, pushDevices: _count.pushDevices, ...rest };
     },
     async updateProfile(userId, patch) {
       await db.user.updateMany({ where: { id: userId, deletedAt: null }, data: patch });

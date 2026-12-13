@@ -203,6 +203,42 @@ export function userMessage(input: {
   return parts.join("\n\n");
 }
 
+/** Notification du téléphone dont on ne dit rien de précis. */
+export const PUSH_DISCREET = "Du nouveau dans vos factures.";
+/** Au-delà, l'écran du téléphone coupe le texte. */
+const PUSH_LINES = 3;
+
+/**
+ * Notification du téléphone : un signal court, la suite est dans l'application.
+ * Par défaut, rien de personnel : l'écran verrouillé peut être lu par quelqu'un d'autre.
+ * Avec les détails (choix dans Réglages) : service, montant et date, sans lien ni mise en forme.
+ */
+export function pushText(input: {
+  details: boolean;
+  summary: SummaryBlock | null;
+  lines: readonly MessageLine[];
+  now: Date;
+  timeZone?: string;
+}): string {
+  const { summary, now, timeZone = DEFAULT_TIMEZONE } = input;
+  const sorted = sortLines(input.lines);
+  if (!input.details) {
+    if (summary) return "Votre point du mois est prêt.";
+    const toSee = sorted.filter((l) => ACTION_EVENTS.has(l.type) || l.type === "expired").length;
+    if (toSee > 0) return `${toSee} ${toSee > 1 ? "factures" : "facture"} à regarder.`;
+    return sorted.length > 0 ? "Bonne nouvelle pour vos factures." : PUSH_DISCREET;
+  }
+  const shown = sorted.slice(0, PUSH_LINES).map((l) => eventLine(l, now, timeZone).replaceAll("*", ""));
+  if (sorted.length > PUSH_LINES) shown.push(`… et ${sorted.length - PUSH_LINES} autre(s)`);
+  if (summary) {
+    const count = summary.items.length;
+    shown.unshift(
+      count === 0 ? "📊 Votre point du mois : rien à payer." : `📊 Votre point du mois : ${formatFcfa(summary.total)} à payer (${count} ${count > 1 ? "factures" : "facture"}).`,
+    );
+  }
+  return shown.join("\n");
+}
+
 /** Invitation à découvrir Kpoda, à la fin des messages aux proches. */
 const discoverKpoda = (appUrl: string) =>
   `Vous aussi, suivez vos factures (électricité, eau, abonnements…) et recevez vos rappels à temps : ${appUrl}`;

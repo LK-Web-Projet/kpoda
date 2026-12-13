@@ -58,6 +58,7 @@ function fakeUser(id: string, patch: Partial<FakeUser> = {}): FakeUser {
     signupChannel: "whatsapp",
     notifyByEmail: true,
     notifyByWhatsapp: true,
+    pushDevices: 0,
     reminderDay: 25,
     reminderHour: 8,
     commune: null,

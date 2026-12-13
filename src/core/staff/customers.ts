@@ -49,6 +49,8 @@ export type CustomerRow = {
   readonly signupChannel: string;
   readonly notifyByEmail: boolean;
   readonly notifyByWhatsapp: boolean;
+  /** Appareils où les notifications du téléphone sont activées. */
+  readonly pushDevices: number;
   readonly reminderDay: number;
   readonly reminderHour: number;
   readonly commune: string | null;

@@ -72,6 +72,9 @@ export const TICKET_PRIORITY: Record<"high" | "normal" | "low", { label: string;
 };
 
 /** Par où une demande d'aide est arrivée. */
+/** Moyens d'envoi d'un rappel. */
+export const SEND_CHANNELS = { email: "Email", whatsapp: "WhatsApp", push: "Téléphone" } as const;
+
 export const TICKET_CHANNELS: Record<string, string> = { web: "site", whatsapp: "WhatsApp", email: "email" };
 
 export const EVENT_TYPES: Record<string, string> = {

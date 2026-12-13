@@ -8,7 +8,7 @@
  *   et l'unicité de Notification.dedupeKey empêchent tout envoi en double.
  */
 import "server-only";
-import { DuplicateDeliveryError, type NotificationStore, type PendingEvent, type RecipientRecord } from "@/core/notifications";
+import { type Channel, DuplicateDeliveryError, type NotificationStore, type PendingEvent, type RecipientRecord } from "@/core/notifications";
 import { contactReceives, personKey } from "@/core/use-cases/types";
 import { Prisma } from "@/generated/prisma/client";
 import type { Db } from "@/lib/db";
@@ -18,6 +18,9 @@ const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 
 type NotificationsDb = Pick<Db, "$transaction" | "dueEvent" | "eventDelivery" | "follow" | "user" | "notification" | "contact" | "due" | "serviceShare">;
+
+/** Moyen d'envoi enregistré → l'un des trois connus. */
+const channelOf = (channel: string): Channel => (channel === "email" || channel === "push" ? channel : "whatsapp");
 
 const CONTACT_SERVICES = { allServices: true, services: { select: { followId: true } } } as const;
 
@@ -135,6 +138,8 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
           emailVerifiedAt: true,
           notifyByEmail: true,
           notifyByWhatsapp: true,
+          pushDetails: true,
+          _count: { select: { pushDevices: true } },
           reminderDay: true,
           reminderHour: true,
           timezone: true,
@@ -152,6 +157,8 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
           email: u.email && u.emailVerifiedAt ? u.email : null,
           notifyByEmail: u.notifyByEmail,
           notifyByWhatsapp: u.notifyByWhatsapp,
+          pushDevices: u._count.pushDevices,
+          pushDetails: u.pushDetails,
           reminderDay: u.reminderDay,
           reminderHour: u.reminderHour,
           timezone: u.timezone,
@@ -242,18 +249,32 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
           messageText: true,
           attempts: true,
           createdAt: true,
-          user: { select: { displayName: true, phone: true, phoneVerifiedAt: true, email: true, emailVerifiedAt: true, status: true, deletedAt: true } },
+          user: {
+            select: {
+              displayName: true,
+              phone: true,
+              phoneVerifiedAt: true,
+              email: true,
+              emailVerifiedAt: true,
+              pushDetails: true,
+              _count: { select: { pushDevices: true } },
+              status: true,
+              deletedAt: true,
+            },
+          },
         },
       });
       const addresses = await contactAddresses(db, rows);
       const followed = await stillFollowed(db, rows);
       return rows.map((r) => {
         const userReachable = r.user.status === "active" && r.user.deletedAt === null;
-        const channel = r.channel === "email" ? "email" : "whatsapp";
+        const channel = channelOf(r.channel);
         const own =
-          channel === "email"
-            ? r.user.emailVerifiedAt ? r.user.email : null
-            : r.user.phoneVerifiedAt ? r.user.phone : null;
+          channel === "push"
+            ? r.user._count.pushDevices > 0 ? r.userId : null
+            : channel === "email"
+              ? r.user.emailVerifiedAt ? r.user.email : null
+              : r.user.phoneVerifiedAt ? r.user.phone : null;
         const to = !userReachable ? null : r.contactId ? (addresses.get(r.id) ?? null) : followed.has(r.id) ? own : null;
         return {
           id: r.id,
@@ -264,6 +285,7 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
           template: r.template,
           to,
           ownerName: r.user.displayName,
+          pushDetails: r.user.pushDetails,
           messageText: r.messageText ?? "",
           attempts: r.attempts,
           createdAt: r.createdAt,
@@ -322,7 +344,7 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
         id: n.id,
         userId: n.userId,
         contactId: n.contactId,
-        channel: n.channel === "email" ? ("email" as const) : ("whatsapp" as const),
+        channel: channelOf(n.channel),
         eventType: n.eventType,
         messageText: n.messageText ?? "",
         to,

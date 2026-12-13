@@ -32,7 +32,7 @@ const currentMode = (): InstallMode =>
   });
 
 /** null : rendu du serveur, on ne sait pas encore sur quel appareil on est. */
-const useInstallMode = () => useSyncExternalStore<InstallMode | null>(subscribe, currentMode, () => null);
+export const useInstallMode = () => useSyncExternalStore<InstallMode | null>(subscribe, currentMode, () => null);
 
 function postponed(): boolean {
   try {
@@ -87,7 +87,7 @@ const Word = ({ icon: Icon, children }: { icon: typeof Share; children: ReactNod
   </strong>
 );
 
-function Steps({ mode }: { mode: "ios" | "menu" }) {
+export function InstallSteps({ mode }: { mode: "ios" | "menu" }) {
   const steps =
     mode === "ios"
       ? [
@@ -149,7 +149,7 @@ export function InstallInvite() {
           <p className="text-base text-muted-foreground">Ouvrez vos factures d&apos;un seul geste, comme une application.</p>
         </div>
       </div>
-      {mode === "ios" ? <Steps mode="ios" /> : null}
+      {mode === "ios" ? <InstallSteps mode="ios" /> : null}
       <div className="flex flex-wrap gap-2">
         {mode === "prompt" ? <InstallButton /> : null}
         <Button variant="outline" onClick={postpone}>
@@ -183,7 +183,7 @@ export function InstallSettings() {
               <InstallButton />
             </div>
           ) : mode !== null ? (
-            <Steps mode={mode} />
+            <InstallSteps mode={mode} />
           ) : null}
         </>
       )}

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { BottomNav, TopNav } from "@/components/kpoda/app-nav";
 import { NotificationBell } from "@/components/kpoda/notification-bell";
 import { OpenRefresh } from "@/components/kpoda/open-refresh";
+import { PushUpkeep } from "@/components/kpoda/push-notices";
 import { SkipLink } from "@/components/kpoda/skip-link";
 import { Wordmark } from "@/components/kpoda/wordmark";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -19,7 +20,8 @@ import { currentSettings } from "@/server/ops/settings";
  *
  * À droite de l'en-tête, la cloche : ses nouvelles, sur toutes les pages (/notifications).
  * En haut, le message de l'équipe s'il y en a un (back-office, Réglages).
- * Au chargement, <OpenRefresh /> revérifie les factures qui datent de plus d'une heure.
+ * Au chargement, <OpenRefresh /> revérifie les factures qui datent de plus d'une heure, et <PushUpkeep />
+ * les notifications de l'appareil, si elles y sont activées.
  */
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
@@ -57,6 +59,7 @@ async function MemberGate({ children }: { children: ReactNode }) {
       ) : null}
       {children}
       <OpenRefresh />
+      <PushUpkeep />
     </>
   );
 }
