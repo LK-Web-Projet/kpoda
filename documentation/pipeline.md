@@ -218,7 +218,7 @@ Découpée en trois parties (décision du 2026-12-07) :
 - [x] Page Aide : « Mes demandes » (réponses, suite de la conversation, satisfaction)
 - [x] Réponses types (modèles de départ ajoutés en un clic)
 - [x] Équipe prévenue par email : client en attente (1 par heure au plus), puis alerte à 4 h sans réponse (`support-sla`, de 8 h à 20 h)
-- [ ] Migration `20261212120000_service_client` appliquée à la base hébergée, **avant** de déployer le code
+- [x] Migration `20261212120000_service_client` appliquée à la base hébergée (2026-12-13)
 - [ ] Modèle `reponse_support` validé par Meta ([whatsapp-meta.md](whatsapp-meta.md), section 4)
 - [ ] Emails reçus à une adresse de support et rattachés à une demande
 

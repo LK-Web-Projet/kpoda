@@ -31,7 +31,8 @@ export function diffBills(local: readonly LocalDue[], remote: readonly Normalize
     const seen = {
       balance: rd.balance ?? null,
       amount: rd.amount ?? null,
-      dueDate: rd.dueDate ?? null,
+      // Une date déjà connue n'est jamais effacée : sans elle, plus aucun rappel ne partirait.
+      dueDate: rd.dueDate ?? ld?.dueDate ?? null,
       lastSeenAt: now,
       raw: rd.raw,
       ...(rd.title ? { title: rd.title } : {}),

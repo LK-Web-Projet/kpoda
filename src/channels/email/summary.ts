@@ -5,7 +5,7 @@
  * - tout texte vient du résumé et est échappé (le nom d'un service est une saisie libre) ;
  * - les liens ne pointent que vers Kpoda (appUrl), construits par le cœur.
  */
-import { formatFcfa } from "@/core/format";
+import { DUE_DATE_PENDING, formatFcfa } from "@/core/format";
 import { reportHeadline, type ReportBill, type ReportService, type SummaryReport } from "@/core/notifications";
 import type { DueDisplayStatus } from "@/core/due-display";
 
@@ -42,7 +42,7 @@ function pill(bill: ReportBill): string {
 function billRow(bill: ReportBill, last: boolean): string {
   const when = bill.dueDate
     ? `Avant le <strong>${esc(bill.dueDate)}</strong>${bill.hint ? ` · ${esc(bill.hint)}` : ""}`
-    : "Sans date limite";
+    : DUE_DATE_PENDING;
   const partial = bill.paidPartOf !== null ? `<br><span style="font-size:12px;color:${MUTED}">Payée en partie, sur ${esc(formatFcfa(bill.paidPartOf))}</span>` : "";
   const border = last ? "" : `border-bottom:1px dashed ${LINE};`;
   return `<tr>

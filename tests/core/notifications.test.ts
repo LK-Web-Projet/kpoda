@@ -436,7 +436,7 @@ describe("créneaux et types de messages", () => {
       { type: "appeared", dueType: "BILL", serviceName: "SBEE", amount: null, balance: null, dueDate: null, payUrl: null },
       new Date("2026-12-07T08:00:00Z"),
     );
-    expect(line).toBe("🧾 *SBEE* : nouvelle facture.");
+    expect(line).toBe("🧾 *SBEE* : nouvelle facture. Date limite pas encore communiquée : nous la vérifions chaque jour.");
   });
 });
 
@@ -472,8 +472,11 @@ describe("tâches quotidiennes et surveillance", () => {
       "security.webhook_signature_invalid",
       "security.otp_failed",
     ]);
-    expect(providerAlerts([{ providerCode: "SBEE", total: 4, failed: 4 }])).toEqual([]);
-    expect(providerAlerts([{ providerCode: "SBEE", total: 10, failed: 3 }]).map((a) => a.key)).toEqual(["provider:SBEE"]);
+    expect(providerAlerts([{ providerCode: "SBEE", total: 4, failed: 4, warned: 0 }])).toEqual([]);
+    expect(providerAlerts([{ providerCode: "SBEE", total: 10, failed: 3, warned: 0 }]).map((a) => a.key)).toEqual(["provider:SBEE"]);
+    // Dates illisibles en nombre : les clients ne sont pas bloqués, mais l'équipe est prévenue.
+    expect(providerAlerts([{ providerCode: "SONEB", total: 10, failed: 0, warned: 3 }]).map((a) => a.key)).toEqual(["format:SONEB"]);
+    expect(providerAlerts([{ providerCode: "SONEB", total: 10, failed: 0, warned: 2 }])).toEqual([]);
   });
 });
 

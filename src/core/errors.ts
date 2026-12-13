@@ -76,7 +76,7 @@ export class RateLimitedError extends DomainError {
     const minutes = Math.max(1, Math.ceil(retryAfterSeconds / 60));
     this.userMessage =
       minutes >= 60
-        ? "Trop d'essais. Réessayez un peu plus tard."
+        ? `Trop d'essais. Réessayez dans ${Math.ceil(minutes / 60)} h.`
         : `Trop d'essais. Réessayez dans ${minutes} minute${minutes > 1 ? "s" : ""}.`;
   }
 }

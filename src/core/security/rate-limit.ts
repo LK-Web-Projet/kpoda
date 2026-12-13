@@ -56,7 +56,9 @@ export const RATE_LIMITS = {
   supportNoticePerHour: { limit: 1, windowMs: HOUR },
   // « M'envoyer mon résumé » (email) : coûte un envoi, et ne doit pas servir à inonder une boîte.
   summaryEmailPerUserDay: { limit: 3, windowMs: DAY },
-  referencePreviewPerUserDay: { limit: 10, windowMs: DAY },
+  // Vérifier une référence montre un nom masqué et des montants : assez pour ajouter 20 services en se trompant,
+  // trop peu pour en chercher au hasard.
+  referencePreviewPerUserDay: { limit: 30, windowMs: DAY },
   // Invitations de destinataires : un numéro inconnu reçoit un message en notre nom, donc plafond strict.
   contactInvitePerUserDay: { limit: 5, windowMs: DAY },
   paymentLinkPerUserDay: { limit: 20, windowMs: DAY },

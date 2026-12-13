@@ -45,12 +45,27 @@ export function securityAlerts(counts: Readonly<Partial<Record<WatchedAction, nu
 export const PROVIDER_FAILURE_RATE = 0.2;
 export const PROVIDER_MIN_RUNS = 5;
 
-export type ProviderRunStats = { readonly providerCode: string; readonly total: number; readonly failed: number };
+export type ProviderRunStats = {
+  readonly providerCode: string;
+  readonly total: number;
+  readonly failed: number;
+  /** Réussies, mais avec une information secondaire illisible (FetchResult.warnings). */
+  readonly warned: number;
+};
 
 export function providerAlerts(stats: readonly ProviderRunStats[]): Alert[] {
-  return stats.flatMap((s) =>
-    s.total >= PROVIDER_MIN_RUNS && s.failed / s.total > PROVIDER_FAILURE_RATE
+  const tooMany = (s: ProviderRunStats, count: number) => s.total >= PROVIDER_MIN_RUNS && count / s.total > PROVIDER_FAILURE_RATE;
+  return stats.flatMap((s) => [
+    ...(tooMany(s, s.failed)
       ? [{ key: `provider:${s.providerCode}`, message: `${s.providerCode} : ${s.failed} échecs sur ${s.total} vérifications en 1 heure.` }]
-      : [],
-  );
+      : []),
+    ...(tooMany(s, s.warned)
+      ? [
+          {
+            key: `format:${s.providerCode}`,
+            message: `${s.providerCode} : ${s.warned} vérifications sur ${s.total} avec une date ou une période illisible. Le fournisseur a peut-être changé son format : des rappels peuvent manquer.`,
+          },
+        ]
+      : []),
+  ]);
 }

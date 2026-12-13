@@ -40,6 +40,7 @@ export function lastSeen(worker: WorkerState): string {
 export function alertLabel(key: string): string {
   const [kind, code] = key.split(":");
   if (kind === "provider") return `${code} en panne`;
+  if (kind === "format") return `${code}, dates illisibles`;
   if (kind === "breaker") return `${code}, messages « réglée » retenus`;
   if (key === "support:sla") return "clients sans réponse";
   return (AUDIT_ACTION_LABELS as Record<string, string>)[key]?.toLowerCase() ?? key;

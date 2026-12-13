@@ -66,6 +66,15 @@ describe("moteur BILLS", () => {
     expect(r.events).toEqual([expect.objectContaining({ type: "partially_paid", before: { balance: 10_000 }, after: { balance: 6_000 } })]);
   });
 
+  it("date limite absente : facture créée, puis complétée, et jamais effacée ensuite", () => {
+    const undated = { ...remote("FE1"), dueDate: undefined };
+    expect(diffBills([], [undated], NOW).creates[0]).toMatchObject({ status: "OPEN", balance: 10_000, dueDate: null });
+    const later = diffBills([local({ externalId: "FE1", dueDate: null })], [remote("FE1")], NOW);
+    expect(later.updates[0]?.patch.dueDate).toEqual(day("2026-12-18"));
+    expect(later.events).toEqual([]);
+    expect(diffBills([local({ externalId: "FE1" })], [undated], NOW).updates[0]?.patch.dueDate).toEqual(day("2026-12-18"));
+  });
+
   it("solde identique ou en hausse : mise à jour silencieuse", () => {
     expect(diffBills([local({ externalId: "FE1" })], [remote("FE1")], NOW).events).toEqual([]);
     const up = diffBills([local({ externalId: "FE1" })], [remote("FE1", 12_000, 12_000)], NOW);

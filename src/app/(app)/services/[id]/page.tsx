@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { NotFoundError } from "@/core/errors";
-import { calendarDaysFrom, formatDueHint, formatFullDate } from "@/core/format";
+import { calendarDaysFrom, DUE_DATE_PENDING, formatDueHint, formatFullDate } from "@/core/format";
 import { type DueView, getServiceHistory, getSpendingStats, type ServiceView, type SpendingStats } from "@/core/use-cases";
 import {
   markDuePaidAction,
@@ -348,7 +348,7 @@ function DueLine({ due, now }: { due: DueView; now: Date }) {
               : "Réglée"
             : due.dueDate
               ? `${formatDueHint(due.dueDate, now)} · limite ${formatFullDate(due.dueDate)}`
-              : "Sans date limite"}
+              : DUE_DATE_PENDING}
         </span>
       </span>
       <span className="flex flex-col items-end gap-1">

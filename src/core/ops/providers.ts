@@ -43,6 +43,8 @@ export type ProviderBoardItem = {
     readonly succeeded: number;
     readonly unavailable: number;
     readonly formatErrors: number;
+    /** Réussies, avec une information secondaire illisible. */
+    readonly warnings: number;
     readonly rejected: number;
     readonly averageMs: number | null;
     readonly lastSuccessAt: Date | null;
@@ -87,6 +89,7 @@ export async function providerBoard(deps: OpsDeps): Promise<ProviderBoardItem[]>
           succeeded: counts.ok ?? 0,
           unavailable: counts.unavailable ?? 0,
           formatErrors: counts.format_error ?? 0,
+          warnings: own.find((s) => s.status === "ok")?.withNote ?? 0,
           rejected: counts.invalid ?? 0,
           averageMs: timedCount > 0 ? Math.round(timed.reduce((n, s) => n + (s.averageMs ?? 0) * s.count, 0) / timedCount) : null,
           lastSuccessAt: lastSuccess[row.code] ?? null,
