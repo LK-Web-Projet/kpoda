@@ -37,6 +37,8 @@ export const RATE_LIMITS = {
   // Back-office : afficher un numéro ou une adresse en entier (au-delà : signe d'abus), vérification forcée.
   staffRevealPerStaffHour: { limit: 30, windowMs: HOUR },
   adminSyncPerAccount: { limit: 3, windowMs: 10 * MINUTE },
+  // Essai d'une référence chez un fournisseur : ne doit pas servir à en chercher au hasard.
+  providerTestPerStaffHour: { limit: 10, windowMs: HOUR },
   // Service client : réponses envoyées par un membre de l'équipe (chaque réponse est un envoi réel).
   staffReplyPerStaffHour: { limit: 120, windowMs: HOUR },
   // Connexion par WhatsApp (message prérempli) et par Google : démarrages par IP.

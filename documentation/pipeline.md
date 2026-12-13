@@ -222,8 +222,16 @@ Découpée en trois parties (décision du 2026-12-07) :
 - [ ] Modèle `reponse_support` validé par Meta ([whatsapp-meta.md](whatsapp-meta.md), section 4)
 - [ ] Emails reçus à une adresse de support et rattachés à une demande
 
-**Partie 4 – Exploitation**
-- [ ] Fournisseurs et leur santé, files de tâches, notifications, réglages, tableau de bord
+**Partie 4 – Exploitation** (2026-12-13)
+`src/core/ops/`, `src/server/ops/`
+- [x] Vue d'ensemble : « À regarder » d'abord, puis clients, factures, rappels et santé
+- [x] Fournisseurs : santé sur 24 h, journal des vérifications, statut et ordre, essai d'une référence, réarmement du disjoncteur (motif obligatoire)
+- [x] Rappels envoyés : filtres, envois par canal, coût WhatsApp estimé, renvoi d'un échec de moins de 24 h
+- [x] Tâches : état du worker, dernière et prochaine exécution ; lancer, relancer, annuler
+- [x] Réglages sans redéploiement : pauses, fermeture des inscriptions, message aux clients, seuils du disjoncteur
+- [x] Alerte quand des messages « réglée » sont retenus
+- [ ] Worker hébergé (il ne tourne pas sur Vercel) : sans lui, ni vérification automatique ni rappel
+- [ ] Annonces à un groupe de clients ; validation et note de qualité WhatsApp lues chez Meta
 
 **Fini quand** : un conseiller reprend une conversation WhatsApp puis la rend au bot, et chaque action apparaît dans le journal d'audit.
 

@@ -7,9 +7,14 @@
  * - une même adresse, qu'elle vienne de Google ou d'un code, ouvre le même compte ;
  * - Google est reconnu par son identifiant stable (`sub`), même si l'adresse change ensuite ;
  * - un numéro WhatsApp n'est rattaché qu'après une preuve (message envoyé depuis ce numéro,
- *   ou code reçu sur WhatsApp).
+ *   ou code reçu sur WhatsApp) ;
+ * - inscriptions fermées (réglage du back-office) : un compte existant se connecte, aucun n'est créé.
+ *   La personne a déjà prouvé son adresse ou son numéro : le message ne révèle rien à un tiers.
  */
+import { AuthError } from "../errors";
 import { type AuthDeps, type AuthMethod, DuplicateAccountError, type NewUser, nowOf } from "./types";
+
+export const SIGNUPS_CLOSED = "Les inscriptions sont fermées pour le moment. Réessayez dans quelques jours.";
 
 /** Crée le compte ; si un autre appel l'a créé au même instant, relit celui-ci. */
 async function createOrFind(
@@ -17,6 +22,7 @@ async function createOrFind(
   data: NewUser,
   find: () => Promise<string | null>,
 ): Promise<{ userId: string; created: boolean }> {
+  if (deps.signupsOpen && !(await deps.signupsOpen())) throw new AuthError("signups_closed", SIGNUPS_CLOSED);
   try {
     return { userId: await deps.store.createUser(data), created: true };
   } catch (error) {

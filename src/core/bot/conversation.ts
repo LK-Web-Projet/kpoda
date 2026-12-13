@@ -17,6 +17,7 @@ import { track } from "../analytics";
 import { DUE_STATUS_EMOJI } from "../due-display";
 import { MANUAL_FREQUENCIES, type ManualFrequency } from "../engines/manual";
 import {
+  AuthError,
   InvalidReferenceError,
   isDomainError,
   NotFoundError,
@@ -167,7 +168,14 @@ async function signupStep(t: Turn): Promise<Step> {
     if (!isAllowedPhoneCountry(t.phone as E164, t.deps.services.allowedCallingCodes)) {
       return done([text("Kpoda n'est pas encore disponible dans votre pays. Merci de votre intérêt 🙏")]);
     }
-    const { userId, created } = await t.deps.users.createFromWhatsApp(t.phone);
+    let account: { userId: string; created: boolean };
+    try {
+      account = await t.deps.users.createFromWhatsApp(t.phone);
+    } catch (error) {
+      if (error instanceof AuthError && error.reason === "signups_closed") return done([text(error.userMessage)]);
+      throw error;
+    }
+    const { userId, created } = account;
     await t.deps.users.acceptTerms(userId);
     if (created) {
       await track(t.deps.services.analytics, "user.signed_up", { channel: "whatsapp", method: "whatsapp" }, { source: "whatsapp", userId, now: t.now });

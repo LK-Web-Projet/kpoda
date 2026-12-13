@@ -98,7 +98,7 @@ export class AuthError extends DomainError {
   override readonly name = "AuthError";
   readonly code = "AUTH";
   constructor(
-    readonly reason: "invalid_code" | "expired" | "unverified_email" | "inactive_account" | "oauth_failed",
+    readonly reason: "invalid_code" | "expired" | "unverified_email" | "inactive_account" | "oauth_failed" | "signups_closed",
     readonly userMessage: string,
   ) {
     super(`Connexion refusée : ${reason}`);

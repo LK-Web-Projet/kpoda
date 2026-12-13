@@ -1041,6 +1041,7 @@ export function diffBills(local: DueRow[], remote: NormalizedDue[], now: Date): 
 ### 9.5 Garde-fous contre les faux « réglée »
 1. **Échec d'appel** → aucune modification (« échec ≠ paiement »).
 2. **Disjoncteur par fournisseur** : si, lors d'un cycle, plus de **30 %** des comptes d'un fournisseur passent d'« au moins une facture » à « zéro facture », les notifications `settled` de ce fournisseur sont suspendues et l'administrateur est alerté.
+   Seuils modifiables dans le back-office (Réglages). Après vérification d'une facture sur le site du fournisseur, l'équipe « réarme » le disjoncteur (motif obligatoire) et les messages repartent.
 3. **Formulation prudente** : « Facture **détectée comme réglée** ».
 4. **Double confirmation** (option `PAID_DOUBLE_CHECK`, pas encore codée) : passer en `SETTLED` seulement après 2 synchronisations réussies consécutives sans la facture.
 5. **« J'ai payé » sur une facture** : réglée tout de suite pour la personne ; si le fournisseur la montre encore 7 jours plus tard, elle est rouverte (le temps qu'il enregistre le paiement).
@@ -1060,7 +1061,7 @@ Code : `src/core/engines/` (moteurs purs), `src/core/use-cases/` (cas d'usage), 
 | `send-summary` | Toutes les heures pour les utilisateurs dont c'est le jour et l'heure **ou** à la demande | Sync fraîche si nécessaire, puis résumé |
 | `handle-inbound` | Chaque message WhatsApp entrant | Exécute le bot |
 | `send-welcome` | Après vérification du numéro | Message d'accueil + menu |
-| `provider-health` | Toutes les heures | Taux d'erreur par fournisseur ; alerte au-delà de 20 % |
+| `provider-health` | Toutes les heures | Taux d'erreur par fournisseur, alerte au-delà de 20 % ; alerte aussi si le disjoncteur retient des messages « réglée » |
 | `retention-purge` | Toutes les nuits | Applique les durées de conservation ([donnees-et-ia.md](donnees-et-ia.md), section 6) : jetons, sessions, contenu des messages > 12 mois, `SyncRun` > 6 mois… |
 | `analytics-refresh` | Toutes les nuits | Met à jour le schéma `analytics` pseudonymisé et les agrégats quotidiens |
 | `security-watch` | Toutes les 5 min | Pics de codes, d'échecs de connexion ou de signatures invalides → alerte |

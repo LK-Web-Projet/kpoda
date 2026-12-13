@@ -37,9 +37,47 @@
 
 ## Journal
 
+### 2026-12-13 · Étape 9, partie 4 : exploitation
+**Type** : Fonctionnalité · Sécurité
+**Commit** : non commité
+
+**Quoi** :
+- **Vue d'ensemble** : liste « À regarder » (worker arrêté, fournisseur en panne, messages retenus, échecs d'envoi, demandes en retard, pauses en cours), puis clients, factures, rappels et santé.
+- **Fournisseurs** : santé sur 24 h, journal des vérifications, statut et ordre d'affichage, essai d'une référence, réarmement du disjoncteur.
+- **Rappels** : historique filtrable, envois par canal, coût WhatsApp estimé, renvoi d'un échec de moins de 24 h.
+- **Tâches** : état du worker, dernière et prochaine exécution de chaque tâche ; lancer, relancer, annuler.
+- **Réglages** : pause des rappels, pause des vérifications, fermeture des inscriptions, message aux clients, seuils du disjoncteur, prix d'un modèle WhatsApp.
+- **Alerte** quand le disjoncteur retient des messages « réglée » (tâche `provider-health`).
+- **Code** : noyau `src/core/ops/`, accès base `src/lib/stores/ops.ts` et `job-queue.ts`, branchement `src/server/ops/`, actions `src/server/actions/admin-ops.ts`.
+- **Base** : aucune migration (`Provider.config` et `SystemSetting` existaient déjà).
+
+**Pourquoi** : l'équipe doit voir une panne et y réagir sans toucher au code ni à la base.
+
+**Choix retenus** :
+- Arrêter quelque chose pour les clients demande un motif. Chaque action est dans le journal d'audit.
+- L'essai d'une référence n'enregistre rien chez un client, et la référence n'est pas écrite dans le journal (10 essais par heure et par membre).
+- Un réglage est pris en compte en 30 secondes, sans redéploiement. Illisible ou absent, il vaut sa valeur par défaut.
+- Horaires et libellés des tâches au même endroit (`job-catalog.ts`), lus par le worker et par le back-office.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| « Lancer » une tâche échoue : `P2010`, type `regclass` | L'adaptateur Prisma de pg-boss ne démarre pas avec Prisma 7 | pg-boss ouvre sa propre connexion, le temps de l'action |
+| Worker arrêté affiché « En marche », dates avancées d'une heure | L'adaptateur Prisma ignore le fuseau des dates de pg-boss ; visible seulement si la base n'est pas en UTC | Lectures en `AT TIME ZONE 'UTC'` (`job-queue.ts`) |
+| Messages « réglée » retenus sans que personne soit prévenu | Le disjoncteur n'émettait aucune alerte | Alerte `breaker:CODE` |
+| `Connection terminated unexpectedly` pendant les essais | PGlite ne supporte pas plusieurs programmes à la fois | PostgreSQL 18 jetable, sur un autre port |
+
+**Vérifié** : 446 tests, types et lint sans erreur, build de production ; vrai worker sur une base jetable (lancement, relance, annulation, alerte) ; pages et actions dans Chrome (ordinateur et 390 px).
+**Non vérifié** : ces pages sur la base hébergée.
+
+**Reste à faire / points d'attention** :
+- **Héberger le worker** : sans lui, ni vérification automatique ni rappel, et la vue d'ensemble affiche « Le worker ne tourne pas ».
+- Tant que WhatsApp est désactivé, les alertes techniques restent dans le back-office et les journaux : seules les demandes d'aide préviennent l'équipe par email.
+- Confirmé en production : le code de connexion à l'administration et les vrais emails arrivent.
+
 ### 2026-12-12 · Étape 9, partie 3 : service client
 **Type** : Fonctionnalité · Données · Sécurité
-**Commit** : non commité
+**Commit** : `d976c32`
 
 **Quoi** :
 - **Back-office** (`/admin/support`) : boîte de réception, page d'une demande (conversation, contexte du client, réponse, notes, catégorie, priorité, attribution), réponses types.

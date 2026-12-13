@@ -17,7 +17,7 @@ async function main() {
   // Après dotenv : ces modules lisent l'environnement dès leur chargement.
   const { env } = await import("./src/lib/env");
   const { logger } = await import("./src/lib/logger");
-  const { JOBS, SYNC_ACCOUNT, TIME_ZONE } = await import("./src/jobs/handlers");
+  const { cronOf, JOBS, SYNC_ACCOUNT, TIME_ZONE } = await import("./src/jobs/handlers");
   const log = logger.child({ module: "worker" });
 
   const boss = new PgBoss({ connectionString: env.DATABASE_URL, schema: "pgboss", application_name: "kpoda-worker" });
@@ -50,18 +50,21 @@ async function main() {
   for (const job of JOBS) {
     const workOptions = job.name === SYNC_ACCOUNT ? { localConcurrency: 3, groupConcurrency: 1 } : {};
     await boss.work(job.name, workOptions, async (jobs) => {
+      let output: Record<string, unknown> = {};
       for (const j of jobs) {
         const started = Date.now();
         try {
-          const result = await job.run(j.data, ctx);
-          log.info("Tâche terminée", { tache: job.name, dureeMs: Date.now() - started, ...result });
+          output = await job.run(j.data, ctx);
+          log.info("Tâche terminée", { tache: job.name, dureeMs: Date.now() - started, ...output });
         } catch (error) {
           log.error("Tâche en échec", { tache: job.name, error: error instanceof Error ? error.message : String(error) });
           throw error; // pg-boss la réessaie selon la file
         }
       }
+      return output; // gardé 7 jours avec la tâche : page « Tâches » du back-office
     });
-    if (job.cron) await boss.schedule(job.name, job.cron, null, { tz: TIME_ZONE, missed: "once" });
+    const cron = cronOf(job.name);
+    if (cron) await boss.schedule(job.name, cron, null, { tz: TIME_ZONE, missed: "once" });
     if (job.runOnStart) await boss.send(job.name, null);
   }
 

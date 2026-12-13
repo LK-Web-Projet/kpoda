@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Chip, TICKET_CHANNELS, TICKET_PRIORITY } from "@/components/kpoda/admin/customer-bits";
 import { formatAdminDateTime, formatDuration } from "@/components/kpoda/admin/format";
+import { Metric, metricGrid } from "@/components/kpoda/admin/metric";
 import { buttonVariants } from "@/components/ui/button";
 import { categoryLabel, getInbox, INBOX_LIMIT, type InboxItem, type InboxView } from "@/core/support";
 import { cn } from "@/lib/utils";
@@ -46,7 +47,7 @@ export default async function Page({ searchParams }: PageProps<"/admin/support">
         </div>
       </header>
 
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <dl className={metricGrid}>
         <Metric label="Demandes reçues" value={String(metrics.received)} />
         <Metric label="Première réponse" value={metrics.firstResponseMinutes === null ? "—" : formatDuration(metrics.firstResponseMinutes)} />
         <Metric label="Durée jusqu'à la fin" value={metrics.resolutionMinutes === null ? "—" : formatDuration(metrics.resolutionMinutes)} />
@@ -99,18 +100,6 @@ export default async function Page({ searchParams }: PageProps<"/admin/support">
         </ul>
       )}
       {items.length === INBOX_LIMIT ? <p className="text-sm text-muted-foreground">Seules les {INBOX_LIMIT} premières sont affichées.</p> : null}
-    </div>
-  );
-}
-
-function Metric({ label, value, detail }: { label: string; value: string; detail?: string }) {
-  return (
-    <div className="flex flex-col gap-0.5 rounded-card border border-border bg-card p-4">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="font-heading text-2xl font-extrabold tabular-nums">
-        {value}
-        {detail ? <span className="ml-2 text-sm font-normal text-muted-foreground">{detail}</span> : null}
-      </dd>
     </div>
   );
 }

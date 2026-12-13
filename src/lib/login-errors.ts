@@ -11,6 +11,7 @@ export const LOGIN_ERRORS = {
   whatsapp_indisponible: "La connexion avec WhatsApp est temporairement indisponible. Utilisez votre email ou Google.",
   google_echec: "La connexion avec Google n'a pas abouti. Réessayez.",
   email_non_verifie: "Votre adresse Google n'est pas vérifiée. Utilisez plutôt le code par email ou WhatsApp.",
+  inscriptions_fermees: "Les inscriptions sont fermées pour le moment. Réessayez dans quelques jours.",
   compte_inactif: "Ce compte n'est pas accessible pour le moment. Contactez le service client.",
   trop_essais: "Trop d'essais. Réessayez un peu plus tard.",
   bloque: "Cette action n'est pas possible pour le moment. Contactez le service client si besoin.",
@@ -30,6 +31,7 @@ export function loginErrorCode(error: unknown, fallback: LoginErrorCode = "erreu
   if (error instanceof AuthError) {
     if (error.reason === "unverified_email") return "email_non_verifie";
     if (error.reason === "inactive_account") return "compte_inactif";
+    if (error.reason === "signups_closed") return "inscriptions_fermees";
   }
   return isDomainError(error) ? fallback : "erreur";
 }

@@ -32,6 +32,9 @@ Matrice détaillée des permissions : `src/core/security/permissions.ts`, testé
 ## 3. Les modules
 
 ### 3.1 Vue d'ensemble (tableau de bord)
+> **En place** : « À regarder » (ce qui demande une action, avec un lien), clients, factures, rappels, santé, demandes d'aide.
+> **Pas encore** : rétention par cohorte, note de qualité WhatsApp, business.
+
 - **Utilisateurs** : total, nouveaux (web / WhatsApp), actifs sur 1, 7 et 30 jours, rétention par cohorte.
 - **Services** : comptes suivis par fournisseur, échéances ouvertes, montant total suivi, règlements détectés ce mois-ci.
 - **Rappels** : envoyés → délivrés → lus → clics « Payer » → réglés, avec les taux de conversion.
@@ -58,6 +61,10 @@ Matrice détaillée des permissions : `src/core/security/permissions.ts`, testé
   - débloquer un numéro.
 
 ### 3.3 Fournisseurs et synchronisations
+> **En place** (`src/core/ops/providers.ts`). Arrêter un fournisseur ou réarmer son disjoncteur demande un motif.
+> « Arrêté » : plus d'ajout ni de vérification automatique ; les clients gardent leurs factures connues.
+> Essai d'une référence : 10 par heure et par membre, rien n'est enregistré chez un client, la référence n'est pas journalisée.
+
 - **Catalogue** : statut `ACTIVE` / `BETA` / `DISABLED`, ordre d'affichage, réglages (`config`).
 - **Santé par fournisseur** : taux de succès, temps de réponse, dernières erreurs, changements de format détectés.
 - **Disjoncteurs** : état, motif du déclenchement, bouton « réarmer » (avec motif).
@@ -65,12 +72,18 @@ Matrice détaillée des permissions : `src/core/security/permissions.ts`, testé
 - **Tester une référence** (contrôlé et audité) pour diagnostiquer une plainte.
 
 ### 3.4 Notifications et WhatsApp
+> **En place** : historique, filtres, coût estimé (prix saisi dans Réglages), textes des modèles, renvoi d'un échec de moins de 24 h.
+> **Pas encore** : annonces, statut de validation et note de qualité lus chez Meta.
+
 - Historique des envois, filtres par statut (échec, non lu…).
 - **Modèles Meta** : liste, statut de validation, textes.
 - Note de qualité du numéro, limite d'envoi actuelle, coût par catégorie.
 - **Annonces** : envoi d'un message à un segment (ex. bêta-testeurs). Réservé aux `SUPER_ADMIN`, uniquement aux personnes ayant consenti aux communications, avec un aperçu et une estimation du coût avant l'envoi.
 
 ### 3.5 Tâches et files
+> **En place** (`src/core/ops/jobs.ts`). Le worker est dit « En marche » s'il a terminé une tâche depuis moins de 5 minutes.
+> Les horaires viennent de `job-catalog.ts`, seule source pour le worker et pour l'affichage.
+
 - Files pg-boss : en attente, en cours, en échec ; détail d'une erreur ; relancer ou annuler.
 - Tâches planifiées : prochaine exécution, durée et résultat des dernières.
 
@@ -90,7 +103,11 @@ Matrice détaillée des permissions : `src/core/security/permissions.ts`, testé
 
 ### 3.9 Contenus et réglages
 - Réponses types du support, articles d'aide (FAQ affichée sur le web et dans le bot).
-- **Réglages système** (`SystemSetting`) : heures silencieuses, double confirmation « réglée », seuils du disjoncteur, mode maintenance, fonctions activées progressivement (*feature flags*).
+- **Réglages système** (`SystemSetting`, `src/core/ops/settings.ts`), pris en compte en 30 secondes :
+  - pause des rappels, pause des vérifications, fermeture des inscriptions (motif obligatoire pour arrêter) ;
+  - message affiché aux clients ;
+  - seuils du disjoncteur, prix d'un modèle WhatsApp.
+- Pas des réglages : les heures silencieuses (chaque client choisit les siennes) et l'activation de WhatsApp (variable `WHATSAPP_ENABLED` du serveur).
 
 ---
 

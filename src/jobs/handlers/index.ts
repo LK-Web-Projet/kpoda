@@ -1,6 +1,6 @@
 /**
- * Les tâches du worker (documentation/idéé.md, section 10) : nom de la file, horaire, réglages
- * pg-boss, et ce qu'elles font. La logique est dans le noyau (src/core/automation,
+ * Les tâches du worker (documentation/idéé.md, section 10) : nom de la file, réglages
+ * pg-boss, et ce qu'elles font (horaires : src/core/ops/job-catalog.ts). La logique est dans le noyau (src/core/automation,
  * src/core/notifications) ; ici, seulement l'assemblage et le journal.
  *
  * Horaires à l'heure du Bénin (Africa/Porto-Novo).
@@ -19,12 +19,17 @@ import {
 import { processPendingInbound } from "@/bot/inbound";
 import { getWhatsAppSender } from "@/channels/whatsapp/client";
 import { dispatchNotifications, sendContactInvitations } from "@/core/notifications";
-import { syncAccount } from "@/core/use-cases";
+import { JOB_CATALOG, type JobName } from "@/core/ops/job-catalog";
+import { isAutomatic } from "@/core/providers/contract";
+import { providers } from "@/core/providers/registry";
+import { settledNotificationsHeld, syncAccount } from "@/core/use-cases";
 import { getConfig } from "@/lib/config";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { countAuditActions, providerRunStats, purgeExpiredData } from "@/lib/stores/automation";
 import { alertOverdueTickets } from "@/core/support";
+import { currentSettings } from "@/server/ops/settings";
+import { serviceDeps } from "@/server/services/deps";
 import { emailSupportTeam, supportDeps } from "@/server/support/deps";
 import { raiseAlerts } from "../alerts";
 import { automationDeps, notificationDeps } from "../deps";
@@ -39,9 +44,7 @@ export type JobContext = {
 };
 
 export type JobDefinition = {
-  readonly name: string;
-  /** Expression cron (heure du Bénin) ; absente = tâche mise en file par une autre. */
-  readonly cron?: string;
+  readonly name: JobName;
   /** Lancée aussi au démarrage du worker (rattrape une journée manquée). */
   readonly runOnStart?: boolean;
   readonly expireInSeconds: number;
@@ -53,17 +56,20 @@ const HOUR_MS = 3_600_000;
 const errorLogger = (job: string) => (id: string, error: unknown) =>
   logger.error("Compte non traité", { job, compte: id, error: error instanceof Error ? error.message : String(error) });
 
-export const SYNC_ACCOUNT = "sync-account";
+export const SYNC_ACCOUNT = "sync-account" satisfies JobName;
+
+/** Horaire d'une tâche (src/core/ops/job-catalog.ts) ; null = mise en file par une autre. */
+export const cronOf = (name: JobName): string | null => JOB_CATALOG[name].cron;
 
 export const JOBS: readonly JobDefinition[] = [
   {
     // Toutes les 15 minutes : met en file les comptes dont la synchronisation quotidienne est due.
     // nextSyncAt (24 h après la précédente, 6 h après une panne) étale naturellement les appels.
     name: "plan-sync",
-    cron: "*/15 * * * *",
     expireInSeconds: 300,
     retryLimit: 0,
     async run(_data, ctx) {
+      if ((await currentSettings())["sync.paused"]) return { skipped: "verifications_en_pause" };
       const due = await accountsDueForSync(automationDeps());
       let queued = 0;
       for (const account of due) if (await ctx.enqueueSync({ accountId: account.id, providerCode: account.providerCode })) queued += 1;
@@ -82,7 +88,6 @@ export const JOBS: readonly JobDefinition[] = [
   },
   {
     name: "generate-manual-dues",
-    cron: "0 4 * * *",
     runOnStart: true,
     expireInSeconds: 900,
     retryLimit: 2,
@@ -90,7 +95,6 @@ export const JOBS: readonly JobDefinition[] = [
   },
   {
     name: "daily-reminders",
-    cron: "30 7 * * *",
     runOnStart: true,
     expireInSeconds: 900,
     retryLimit: 2,
@@ -99,16 +103,17 @@ export const JOBS: readonly JobDefinition[] = [
   {
     // Toutes les 15 minutes : chaque personne reçoit ses messages à partir de l'heure qu'elle a choisie.
     name: "dispatch-notifications",
-    cron: "*/15 * * * *",
     expireInSeconds: 600,
     retryLimit: 0,
-    run: async () => ({ ...(await dispatchNotifications(notificationDeps())) }),
+    async run() {
+      if ((await currentSettings())["reminders.paused"]) return { skipped: "rappels_en_pause" };
+      return { ...(await dispatchNotifications(notificationDeps())) };
+    },
   },
   {
     // Messages WhatsApp reçus mais pas encore traités (serveur arrêté juste après le webhook…) :
     // repris après 1 minute, dans l'ordre d'arrivée ; abandonnés après 1 heure (src/bot/inbound.ts).
     name: "handle-inbound",
-    cron: "* * * * *",
     expireInSeconds: 300,
     retryLimit: 0,
     async run() {
@@ -118,14 +123,15 @@ export const JOBS: readonly JobDefinition[] = [
   },
   {
     name: "send-invitations",
-    cron: "*/15 * * * *",
     expireInSeconds: 300,
     retryLimit: 0,
-    run: async () => ({ ...(await sendContactInvitations(notificationDeps())) }),
+    async run() {
+      if ((await currentSettings())["reminders.paused"]) return { skipped: "rappels_en_pause" };
+      return { ...(await sendContactInvitations(notificationDeps())) };
+    },
   },
   {
     name: "retention-purge",
-    cron: "30 2 * * *",
     expireInSeconds: 1800,
     retryLimit: 1,
     async run() {
@@ -135,7 +141,6 @@ export const JOBS: readonly JobDefinition[] = [
   },
   {
     name: "security-watch",
-    cron: "*/5 * * * *",
     expireInSeconds: 120,
     retryLimit: 0,
     async run() {
@@ -147,7 +152,6 @@ export const JOBS: readonly JobDefinition[] = [
   {
     // Demandes d'aide sans réponse depuis 4 h (en journée) : email à l'équipe, et alerte d'astreinte.
     name: "support-sla",
-    cron: "*/15 * * * *",
     expireInSeconds: 120,
     retryLimit: 0,
     run: async () => ({
@@ -160,13 +164,23 @@ export const JOBS: readonly JobDefinition[] = [
   },
   {
     name: "provider-health",
-    cron: "5 * * * *",
     expireInSeconds: 120,
     retryLimit: 0,
     async run() {
       const now = new Date();
       const stats = await providerRunStats(db, new Date(now.getTime() - HOUR_MS));
-      return { providers: stats.length, alerts: await raiseAlerts(providerAlerts(stats), now) };
+      const held = [];
+      for (const provider of providers.filter(isAutomatic)) {
+        const { hold, ratio } = await settledNotificationsHeld(serviceDeps(), provider.code);
+        if (hold) {
+          const percent = Math.round(ratio * 100);
+          held.push({
+            key: `breaker:${provider.code}`,
+            message: `${provider.label} : ${percent} % des comptes soldés d'un coup. Messages « réglée » retenus, à vérifier dans l'administration.`,
+          });
+        }
+      }
+      return { providers: stats.length, alerts: await raiseAlerts([...providerAlerts(stats), ...held], now) };
     },
   },
 ];
