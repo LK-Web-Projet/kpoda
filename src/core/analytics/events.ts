@@ -29,6 +29,8 @@ export const ANALYTICS_EVENTS = {
   }),
   "settings.updated": z.strictObject({ section: z.enum(["reminders", "profile", "consents", "channels", "email"]), via }),
   "support.contacted": z.strictObject({ category: z.string().max(40), via }),
+  "support.ticket_closed": z.strictObject({ category: z.string().max(40), minutesToResolve: z.number().int().min(0) }),
+  "support.rated": z.strictObject({ satisfied: z.boolean(), via }),
   "account.deleted": z.strictObject({ services: z.number().int().min(0), days: z.number().int().min(0) }),
 
   // Services

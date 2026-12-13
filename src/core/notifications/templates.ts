@@ -25,6 +25,7 @@ export type TemplateMessage = {
 export const TEMPLATE_NAMES = {
   reminder: "rappel_kpoda",
   invitation: "invitation_destinataire",
+  support: "reponse_support",
 } as const;
 
 /** Textes à soumettre à Meta (catégorie « Utilitaire », langue « Français »). */
@@ -43,11 +44,21 @@ export const TEMPLATE_DEFINITIONS = {
     example: ["Awa"],
     buttons: ["Accepter", "Refuser"],
   },
+  [TEMPLATE_NAMES.support]: {
+    category: "UTILITY",
+    body: "Bonjour 👋 Le service client de Kpoda a répondu à votre demande.\n\nTouchez « Voir la réponse » pour la lire.",
+    example: [],
+    buttons: ["Voir la réponse"],
+  },
 } as const;
 
 /** Identifiant du bouton « Voir le message » : renvoie le texte complet de la notification. */
 export const DETAIL_PAYLOAD = (notificationId: string) => `bot:detail:${notificationId}`;
 export const DETAIL_PAYLOAD_PATTERN = /^bot:detail:([A-Za-z0-9_-]{1,64})$/;
+
+/** Identifiant du bouton « Voir la réponse » : renvoie le texte complet de la réponse du service client. */
+export const SUPPORT_REPLY_PAYLOAD = (messageId: string) => `support:reponse:${messageId}`;
+export const SUPPORT_REPLY_PAYLOAD_PATTERN = /^support:reponse:([A-Za-z0-9_-]{1,64})$/;
 
 const REMINDER_PHRASES: Readonly<Record<string, string>> = {
   monthly_summary: "votre résumé des factures du mois",
@@ -78,6 +89,18 @@ export function reminderTemplate(input: { notificationId: string; eventType: str
     params: [param],
     quickReplies: [{ payload: DETAIL_PAYLOAD(input.notificationId), title: definition.buttons[0] }],
     preview: render(definition.body, [param]),
+  };
+}
+
+/** Réponse du service client hors de la fenêtre de 24 h. */
+export function supportReplyTemplate(messageId: string): TemplateMessage {
+  const definition = TEMPLATE_DEFINITIONS[TEMPLATE_NAMES.support];
+  return {
+    name: TEMPLATE_NAMES.support,
+    language: "fr",
+    params: [],
+    quickReplies: [{ payload: SUPPORT_REPLY_PAYLOAD(messageId), title: definition.buttons[0] }],
+    preview: definition.body,
   };
 }
 

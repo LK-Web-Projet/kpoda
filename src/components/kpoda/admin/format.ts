@@ -7,5 +7,12 @@ export function formatAdminDateTime(date: Date): string {
   return DATE_TIME.format(date);
 }
 
+/** Durée en minutes → « 12 min », « 3 h », « 2 j ». */
+export function formatDuration(minutes: number): string {
+  if (minutes < 60) return `${Math.max(0, minutes)} min`;
+  if (minutes < 48 * 60) return `${Math.round(minutes / 60)} h`;
+  return `${Math.round(minutes / (24 * 60))} j`;
+}
+
 export const adminSelect =
   "h-10 w-full rounded-control border border-input bg-card px-3 text-[0.9375rem] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";

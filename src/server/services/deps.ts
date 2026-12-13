@@ -14,8 +14,10 @@ import { logger } from "@/lib/logger";
 import { createProviderHttp, minIntervalFromEnv } from "@/lib/providers/http";
 import { prismaConsentStore } from "@/lib/stores/auth";
 import { prismaAuditStore, prismaRateLimitStore } from "@/lib/stores/security";
+import { breakerResetAt } from "@/lib/stores/ops";
 import { prismaProfileStore } from "@/lib/stores/profile";
 import { prismaAnalyticsStore, prismaServiceStore } from "@/lib/stores/services";
+import { currentSettings } from "@/server/ops/settings";
 
 const log = logger.child({ module: "services" });
 
@@ -59,6 +61,14 @@ export function serviceDeps(): ServiceDeps {
       findProvider,
       now: () => new Date(),
       allowedCallingCodes: getConfig().allowedCallingCodes,
+      async breakerRule(code) {
+        const settings = await currentSettings();
+        return {
+          threshold: settings["breaker.threshold"] / 100,
+          minAccounts: settings["breaker.min_accounts"],
+          resetAt: await breakerResetAt(db, code),
+        };
+      },
     };
   }
   return cached;

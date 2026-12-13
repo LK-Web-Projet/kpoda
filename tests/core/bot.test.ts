@@ -439,6 +439,14 @@ describe("payer, j'ai payé, ouvrir le site", () => {
     sessions.setMode(`phone|${PHONE}`, "human");
     expect(await send("factures")).toEqual([]);
   });
+
+  it("« menu » rappelle le bot pendant l'attente d'un conseiller", async () => {
+    await signUp();
+    sessions.setMode(`phone|${PHONE}`, "human");
+    expect(await send("le menu ne marche pas")).toEqual([]);
+    expect((await send("Menu")).length).toBeGreaterThan(0);
+    expect(sessions.sessions.get(`phone|${PHONE}`)?.mode).toBe("bot");
+  });
 });
 
 // ─── Partie 2 : proches, réglages, mes données, conseiller ───

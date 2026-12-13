@@ -28,6 +28,7 @@ export const ENCRYPTED_FIELDS = {
   ServiceAccount: ["identifiers", "holderName"],
   Message: ["body"],
   SupportTicket: ["firstMessage"],
+  TicketNote: ["noteText"],
   Notification: ["messageText"],
   StaffUser: ["mfaSecret"],
   BotSession: ["draft"],

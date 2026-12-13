@@ -32,6 +32,9 @@ Matrice détaillée des permissions : `src/core/security/permissions.ts`, testé
 ## 3. Les modules
 
 ### 3.1 Vue d'ensemble (tableau de bord)
+> **En place** : « À regarder » (ce qui demande une action, avec un lien), clients, factures, rappels, santé, demandes d'aide.
+> **Pas encore** : rétention par cohorte, note de qualité WhatsApp, business.
+
 - **Utilisateurs** : total, nouveaux (web / WhatsApp), actifs sur 1, 7 et 30 jours, rétention par cohorte.
 - **Services** : comptes suivis par fournisseur, échéances ouvertes, montant total suivi, règlements détectés ce mois-ci.
 - **Rappels** : envoyés → délivrés → lus → clics « Payer » → réglés, avec les taux de conversion.
@@ -58,6 +61,10 @@ Matrice détaillée des permissions : `src/core/security/permissions.ts`, testé
   - débloquer un numéro.
 
 ### 3.3 Fournisseurs et synchronisations
+> **En place** (`src/core/ops/providers.ts`). Arrêter un fournisseur ou réarmer son disjoncteur demande un motif.
+> « Arrêté » : plus d'ajout ni de vérification automatique ; les clients gardent leurs factures connues.
+> Essai d'une référence : 10 par heure et par membre, rien n'est enregistré chez un client, la référence n'est pas journalisée.
+
 - **Catalogue** : statut `ACTIVE` / `BETA` / `DISABLED`, ordre d'affichage, réglages (`config`).
 - **Santé par fournisseur** : taux de succès, temps de réponse, dernières erreurs, changements de format détectés.
 - **Disjoncteurs** : état, motif du déclenchement, bouton « réarmer » (avec motif).
@@ -65,12 +72,18 @@ Matrice détaillée des permissions : `src/core/security/permissions.ts`, testé
 - **Tester une référence** (contrôlé et audité) pour diagnostiquer une plainte.
 
 ### 3.4 Notifications et WhatsApp
+> **En place** : historique, filtres, coût estimé (prix saisi dans Réglages), textes des modèles, renvoi d'un échec de moins de 24 h.
+> **Pas encore** : annonces, statut de validation et note de qualité lus chez Meta.
+
 - Historique des envois, filtres par statut (échec, non lu…).
 - **Modèles Meta** : liste, statut de validation, textes.
 - Note de qualité du numéro, limite d'envoi actuelle, coût par catégorie.
 - **Annonces** : envoi d'un message à un segment (ex. bêta-testeurs). Réservé aux `SUPER_ADMIN`, uniquement aux personnes ayant consenti aux communications, avec un aperçu et une estimation du coût avant l'envoi.
 
 ### 3.5 Tâches et files
+> **En place** (`src/core/ops/jobs.ts`). Le worker est dit « En marche » s'il a terminé une tâche depuis moins de 5 minutes.
+> Les horaires viennent de `job-catalog.ts`, seule source pour le worker et pour l'affichage.
+
 - Files pg-boss : en attente, en cours, en échec ; détail d'une erreur ; relancer ou annuler.
 - Tâches planifiées : prochaine exécution, durée et résultat des dernières.
 
@@ -90,7 +103,11 @@ Matrice détaillée des permissions : `src/core/security/permissions.ts`, testé
 
 ### 3.9 Contenus et réglages
 - Réponses types du support, articles d'aide (FAQ affichée sur le web et dans le bot).
-- **Réglages système** (`SystemSetting`) : heures silencieuses, double confirmation « réglée », seuils du disjoncteur, mode maintenance, fonctions activées progressivement (*feature flags*).
+- **Réglages système** (`SystemSetting`, `src/core/ops/settings.ts`), pris en compte en 30 secondes :
+  - pause des rappels, pause des vérifications, fermeture des inscriptions (motif obligatoire pour arrêter) ;
+  - message affiché aux clients ;
+  - seuils du disjoncteur, prix d'un modèle WhatsApp.
+- Pas des réglages : les heures silencieuses (chaque client choisit les siennes) et l'activation de WhatsApp (variable `WHATSAPP_ENABLED` du serveur).
 
 ---
 
@@ -101,31 +118,34 @@ Matrice détaillée des permissions : `src/core/security/permissions.ts`, testé
 |---|---|
 | **WhatsApp** (principal) | Le client écrit « aide », « conseiller », ou touche **[🙋 Parler à un conseiller]** dans le menu du bot |
 | **Web** | Page **Aide** : FAQ + formulaire « Nous contacter » (le ticket est rattaché au compte) |
-| **Email** | `support@<domaine>`, rattaché au ticket si l'adresse est connue |
+| **Email** | Réponses de l'équipe envoyées par email quand WhatsApp n'est pas possible. Réception sur `support@<domaine>` : **pas encore faite** (demande un nom de domaine) |
 
 ### 4.2 Passage du bot à un humain
 ```
 Client : (touche « Parler à un conseiller »)
 Bot    : Je vous mets en relation avec un conseiller 🙋
          Décrivez votre problème en un message.
-         (Réponse en général sous 2 h, de 8 h à 20 h.)
-         → création du ticket, BotSession.mode = HUMAN
+         (Réponse en général sous 24 h ouvrées.)
+         → création du ticket, bot en pause (48 h au plus), email à l'équipe
 Agent  : répond depuis la boîte de réception de l'admin
          → message envoyé par l'API WhatsApp (dans la fenêtre de 24 h)
 Agent  : [Résoudre]
 Bot    : Votre demande est résolue ? [👍 Oui] [👎 Non]   → satisfaction enregistrée
-         → BotSession.mode = BOT
+         → le bot reprend la main
 ```
 - Tant que la conversation est en mode `HUMAN`, le bot **se tait** (sauf « menu » ou « stop »).
 - Si la fenêtre de 24 h est fermée quand l'agent répond, l'envoi passe par un modèle Utility (`reponse_support`) qui la rouvre.
-- En dehors des heures de support, le bot l'indique et donne l'heure de réponse probable.
+- Si ni le texte libre ni le modèle ne passent, la réponse part à l'adresse email vérifiée ; sinon elle attend sur la page Aide. Elle y est visible dans tous les cas.
+- Si tous les envois échouent, le message est marqué « non envoyé » et la demande reste à traiter.
+- Les messages écrits pendant la pause sont ajoutés à la demande ouverte, et l'équipe est prévenue par email (1 par heure au plus).
 
 ### 4.3 Boîte de réception (dans l'admin)
 - Liste des conversations : **ouvertes / en attente du client / résolues**, avec priorité et ancienneté.
-- **Attribution** à un agent, automatique (tour de rôle) ou manuelle.
+- **Attribution** : répondre à une demande sans responsable l'attribue ; sinon, à la main. Pas de tour de rôle automatique pour l'instant.
+- **Alerte** : 4 h sans réponse → email à l'équipe, une seule fois par attente, entre 8 h et 20 h (`support-sla`, tâche du worker).
 - **Panneau de contexte** à côté de la conversation : services du client, dernières synchronisations et erreurs, échéances, notifications récentes. Ainsi, 80 % des problèmes se comprennent sans poser de question.
 - **Réponses types** (`CannedResponse`), insérables d'un clic : « Où trouver ma référence », « Pourquoi ma facture n'est pas à jour »…
-- **Notes internes**, invisibles pour le client.
+- **Notes internes**, invisibles pour le client et chiffrées en base ; supprimées avec le compte.
 - **Catégories** : référence introuvable, facture non mise à jour, faux « réglée », paiement, bug, suggestion, données personnelles, autre.
 - **Indicateurs** : délai de première réponse, délai de résolution, satisfaction, volume par catégorie. Ils alimentent l'amélioration du produit : une catégorie qui grimpe signale un problème à corriger.
 

@@ -10,6 +10,7 @@
  */
 import "server-only";
 import { recordAudit } from "@/core/security";
+import { readableMessage } from "@/core/support";
 import { analyticsSubject, sealValue } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { authDeps } from "@/server/auth/deps";
@@ -85,8 +86,14 @@ export async function exportUserData(userId: string, now: Date) {
     db.notificationPreference.findMany({ where: { userId }, select: { eventType: true, enabled: true } }),
     db.consentRecord.findMany({ where: { userId }, select: { purpose: true, version: true, granted: true, channel: true, createdAt: true }, orderBy: { createdAt: "asc" } }),
     db.session.findMany({ where: { userId, expiresAt: { gt: now } }, select: { method: true, device: true, lastSeenAt: true, createdAt: true } }),
-    db.supportTicket.findMany({ where: { userId }, select: { subject: true, firstMessage: true, status: true, createdAt: true } }),
+    db.supportTicket.findMany({ where: { userId }, select: { id: true, subject: true, firstMessage: true, status: true, createdAt: true } }),
   ]);
+
+  const exchanges = await db.message.findMany({
+    where: { ticketId: { in: tickets.map((t) => t.id) }, author: { in: ["user", "staff"] } },
+    select: { ticketId: true, author: true, kind: true, body: true, createdAt: true },
+    orderBy: { createdAt: "asc" },
+  });
 
   return {
     format: "kpoda-export-v1",
@@ -108,7 +115,10 @@ export async function exportUserData(userId: string, now: Date) {
     notificationPreferences: preferences,
     consents,
     activeSessions: sessions,
-    supportRequests: tickets,
+    supportRequests: tickets.map(({ id, ...ticket }) => ({
+      ...ticket,
+      exchanges: exchanges.filter((m) => m.ticketId === id).map((m) => ({ from: m.author === "user" ? "me" : "kpoda", text: readableMessage(m.kind, m.body).text, createdAt: m.createdAt })),
+    })),
   };
 }
 
@@ -156,6 +166,8 @@ export async function deleteUserAccount(userId: string, now: Date): Promise<{ se
       await tx.botSession.deleteMany({ where: { phoneHash: user.phoneHash } });
     }
     await tx.message.deleteMany({ where: { userId } });
+    // Demandes d'aide : seules restent les données anonymes (sujet choisi, délais, satisfaction).
+    await tx.ticketNote.deleteMany({ where: { ticket: { userId } } });
     await tx.supportTicket.updateMany({ where: { userId }, data: { userId: null, firstMessage: null } });
     await tx.eventDelivery.deleteMany({ where: { userId } });
     await tx.notification.deleteMany({ where: { userId } });

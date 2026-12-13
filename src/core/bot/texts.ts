@@ -133,7 +133,7 @@ export const BOT_COPY = {
   askSupport: "🙋 Écrivez votre question en un seul message. Un conseiller vous répondra ici.",
   supportTooShort: "Décrivez votre demande en quelques mots (10 caractères au moins).",
   supportSent:
-    "Merci ! Votre demande est transmise ✅\n\nUn conseiller vous répond ici, en général sous 24 h ouvrées. En attendant, l'assistant automatique se met en pause.",
+    "Merci ! Votre demande est transmise ✅\n\nUn conseiller vous répond ici, en général sous 24 h ouvrées. En attendant, l'assistant automatique se met en pause : écrivez *menu* pour le retrouver.",
 
   // ── Aide ──
   help:

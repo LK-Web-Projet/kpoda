@@ -16,6 +16,7 @@ import {
 import { db } from "@/lib/db";
 import { prismaAuthStore, prismaBlocklistWriter, prismaConsentStore } from "@/lib/stores/auth";
 import { prismaAuditStore, prismaBlocklistStore, prismaRateLimitStore } from "@/lib/stores/security";
+import { currentSettings } from "@/server/ops/settings";
 
 const authCrypto: AuthCrypto = {
   index: (domain, value) => indexValue(domain, value),
@@ -37,6 +38,7 @@ export function authDeps(): AuthDeps & { consents: ConsentStore } {
     blocklist: { ...prismaBlocklistStore(db), ...prismaBlocklistWriter(db) },
     audit: prismaAuditStore(db),
     consents: prismaConsentStore(db),
+    signupsOpen: async () => (await currentSettings())["signups.open"],
   };
   return cached;
 }

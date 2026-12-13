@@ -224,6 +224,13 @@ export type ServiceDeps = {
   readonly findProvider: (code: string) => ProviderDefinition | undefined;
   readonly now: () => Date;
   readonly limits?: ServiceLimits;
+  /** Réglage du disjoncteur « réglée » (back-office) ; absent : valeurs par défaut. */
+  readonly breakerRule?: (providerCode: string) => Promise<{
+    readonly threshold: number;
+    readonly minAccounts: number;
+    /** Réarmé par l'équipe à cette date : seul ce qui suit est compté. */
+    readonly resetAt: Date | null;
+  }>;
   /** Indicatifs autorisés pour les destinataires (ex. ["229"]). */
   readonly allowedCallingCodes: readonly string[];
 };

@@ -85,6 +85,10 @@ export interface BotSessionStore {
   handOver(phoneHash: string, until: Date): Promise<void>;
   /** Message reçu pendant que le conseiller a la main : seule la fenêtre de 24 h est prolongée. */
   openWindow(phoneHash: string, windowEndsAt: Date): Promise<void>;
+  /** Le conseiller a terminé : le bot reprend la main (sans effet s'il l'a déjà). */
+  release(phoneHash: string): Promise<void>;
+  /** La fenêtre de 24 h est-elle ouverte (réponse libre possible) ? */
+  windowOpen(phoneHash: string, now: Date): Promise<boolean>;
 }
 
 export type BotUser = {

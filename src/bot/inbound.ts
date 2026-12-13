@@ -21,9 +21,11 @@ import {
   receivePhoneVerificationMessage,
   receiveWhatsAppLoginMessage,
 } from "@/core/auth";
-import { NotFoundError } from "@/core/errors";
-import { DETAIL_PAYLOAD_PATTERN, notificationDetail } from "@/core/notifications";
+import { isDomainError, NotFoundError } from "@/core/errors";
+import { DETAIL_PAYLOAD_PATTERN, notificationDetail, SUPPORT_REPLY_PAYLOAD_PATTERN } from "@/core/notifications";
+import { track } from "@/core/analytics";
 import { consume } from "@/core/security";
+import { CSAT_PATTERN, rateTicket, SUPPORT_TEXTS, supportReplyText, whatsAppMessageReceived } from "@/core/support";
 import { BOT_COPY, type BotInput, type BotReply, handleBotMessage, mainIntentOf, SERVICE_WINDOW_MS } from "@/core/bot";
 import { answerContactInvitation, stopContact } from "@/core/use-cases";
 import type { InboundMessage } from "@/channels/whatsapp/payload";
@@ -36,6 +38,7 @@ import { prismaNotificationStore } from "@/lib/stores/notifications";
 import { authDeps } from "@/server/auth/deps";
 import { botDeps } from "@/server/bot/deps";
 import { serviceDeps } from "@/server/services/deps";
+import { noticeCustomerWaiting, supportDeps } from "@/server/support/deps";
 
 const LOGIN_BUTTON = /^wa_login:(oui|non):([a-z0-9]{10,40})$/;
 const PHONE_BUTTON = /^phone_verify:(oui|non):([a-z0-9]{10,40})$/;
@@ -148,26 +151,42 @@ export async function processInbound(id: string, sender: WhatsAppSender): Promis
     await db.message.update({ where: { id }, data: { body: null, intent: "unreadable" } });
     return;
   }
-  let outcome: { intent: string | null; keep: boolean } = { intent: null, keep: false };
+  let outcome: InboundOutcome = { intent: null, keep: false };
   try {
     outcome = await handleInboundMessage(message, sender);
   } finally {
     // updateMany : la ligne a pu disparaître entre-temps (compte supprimé depuis le bot).
-    await db.message.updateMany({ where: { id }, data: { intent: outcome.intent, body: outcome.keep ? keptBody(message) : null } });
+    await db.message.updateMany({
+      where: { id },
+      data: {
+        intent: outcome.intent,
+        body: outcome.keep ? keptBody(message) : null,
+        ...(outcome.ticket ? { ticketId: outcome.ticket.id, userId: outcome.ticket.userId } : {}),
+      },
+    });
   }
 }
 
+type InboundOutcome = {
+  readonly intent: string | null;
+  readonly keep: boolean;
+  /** Demande d'aide à laquelle ce message répond (conversation tenue par un conseiller). */
+  readonly ticket?: { readonly id: string; readonly userId: string };
+};
+
 /**
  * Traite un message déjà lu. Renvoie l'intention reconnue (analytics) et s'il faut garder son
- * contenu (échange avec le bot : oui ; connexion, numéro, invitation, STOP : non).
+ * contenu (échange avec le bot ou un conseiller : oui ; connexion, numéro, invitation, STOP : non).
  */
-async function handleInboundMessage(message: InboundMessage, sender: WhatsAppSender): Promise<{ intent: string | null; keep: boolean }> {
+async function handleInboundMessage(message: InboundMessage, sender: WhatsAppSender): Promise<InboundOutcome> {
   const deps = authDeps();
   const phoneHash = phoneIndex(message.from);
   const detailButton = message.kind === "button" ? DETAIL_PAYLOAD_PATTERN.exec(message.buttonId) : null;
   const loginButton = message.kind === "button" ? LOGIN_BUTTON.exec(message.buttonId) : null;
   const phoneButton = message.kind === "button" ? PHONE_BUTTON.exec(message.buttonId) : null;
   const inviteButton = message.kind === "button" ? INVITE_BUTTON.exec(message.buttonId) : null;
+  const replyButton = message.kind === "button" ? SUPPORT_REPLY_PAYLOAD_PATTERN.exec(message.buttonId) : null;
+  const csatButton = message.kind === "button" ? CSAT_PATTERN.exec(message.buttonId) : null;
   const stop = message.kind === "text" && STOP_WORDS.test(message.text);
   // Pour le bot : un vocal, une photo… sont lus comme un message vide (réponse : aide + menu).
   const botInput: BotInput =
@@ -180,9 +199,13 @@ async function handleInboundMessage(message: InboundMessage, sender: WhatsAppSen
         ? "phone_answer"
         : inviteButton
           ? "invite_answer"
-          : stop
-            ? "stop"
-            : (mainIntentOf(botInput)?.intent ?? (message.kind === "button" ? "bot_choice" : message.kind === "text" ? "text" : null));
+          : replyButton
+            ? "support_reply"
+            : csatButton
+              ? "support_rating"
+              : stop
+                ? "stop"
+                : (mainIntentOf(botInput)?.intent ?? (message.kind === "button" ? "bot_choice" : message.kind === "text" ? "text" : null));
 
   const technical = { intent, keep: false };
   const limit = await consume(deps.rateLimits, "botMessagesPerPhoneMinute", phoneHash);
@@ -195,6 +218,32 @@ async function handleInboundMessage(message: InboundMessage, sender: WhatsAppSen
     const text = await notificationDetail({ store: prismaNotificationStore(db) }, { notificationId: detailButton[1] ?? "", phone: message.from });
     // Le texte est déjà gardé (chiffré) dans la notification : rien de plus n'est enregistré.
     await sender.sendText(message.from, text ?? BOT_TEXTS.detailGone);
+    return technical;
+  }
+
+  // [Voir la réponse] du service client, envoyée hors fenêtre de 24 h.
+  if (replyButton) {
+    const text = await supportReplyText(supportDeps(), { messageId: replyButton[1] ?? "", phoneHash });
+    await sender.sendText(message.from, text ?? SUPPORT_TEXTS.csatGone);
+    return technical;
+  }
+
+  // 👍 / 👎 après une demande résolue.
+  if (csatButton) {
+    const satisfied = csatButton[1] === "oui";
+    const user = await botDeps().users.findByPhone(message.from);
+    let reply: string = SUPPORT_TEXTS.csatGone;
+    if (user) {
+      try {
+        await rateTicket(supportDeps(), { userId: user.id, ticketId: csatButton[2] ?? "", satisfied });
+        await track(serviceDeps().analytics, "support.rated", { satisfied, via: "whatsapp" }, { source: "whatsapp", userId: user.id, now: new Date() });
+        reply = satisfied ? SUPPORT_TEXTS.csatThanks : SUPPORT_TEXTS.csatSorry;
+      } catch (error) {
+        // Demande d'un autre compte, ou rouverte entre-temps : même réponse.
+        if (!isDomainError(error)) throw error;
+      }
+    }
+    await sender.sendText(message.from, reply);
     return technical;
   }
 
@@ -285,7 +334,16 @@ async function handleInboundMessage(message: InboundMessage, sender: WhatsAppSen
   const ids = await sendReplies(sender, message.from, replies);
   // Historique gardé seulement pour un compte qui existe encore : rien pour un numéro qui a refusé
   // l'inscription (« rien n'est enregistré »), ni pour un compte qui vient d'être supprimé.
-  const hasAccount = (await botDeps().users.findByPhone(message.from)) !== null;
+  const account = await botDeps().users.findByPhone(message.from);
+  const hasAccount = account !== null;
+  // Aucune réponse du bot : un conseiller a la main. Le message rejoint la demande en cours.
+  if (replies.length === 0 && account) {
+    const ticketId = await whatsAppMessageReceived(supportDeps(), account.id);
+    if (ticketId) {
+      await noticeCustomerWaiting(new Date());
+      return { intent: "to_advisor", keep: true, ticket: { id: ticketId, userId: account.id } };
+    }
+  }
   if (hasAccount) {
     for (const [i, reply] of replies.entries()) {
       await recordOutbound(phoneHash, reply.kind === "text" ? "text" : "interactive", JSON.stringify(reply), ids[i]);

@@ -62,10 +62,17 @@ export function prismaBotSessionStore(db: Pick<Db, "botSession">): BotSessionSto
     },
     async handOver(phoneHash, until) {
       const data = { mode: "human", state: "idle", draft: null, expiresAt: until };
-      await db.botSession.upsert({ where: { phoneHash }, create: { phoneHash, ...data, windowEndsAt: until }, update: data });
+      await db.botSession.upsert({ where: { phoneHash }, create: { phoneHash, ...data }, update: data });
     },
     async openWindow(phoneHash, windowEndsAt) {
       await db.botSession.updateMany({ where: { phoneHash }, data: { windowEndsAt } });
+    },
+    async release(phoneHash) {
+      await db.botSession.updateMany({ where: { phoneHash, mode: "human" }, data: { mode: "bot" } });
+    },
+    async windowOpen(phoneHash, now) {
+      const row = await db.botSession.findUnique({ where: { phoneHash }, select: { windowEndsAt: true } });
+      return row?.windowEndsAt != null && row.windowEndsAt.getTime() > now.getTime();
     },
   };
 }

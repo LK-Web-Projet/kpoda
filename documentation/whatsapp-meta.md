@@ -66,6 +66,16 @@ Acceptez-vous de recevoir ces rappels ?
 - Exemple pour `{{1}}` : `Awa`
 - Boutons : **Réponse rapide** « Accepter », **Réponse rapide** « Refuser »
 
+**`reponse_support`** (Utilitaire, français) : réponse d'un conseiller plus de 24 h après le dernier message du client
+```
+Bonjour 👋 Le service client de Kpoda a répondu à votre demande.
+
+Touchez « Voir la réponse » pour la lire.
+```
+- Aucune variable : le contenu de la réponse n'est jamais dans le modèle.
+- Bouton : **Réponse rapide** « Voir la réponse »
+- Tant qu'il n'est pas validé, la réponse part par email (adresse vérifiée) ou attend sur la page Aide.
+
 Tant qu'un modèle n'est pas validé, l'envoi échoue : la notification est notée en échec et réessayée (3 fois au plus en 24 h). Dans la fenêtre de 24 h, les messages partent en texte libre et n'ont pas besoin de modèle.
 
 ## 5. Passage du numéro de test au numéro définitif

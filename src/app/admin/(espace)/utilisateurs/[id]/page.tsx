@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { NotFoundError } from "@/core/errors";
 import { formatFcfa } from "@/core/format";
 import { can } from "@/core/security";
+import { readableMessage } from "@/core/support";
 import { type CustomerRecord, getCustomerRecord } from "@/core/staff";
 import { cn } from "@/lib/utils";
 import {
@@ -228,7 +229,7 @@ export default async function Page({ params }: PageProps<"/admin/utilisateurs/[i
           )}
         </Section>
 
-        <Section title="Tickets">
+        <Section title="Demandes d'aide">
           {record.tickets.length === 0 ? (
             <Empty>Aucune demande d&apos;aide.</Empty>
           ) : (
@@ -238,7 +239,9 @@ export default async function Page({ params }: PageProps<"/admin/utilisateurs/[i
                 return (
                   <li key={ticket.id} className="flex flex-wrap items-center justify-between gap-2 text-[0.9375rem]">
                     <span>
-                      {ticket.subject ?? ticket.category ?? "Demande"}{" "}
+                      <Link href={`/admin/support/${ticket.id}`} className="font-semibold text-primary underline-offset-4 hover:underline">
+                        {ticket.subject ?? "Demande"}
+                      </Link>{" "}
                       <span className="text-sm text-muted-foreground">
                         {ticket.channel} · {formatAdminDateTime(ticket.createdAt)}
                       </span>
@@ -276,7 +279,7 @@ export default async function Page({ params }: PageProps<"/admin/utilisateurs/[i
         )}
       </Section>
 
-      <Section title="Conversation WhatsApp">
+      <Section title="Conversation">
         {record.messages.length === 0 ? (
           <Empty>Aucun message échangé.</Empty>
         ) : (
@@ -285,7 +288,9 @@ export default async function Page({ params }: PageProps<"/admin/utilisateurs/[i
               Afficher les {record.messages.length} derniers messages
             </summary>
             <ol className="mt-3 flex flex-col gap-2">
-              {record.messages.map((message) => (
+              {record.messages.map((message) => {
+                const content = readableMessage(message.kind, message.body);
+                return (
                 <li key={message.id} className={cn("flex flex-col gap-0.5", message.direction === "out" ? "items-end" : "items-start")}>
                   <p
                     className={cn(
@@ -293,14 +298,15 @@ export default async function Page({ params }: PageProps<"/admin/utilisateurs/[i
                       message.direction === "out" ? "bg-accent text-accent-foreground" : "bg-muted text-foreground",
                     )}
                   >
-                    {message.body ?? <em className="text-muted-foreground">({message.kind})</em>}
+                    {content.note ? <em className="text-muted-foreground">{content.text}</em> : content.text}
                   </p>
                   <span className="text-xs text-muted-foreground">
                     {message.author === "user" ? "Client" : message.author === "staff" ? "Équipe" : "Bot"} · {formatAdminDateTime(message.createdAt)}
                     {message.status ? ` · ${statusLabel(NOTIFICATION_STATUS, message.status)}` : ""}
                   </span>
                 </li>
-              ))}
+                );
+              })}
             </ol>
           </details>
         )}

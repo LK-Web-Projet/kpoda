@@ -229,7 +229,9 @@ export async function scanReminders(deps: ServiceDeps, accountId: string): Promi
 
 /** Disjoncteur : faut-il retenir les messages « réglée » de ce fournisseur ? */
 export async function settledNotificationsHeld(deps: ServiceDeps, providerCode: string): Promise<BreakerDecision> {
-  const since = new Date(deps.now().getTime() - SETTLED_BREAKER.windowHours * HOUR_MS);
-  return settledBreaker(await deps.store.syncStats(providerCode, since));
+  const rule = await deps.breakerRule?.(providerCode);
+  const windowStart = new Date(deps.now().getTime() - SETTLED_BREAKER.windowHours * HOUR_MS);
+  const since = rule?.resetAt && rule.resetAt > windowStart ? rule.resetAt : windowStart;
+  return settledBreaker(await deps.store.syncStats(providerCode, since), rule ?? SETTLED_BREAKER);
 }
 

@@ -161,6 +161,8 @@ export type AuthDeps = {
   readonly rateLimits: RateLimitStore;
   readonly blocklist: BlocklistStore & BlocklistWriter;
   readonly audit: AuditStore;
+  /** Inscriptions ouvertes ? (réglage du back-office ; absent : oui) */
+  readonly signupsOpen?: () => Promise<boolean>;
   /** Horloge injectable (tests). */
   readonly now?: () => Date;
 };

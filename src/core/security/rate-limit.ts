@@ -37,6 +37,10 @@ export const RATE_LIMITS = {
   // Back-office : afficher un numéro ou une adresse en entier (au-delà : signe d'abus), vérification forcée.
   staffRevealPerStaffHour: { limit: 30, windowMs: HOUR },
   adminSyncPerAccount: { limit: 3, windowMs: 10 * MINUTE },
+  // Essai d'une référence chez un fournisseur : ne doit pas servir à en chercher au hasard.
+  providerTestPerStaffHour: { limit: 10, windowMs: HOUR },
+  // Service client : réponses envoyées par un membre de l'équipe (chaque réponse est un envoi réel).
+  staffReplyPerStaffHour: { limit: 120, windowMs: HOUR },
   // Connexion par WhatsApp (message prérempli) et par Google : démarrages par IP.
   waLoginStartPerIpHour: { limit: 10, windowMs: HOUR },
   googleLoginStartPerIpHour: { limit: 20, windowMs: HOUR },
@@ -47,6 +51,9 @@ export const RATE_LIMITS = {
   // Ce qui coûte ou exporte : par compte.
   dataExportPerUserDay: { limit: 3, windowMs: DAY },
   supportTicketPerUserDay: { limit: 5, windowMs: DAY },
+  supportReplyPerUserHour: { limit: 10, windowMs: HOUR },
+  // Email « nouvelle demande » à l'équipe : un par heure au plus, les suivantes sont déjà dans la boîte.
+  supportNoticePerHour: { limit: 1, windowMs: HOUR },
   // « M'envoyer mon résumé » (email) : coûte un envoi, et ne doit pas servir à inonder une boîte.
   summaryEmailPerUserDay: { limit: 3, windowMs: DAY },
   referencePreviewPerUserDay: { limit: 10, windowMs: DAY },

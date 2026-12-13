@@ -216,6 +216,16 @@ describe("connexion par code email", () => {
 
 // ─── Code par WhatsApp (repli) ───
 
+describe("inscriptions fermées (réglage du back-office)", () => {
+  it("un compte existant se connecte, aucun nouveau compte n'est créé", async () => {
+    const { userId } = await accountForVerifiedEmail(deps, "awa.test@exemple.bj");
+    const closed: AuthDeps = { ...deps, signupsOpen: async () => false };
+    expect(await accountForVerifiedEmail(closed, "awa.test@exemple.bj")).toEqual({ userId, created: false });
+    await expect(accountForVerifiedEmail(closed, "nouveau@exemple.bj")).rejects.toMatchObject({ name: "AuthError", reason: "signups_closed" });
+    expect((await accountForVerifiedEmail({ ...deps, signupsOpen: async () => true }, "nouveau@exemple.bj")).created).toBe(true);
+  });
+});
+
 describe("code par WhatsApp (repli)", () => {
   it("accepte un numéro béninois, même à l'ancien format, et crée un compte par numéro", async () => {
     const requested = await requestLoginCode(

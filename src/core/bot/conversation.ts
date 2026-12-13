@@ -17,6 +17,7 @@ import { track } from "../analytics";
 import { DUE_STATUS_EMOJI } from "../due-display";
 import { MANUAL_FREQUENCIES, type ManualFrequency } from "../engines/manual";
 import {
+  AuthError,
   InvalidReferenceError,
   isDomainError,
   NotFoundError,
@@ -81,8 +82,9 @@ export async function handleBotMessage(
   const stored = await deps.sessions.get(input.phoneHash);
   const live = stored && stored.expiresAt.getTime() > now.getTime() ? stored : null;
   // Conversation confiée à un conseiller : le bot se tait (au plus 48 h, ou jusqu'à ce que le
-  // back-office rende la main). Les messages restent enregistrés pour le conseiller.
-  if (live?.mode === "human") {
+  // back-office rende la main). Les messages restent enregistrés pour le conseiller. Seul « menu »
+  // rappelle le bot : la personne n'est jamais privée de ses factures en attendant une réponse.
+  if (live?.mode === "human" && !asksForMenu(input.message)) {
     await deps.sessions.openWindow(input.phoneHash, new Date(now.getTime() + SERVICE_WINDOW_MS));
     return [];
   }
@@ -114,6 +116,11 @@ export async function handleBotMessage(
   );
   if (result.handOverUntil) await deps.sessions.handOver(input.phoneHash, result.handOverUntil);
   return result.replies;
+}
+
+/** « menu », écrit seul ou choisi dans la liste. */
+function asksForMenu(input: BotInput): boolean {
+  return input.kind === "choice" ? input.id === MAIN_IDS.menu : normalizeText(input.text) === "menu";
 }
 
 async function step(t: Turn): Promise<AccountStep> {
@@ -161,7 +168,14 @@ async function signupStep(t: Turn): Promise<Step> {
     if (!isAllowedPhoneCountry(t.phone as E164, t.deps.services.allowedCallingCodes)) {
       return done([text("Kpoda n'est pas encore disponible dans votre pays. Merci de votre intérêt 🙏")]);
     }
-    const { userId, created } = await t.deps.users.createFromWhatsApp(t.phone);
+    let account: { userId: string; created: boolean };
+    try {
+      account = await t.deps.users.createFromWhatsApp(t.phone);
+    } catch (error) {
+      if (error instanceof AuthError && error.reason === "signups_closed") return done([text(error.userMessage)]);
+      throw error;
+    }
+    const { userId, created } = account;
     await t.deps.users.acceptTerms(userId);
     if (created) {
       await track(t.deps.services.analytics, "user.signed_up", { channel: "whatsapp", method: "whatsapp" }, { source: "whatsapp", userId, now: t.now });

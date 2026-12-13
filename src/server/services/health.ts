@@ -1,15 +1,11 @@
 /**
  * État des fournisseurs pour la page Aide : part des vérifications réussies sur 24 h.
- * (Le tableau de bord détaillé est dans l'administration, étape 9.)
+ * (Le détail est dans l'administration : src/core/ops/providers.ts.)
  */
 import "server-only";
+import { healthVerdict, type ProviderHealth } from "@/core/ops/providers";
 import { isAutomatic, type ProviderDefinition } from "@/core/providers/contract";
 import { db } from "@/lib/db";
-
-export type ProviderHealth = "ok" | "degraded" | "unknown";
-
-/** Au moins 80 % de vérifications réussies (ou référence refusée, qui n'est pas une panne). */
-export const HEALTHY_RATIO = 0.8;
 
 export async function providerHealth(providers: readonly ProviderDefinition[], now: Date): Promise<Map<string, ProviderHealth>> {
   const automatic = providers.filter(isAutomatic).map((p) => p.code);
@@ -20,10 +16,7 @@ export async function providerHealth(providers: readonly ProviderDefinition[], n
   });
   const health = new Map<string, ProviderHealth>();
   for (const code of automatic) {
-    const runs = rows.filter((r) => r.providerCode === code);
-    const total = runs.reduce((n, r) => n + r._count._all, 0);
-    const good = runs.filter((r) => r.status === "ok" || r.status === "invalid").reduce((n, r) => n + r._count._all, 0);
-    health.set(code, total === 0 ? "unknown" : good / total >= HEALTHY_RATIO ? "ok" : "degraded");
+    health.set(code, healthVerdict(Object.fromEntries(rows.filter((r) => r.providerCode === code).map((r) => [r.status, r._count._all]))));
   }
   return health;
 }
