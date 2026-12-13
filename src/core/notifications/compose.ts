@@ -98,6 +98,8 @@ export type MessageLine = {
   readonly dueType: DueType;
   /** Nom du service : « Maison », « SBEE », « Loyer Cotonou ». */
   readonly serviceName: string;
+  /** Service partagé par un proche : « Awa ». Absent : service à soi. */
+  readonly sharedBy?: string;
   readonly amount: number | null;
   /** Reste à payer (factures payées en partie). */
   readonly balance: number | null;
@@ -117,7 +119,7 @@ const toPay = (line: Pick<MessageLine, "amount" | "balance">) => line.balance ??
 const fcfa = (amount: number | null) => (amount === null ? null : formatFcfa(amount));
 
 export function eventLine(line: MessageLine, now: Date, timeZone = DEFAULT_TIMEZONE): string {
-  const name = `*${line.serviceName}*`;
+  const name = `*${line.serviceName}*${line.sharedBy ? ` (partagé par ${line.sharedBy})` : ""}`;
   const amount = fcfa(toPay(line));
   const date = line.dueDate ? formatFullDate(line.dueDate, timeZone) : null;
   const renewal = line.dueType === "RENEWAL";

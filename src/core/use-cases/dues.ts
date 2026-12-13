@@ -11,7 +11,7 @@ import { type EventSnapshot, isOpen, type LocalDue } from "../engines/types";
 import { NotFoundError } from "../errors";
 import { calendarDaysFrom } from "../format/date";
 import { formatFcfa } from "../format/money";
-import { dueView, type DueView, serviceView, type ServiceView } from "./services";
+import { assertOwn, dueView, type DueView, serviceView, type ServiceView } from "./services";
 import { loadAccount } from "./sync";
 import type { DueEventRecord, ServiceDeps, Via } from "./types";
 
@@ -20,10 +20,11 @@ export async function markDuePaid(
   input: { userId: string; dueId: string; via: Via },
 ): Promise<{ alreadySettled: boolean }> {
   const due = await deps.store.getDue(input.dueId);
+  const follow = due ? await deps.store.findFollowOf(input.userId, due.serviceAccountId) : null;
   // Échéance d'un compte que la personne ne suit pas : même réponse qu'une échéance inexistante.
-  if (!due || !(await deps.store.findFollowOf(input.userId, due.serviceAccountId))) {
-    throw new NotFoundError(`échéance ${input.dueId}`);
-  }
+  if (!due || !follow) throw new NotFoundError(`échéance ${input.dueId}`);
+  // Service partagé : seule la personne à qui il est peut dire qu'il est payé.
+  assertOwn(follow);
   if (!isOpen(due.status)) return { alreadySettled: true };
 
   const { provider } = await loadAccount(deps, due.serviceAccountId);
@@ -58,8 +59,8 @@ const num = (snapshot: EventSnapshot | null, key: string): number | null => {
   return typeof value === "number" ? value : null;
 };
 
-/** Chronologie en mots simples (documentation/idéé.md, section 12.2 « Échéance »). */
-export function describeDueEvent(event: Pick<DueEventRecord, "type" | "before" | "after">): string {
+/** Chronologie en mots simples (documentation/idéé.md, section 12.2 « Échéance »). `own` : faux pour un service partagé. */
+export function describeDueEvent(event: Pick<DueEventRecord, "type" | "before" | "after">, own = true): string {
   switch (event.type) {
     case "appeared":
       return "Facture trouvée chez le fournisseur";
@@ -73,7 +74,8 @@ export function describeDueEvent(event: Pick<DueEventRecord, "type" | "before" |
         : "Paiement partiel";
     }
     case "settled":
-      return event.after?.by === "user" ? "Réglée : vous avez indiqué l'avoir payée" : "Réglée : le paiement a été constaté";
+      if (event.after?.by !== "user") return "Réglée : le paiement a été constaté";
+      return own ? "Réglée : vous avez indiqué l'avoir payée" : "Réglée : marquée comme payée";
     case "reopened":
       return "De nouveau à payer : le fournisseur la montre encore impayée";
     case "due_soon": {
@@ -116,7 +118,7 @@ export async function getDueDetail(deps: ServiceDeps, input: { userId: string; d
   const service = serviceView(follow, account, provider, await deps.store.listDues(account.id), now);
   const events = (await deps.store.listDueEvents(due.id))
     .sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime())
-    .map((e) => ({ id: e.id, type: e.type, occurredAt: e.occurredAt, label: describeDueEvent(e) }));
+    .map((e) => ({ id: e.id, type: e.type, occurredAt: e.occurredAt, label: describeDueEvent(e, follow.role === "owner") }));
   return {
     service,
     due: {

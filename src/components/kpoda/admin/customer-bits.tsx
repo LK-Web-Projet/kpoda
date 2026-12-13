@@ -49,6 +49,9 @@ export const NOTIFICATION_STATUS: Record<string, { label: string; tone: ChipTone
   failed: { label: "Échec", tone: "late" },
 };
 
+/** Réponse d'un proche au partage de services dans son compte. */
+export const SHARE_STATUS: Readonly<Partial<Record<string, string>>> = { accepted: "accepté", declined: "refusé", left: "quitté" };
+
 export const CONTACT_STATUS: Record<string, { label: string; tone: ChipTone }> = {
   PENDING: { label: "Invitation en attente", tone: "soon" },
   ACTIVE: { label: "Actif", tone: "ok" },

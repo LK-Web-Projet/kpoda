@@ -12,6 +12,10 @@
  *    du même événement, même si la tâche est relancée ;
  * 4. envoyer, puis noter le résultat. Un envoi en échec est réessayé (3 fois au plus, dans les 24 h).
  *
+ * Service partagé (étape 9 bis) : un proche qui a accepté le partage suit le service avec son propre
+ * compte (rôle « viewer »). Il est prévenu comme tout le monde, selon SES réglages ; il n'est alors
+ * plus prévenu comme proche, et ses propres proches ne reçoivent jamais un service partagé avec lui.
+ *
  * Un événement est « traité » (DueEvent.notifiedAt) quand tous ses suiveurs l'ont été.
  * Quelqu'un qui commence à suivre un compte ne reçoit pas les événements d'avant
  * (sinon : « nouvelle facture » pour une facture qu'il vient de voir en ajoutant le service).
@@ -26,7 +30,7 @@ import { contactUnsubscribeUrl } from "../use-cases/contacts";
 import { PAYMENT_LINK_TTL_DAYS } from "../use-cases/payments";
 import { serviceName } from "../use-cases/services";
 import { settledNotificationsHeld } from "../use-cases/sync";
-import { type AccountRecord, contactReceives, type FollowRecord } from "../use-cases/types";
+import { type AccountRecord, contactReceives, type ContactServices, type FollowRecord } from "../use-cases/types";
 import {
   ACTION_EVENTS,
   contactEmailSubject,
@@ -69,6 +73,9 @@ export type DispatchReport = {
   readonly messagesFailed: number;
   readonly eventsCompleted: number;
 };
+
+/** Ce proche reçoit-il ce service ? Jamais un service que la personne reçoit elle-même en partage. */
+const contactGets = (contact: ContactServices, follow: FollowRecord) => follow.role === "owner" && contactReceives(contact, follow.id);
 
 const isEligible = (event: PendingEvent, follow: FollowRecord) =>
   event.occurredAt.getTime() >= follow.createdAt.getTime() + FOLLOW_GRACE_MS;
@@ -166,7 +173,7 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
     // Cases du service : « Nouvelle facture disponible », « Rappel avant la date ».
     const serviceSwitch = followSwitchFor(event.type);
     if (serviceSwitch && !follow[serviceSwitch]) return { outcome: "preference" };
-    const someoneToTell = userChannelsFor(recipient, deps).length > 0 || reachableContacts(recipient, deps).some((c) => contactReceives(c, follow.id));
+    const someoneToTell = userChannelsFor(recipient, deps).length > 0 || reachableContacts(recipient, deps).some((c) => contactGets(c, follow));
     if (!someoneToTell) return { outcome: "no_channel" };
     if (!isInWindow(now, windowFor(recipient.reminderHour), recipient.timezone)) return { outcome: "wait" };
     return { outcome: "sent" };
@@ -214,17 +221,18 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
         const current = latestByDue.get(item.event.due.id);
         if (!current || current.event.occurredAt.getTime() <= item.event.occurredAt.getTime()) latestByDue.set(item.event.due.id, item);
       }
-      const entries: Array<{ followId: string; dueId: string; line: MessageLine }> = [];
+      const entries: Array<{ follow: FollowRecord; dueId: string; line: MessageLine }> = [];
       for (const { event, follow } of latestByDue.values()) {
         const resolved = await accountOf(event.due.serviceAccountId);
         if (!resolved) continue;
         entries.push({
-          followId: follow.id,
+          follow,
           dueId: event.due.id,
           line: {
             type: event.type,
             dueType: event.due.type,
             serviceName: serviceName(follow, resolved.account, resolved.provider),
+            ...(follow.role === "viewer" ? { sharedBy: follow.shared?.ownerName ?? "un proche" } : {}),
             amount: event.due.amount,
             balance: event.due.balance,
             dueDate: event.due.dueDate,
@@ -257,7 +265,7 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
       }
       for (const contact of reachableContacts(recipient, deps)) {
         // Seulement les services choisis pour ce proche.
-        const own = entries.filter((e) => contactReceives(contact, e.followId));
+        const own = entries.filter((e) => contactGets(contact, e.follow));
         const ownType = mainTypeOf(own.map((e) => e.line));
         if (ownType === null) continue;
         const ownDues = new Set(own.map((e) => e.dueId));
@@ -340,7 +348,7 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
   return { events: events.length, messagesSent, messagesFailed, eventsCompleted: completed.length };
 }
 
-/** Résumé du mois : toutes les échéances ouvertes des services suivis (services coupés compris). */
+/** Résumé du mois : toutes les échéances ouvertes de SES services (services coupés compris, services partagés non). */
 export async function summaryFor(deps: Pick<NotificationDeps, "services">, userId: string): Promise<{ block: SummaryBlock } | null> {
   const { services } = deps;
   const follows = await services.store.listFollows(userId);

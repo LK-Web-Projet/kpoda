@@ -12,6 +12,7 @@ import {
   EVENT_TYPES,
   labelOf,
   NOTIFICATION_STATUS,
+  SHARE_STATUS,
   SYNC_STATUS,
   statusLabel,
   SYNC_TRIGGERS,
@@ -155,7 +156,18 @@ export default async function Page({ params }: PageProps<"/admin/utilisateurs/[i
                         {service.openDues > 0
                           ? `${service.openDues} à payer · ${formatFcfa(service.openAmount)}`
                           : "Rien à payer"}
-                        {service.role === "viewer" ? " · lecture seule" : ""}
+                        {service.role === "viewer" ? (
+                          <>
+                            {" · lecture seule, partagé par "}
+                            {service.sharedBy ? (
+                              <Link href={`/admin/utilisateurs/${service.sharedBy.id}`} className="font-semibold text-primary underline-offset-4 hover:underline">
+                                {service.sharedBy.displayName ?? "un client sans prénom"}
+                              </Link>
+                            ) : (
+                              "un autre client"
+                            )}
+                          </>
+                        ) : null}
                         {service.muted ? " · messages coupés" : ""}
                       </p>
                     </div>
@@ -220,6 +232,7 @@ export default async function Page({ params }: PageProps<"/admin/utilisateurs/[i
                       <span className="text-sm text-muted-foreground tabular-nums">
                         {contact.channel === "email" ? "email" : "WhatsApp"} · {contact.maskedAddress} ·{" "}
                         {contact.allServices ? "tous les services" : `${contact.serviceCount} service${contact.serviceCount > 1 ? "s" : ""} choisi${contact.serviceCount > 1 ? "s" : ""}`}
+                        {contact.appAccess || contact.share ? ` · app : ${contact.share ? (SHARE_STATUS[contact.share] ?? contact.share) : "proposé, sans réponse"}` : ""}
                       </span>
                     </span>
                     {status ? <Chip tone={status.tone}>{status.label}</Chip> : <Chip>{contact.status}</Chip>}
@@ -228,6 +241,23 @@ export default async function Page({ params }: PageProps<"/admin/utilisateurs/[i
               })}
             </ul>
           )}
+          {record.sharesReceived.length > 0 ? (
+            <div className="mt-4 flex flex-col gap-2 border-t border-border pt-3">
+              <h3 className="text-sm font-semibold text-muted-foreground">Partages reçus d&apos;autres clients</h3>
+              <ul className="flex flex-col gap-1 text-[0.9375rem]">
+                {record.sharesReceived.map((share) => (
+                  <li key={share.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <Link href={`/admin/utilisateurs/${share.ownerId}`} className="font-semibold text-primary underline-offset-4 hover:underline">
+                      {share.ownerName ?? "Client sans prénom"}
+                    </Link>
+                    <span className="text-sm text-muted-foreground tabular-nums">
+                      {SHARE_STATUS[share.status] ?? share.status} le {formatAdminDateTime(share.answeredAt)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </Section>
 
         <Section title="Demandes d'aide">

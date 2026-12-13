@@ -15,7 +15,7 @@ import { track } from "../analytics";
 import type { LocalDue } from "../engines/types";
 import { DEFAULT_TIMEZONE, localParts } from "../format/date";
 import type { ProviderCategory } from "../providers/contract";
-import { requireFollow } from "./services";
+import { requireReadableFollow } from "./services";
 import { loadAccount } from "./sync";
 import type { FollowRecord, ServiceDeps, Via } from "./types";
 
@@ -169,10 +169,12 @@ export async function getSpendingStats(
 ): Promise<SpendingStats> {
   const now = deps.now();
   const timeZone = input.timeZone ?? DEFAULT_TIMEZONE;
-  if (input.followId) await requireFollow(deps, input.userId, input.followId); // NotFoundError sinon
+  const scope = input.followId ? (await requireReadableFollow(deps, input.userId, input.followId)).follow : null; // NotFoundError sinon
+  // « Mes dépenses » : seulement ses propres services. Un service partagé n'a de chiffres que sur sa page.
+  const follows = scope?.role === "viewer" ? [scope] : await deps.store.listFollows(input.userId);
 
   const entries: SpendingEntry[] = [];
-  for (const follow of await deps.store.listFollows(input.userId)) {
+  for (const follow of follows) {
     const { account, provider } = await loadAccount(deps, follow.serviceAccountId);
     entries.push({
       follow,

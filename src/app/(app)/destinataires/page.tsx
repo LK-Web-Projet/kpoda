@@ -1,6 +1,7 @@
 import { CircleCheck, Clock, Mail, MessageCircle, OctagonX, UserRound } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { AppAccessChoice } from "@/components/kpoda/app-access-choice";
 import { ContactWays } from "@/components/kpoda/contact-ways";
 import { FieldWithHelp } from "@/components/kpoda/field-with-help";
 import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
@@ -8,6 +9,7 @@ import { ServiceChoice } from "@/components/kpoda/service-choice";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   type ContactStatus,
+  type ContactView,
   type ContactWay,
   DEFAULT_LIMITS,
   listContacts,
@@ -41,6 +43,15 @@ const EMAIL_STATUS: Record<ContactStatus, Badge> = {
   STOPPED: { label: "A choisi de ne plus recevoir", icon: OctagonX, className: REFUSED },
 };
 
+/** Son compte Kpoda : ce qu'il y voit, selon l'accès donné et sa réponse ; null : accès fermé. */
+function accessBadge(c: ContactView): Badge | null {
+  if (c.share === "left") return { label: "A quitté le partage : ne reçoit plus rien", icon: OctagonX, className: REFUSED };
+  if (!c.appAccess) return null;
+  if (c.share === "accepted") return { label: "Voit ces services dans son compte", icon: CircleCheck, className: OK };
+  if (c.share === "declined") return { label: "N'a pas voulu les voir dans son compte", icon: OctagonX, className: REFUSED };
+  return { label: "Pourra les voir dans son compte, s'il accepte", icon: Clock, className: WAITING };
+}
+
 const isRefused = (w: ContactWay | null) => w?.status === "DECLINED" || w?.status === "STOPPED";
 const isOpen = (w: ContactWay | null) => w?.status === "PENDING" || w?.status === "ACTIVE";
 
@@ -52,7 +63,7 @@ export default function Page() {
         <h1 className="font-heading text-3xl font-bold">Proches</h1>
         <p className="text-base text-muted-foreground">
           Un proche (un enfant, un conjoint…) peut recevoir aussi un résumé de vos rappels, par email ou sur WhatsApp.
-          Vous choisissez pour quels services.
+          Vous choisissez pour quels services, et s&apos;il peut aussi les voir dans son propre compte Kpoda.
         </p>
       </header>
       <Suspense fallback={<Skeleton className="h-64 w-full rounded-card" />}>
@@ -62,16 +73,19 @@ export default function Page() {
   );
 }
 
-function Way({ icon: Icon, way, statuses }: { icon: typeof Mail; way: ContactWay; statuses: Record<ContactStatus, Badge> }) {
-  const status = statuses[way.status];
+/** Un moyen de le joindre et son état ; `left` : il a quitté le partage, l'état du moyen ne dit plus rien d'utile. */
+function Way({ icon: Icon, way, statuses, left }: { icon: typeof Mail; way: ContactWay; statuses: Record<ContactStatus, Badge>; left: boolean }) {
+  const status = left ? null : statuses[way.status];
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Icon aria-hidden className="size-4 text-muted-foreground" />
       <span className="text-sm tracking-wide text-muted-foreground">{way.masked}</span>
-      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-semibold ${status.className}`}>
-        <status.icon aria-hidden className="size-4" />
-        {status.label}
-      </span>
+      {status ? (
+        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-semibold ${status.className}`}>
+          <status.icon aria-hidden className="size-4" />
+          {status.label}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -91,20 +105,29 @@ async function Contacts() {
           {contacts.map((c) => {
             const removable = isOpen(c.email) || isOpen(c.whatsapp);
             const refused = isRefused(c.email) || isRefused(c.whatsapp);
+            const left = c.share === "left";
+            const access = accessBadge(c);
             return (
               <li key={c.id} className="flex flex-col gap-3 rounded-card bg-card p-4 ring-1 ring-border">
                 <div className="flex items-start gap-3">
                   <UserRound aria-hidden className="mt-0.5 size-6 shrink-0 text-muted-foreground" />
                   <div className="flex flex-1 flex-col gap-2">
                     <p className="text-base font-semibold">{c.label ?? "Proche"}</p>
-                    {c.email ? <Way icon={Mail} way={c.email} statuses={EMAIL_STATUS} /> : null}
-                    {c.whatsapp ? <Way icon={MessageCircle} way={c.whatsapp} statuses={WHATSAPP_STATUS} /> : null}
+                    {c.email ? <Way icon={Mail} way={c.email} statuses={EMAIL_STATUS} left={left} /> : null}
+                    {c.whatsapp ? <Way icon={MessageCircle} way={c.whatsapp} statuses={WHATSAPP_STATUS} left={left} /> : null}
+                    {access ? (
+                      <span className={`inline-flex items-center self-start gap-1.5 rounded-full px-2.5 py-1 text-sm font-semibold ${access.className}`}>
+                        <access.icon aria-hidden className="size-4 shrink-0" />
+                        {access.label}
+                      </span>
+                    ) : null}
                   </div>
                 </div>
-                {removable ? (
+                {/* Il a arrêté les messages mais voit encore les services dans son compte : l'accès se ferme ici. */}
+                {(removable && !left) || c.share === "accepted" ? (
                   <div className="flex flex-col gap-2">
                     <p className="text-base">
-                      <span className="text-muted-foreground">Reçoit : </span>
+                      <span className="text-muted-foreground">{removable ? "Reçoit : " : "Voit : "}</span>
                       <span className="font-semibold">{sharedServicesLabel(c, services)}</span>
                     </p>
                     {services.length > 0 ? (
@@ -121,6 +144,7 @@ async function Contacts() {
                             allServices={c.allServices}
                             followIds={c.followIds}
                           />
+                          <AppAccessChoice key={`acces-${c.appAccess}`} initial={c.appAccess} />
                           <SubmitButton size="sm" className="self-start" pendingLabel="Enregistrement…">
                             Enregistrer
                           </SubmitButton>
@@ -129,6 +153,7 @@ async function Contacts() {
                     ) : null}
                   </div>
                 ) : null}
+                {left && removable ? <p className="text-sm text-muted-foreground">Pour partager de nouveau : retirez ce proche, puis ajoutez-le.</p> : null}
                 {refused ? (
                   <p className="text-sm text-muted-foreground">Son choix est respecté : vous ne pouvez pas l&apos;inviter de nouveau par ce moyen.</p>
                 ) : null}
@@ -157,6 +182,7 @@ async function Contacts() {
             <ContactWays whatsappEnabled={whatsappOn} />
             {/* Proche ajouté : le choix repart de « Tous » pour le suivant. */}
             {services.length > 0 ? <ServiceChoice key={contacts.length} id="nouveau" services={services} /> : null}
+            <AppAccessChoice key={`acces-${contacts.length}`} initial />
             <SubmitButton size="lg" pendingLabel="Ajout…">
               Ajouter
             </SubmitButton>

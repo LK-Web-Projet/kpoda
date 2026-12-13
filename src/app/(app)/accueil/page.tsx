@@ -5,13 +5,15 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
 import { ServiceSummaryCard } from "@/components/kpoda/services/service-summary-card";
+import { ShareOffers } from "@/components/kpoda/services/share-offers";
+import { SharedServices } from "@/components/kpoda/services/shared-services";
 import { SyncStamp } from "@/components/kpoda/sync-stamp";
 import { TotalCard } from "@/components/kpoda/total-card";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { effectiveChannels, getProfile } from "@/core/profile";
 import { serviceStatus } from "@/core/service-status";
-import { getSummary } from "@/core/use-cases";
+import { getSummary, listShareOffers } from "@/core/use-cases";
 import { isWhatsAppEnabled } from "@/lib/whatsapp-pause";
 import { sendSummaryEmailAction } from "@/server/actions/services";
 import { requireMember } from "@/server/auth/session";
@@ -35,10 +37,14 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
   // Inscription pas encore terminée : on reprend le parcours (une seule fois).
   if (!profile.onboardedAt) redirect("/bienvenue/vous");
 
-  const [summary, params] = await Promise.all([getSummary(serviceDeps(), { userId: session.userId, via: "web" }), searchParams]);
+  const [summary, offers, params] = await Promise.all([
+    getSummary(serviceDeps(), { userId: session.userId, via: "web" }),
+    listShareOffers(serviceDeps(), { userId: session.userId }),
+    searchParams,
+  ]);
   const now = new Date();
   const lateCount = summary.services.reduce((n, s) => n + serviceStatus(s, now).lateCount, 0);
-  const lastSync = summary.services
+  const lastSync = [...summary.services, ...summary.shared]
     .map((s) => s.lastSyncedAt)
     .filter((d): d is Date => d !== null)
     .sort((a, b) => b.getTime() - a.getTime())[0];
@@ -57,6 +63,8 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
           Tout est prêt ! Nous surveillons vos factures et vous prévenons à temps.
         </p>
       ) : null}
+
+      <ShareOffers offers={offers} />
 
       {channels.length === 0 ? (
         <div className="flex flex-col gap-3 rounded-card bg-soon-bg p-4 text-soon sm:flex-row sm:items-center sm:justify-between">
@@ -124,6 +132,8 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
           ))}
         </section>
       )}
+
+      <SharedServices services={summary.shared} now={now} />
 
       {summary.services.length > 0 ? <SpendingLink /> : null}
 

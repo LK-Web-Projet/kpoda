@@ -50,9 +50,12 @@ export type FollowRecord = {
   readonly id: string;
   readonly userId: string;
   readonly serviceAccountId: string;
-  /** « Maison Calavi », « Chez maman ». */
+  /** « Maison Calavi », « Chez maman ». Service partagé : le nom choisi par la personne qui partage. */
   readonly label: string | null;
+  /** viewer : service d'une autre personne, en lecture seule (src/core/use-cases/sharing.ts). */
   readonly role: "owner" | "viewer";
+  /** D'où vient un service partagé ; null pour ses propres services. */
+  readonly shared: FollowOrigin | null;
   /** Tous les messages de ce service coupés. */
   readonly muted: boolean;
   /** Case « Nouvelle facture disponible ». */
@@ -60,6 +63,14 @@ export type FollowRecord = {
   /** Case « Rappel avant la date » (date limite, fin d'abonnement). */
   readonly notifyReminders: boolean;
   readonly createdAt: Date;
+};
+
+export type FollowOrigin = {
+  readonly shareId: string;
+  /** Suivi de la personne qui partage. */
+  readonly sourceFollowId: string;
+  /** Son prénom, s'il est connu. */
+  readonly ownerName: string | null;
 };
 
 /** Ce qui peut changer sur un suivi. */
@@ -104,7 +115,29 @@ export type ContactRecord = {
   readonly status: ContactStatus;
   readonly consentAt: Date | null;
   readonly createdAt: Date;
+  /** Peut aussi voir ces services dans son propre compte, après son accord. */
+  readonly appAccess: boolean;
 } & ContactServices;
+
+/** Clé du proche auquel appartient une ligne. */
+export const personKey = (c: Pick<ContactRecord, "id" | "personId">) => c.personId ?? c.id;
+
+export type ShareStatus = "accepted" | "declined" | "left";
+
+/** Réponse d'un proche qui a un compte : une seule par proche (contactId = personKey). */
+export type ShareRecord = {
+  readonly id: string;
+  readonly ownerId: string;
+  readonly ownerName: string | null;
+  readonly viewerId: string;
+  readonly contactId: string;
+  readonly status: ShareStatus;
+  readonly answeredAt: Date;
+};
+
+export class DuplicateShareError extends Error {
+  override readonly name = "DuplicateShareError";
+}
 
 /** Services dont un proche reçoit les rappels (le même choix sur toutes ses lignes). */
 export type ContactServices = {
@@ -151,9 +184,14 @@ export interface ServiceStore {
   updateAccount(id: string, patch: AccountPatch): Promise<void>;
 
   // ── Suivis ──
+  /** Le suivi, à soi OU partagé (role) : à ne lire que par requireFollow / requireReadableFollow. */
   getFollow(id: string): Promise<FollowRecord | null>;
+  /** Comment la personne suit ce compte : à elle, ou partagé avec elle (role). */
   findFollowOf(userId: string, accountId: string): Promise<FollowRecord | null>;
+  /** SES services seulement (jamais ceux partagés avec elle). */
   listFollows(userId: string): Promise<FollowRecord[]>;
+  /** Services d'autres personnes, partagés avec elle en lecture seule. */
+  listSharedFollows(userId: string): Promise<FollowRecord[]>;
   /** DuplicateFollowError si la personne suit déjà ce compte. */
   createFollow(
     data: Pick<FollowRecord, "userId" | "serviceAccountId" | "label" | "role">,
@@ -162,6 +200,28 @@ export interface ServiceStore {
   updateFollow(id: string, patch: FollowPatch): Promise<FollowRecord>;
   deleteFollow(id: string): Promise<void>;
   countFollowers(accountId: string): Promise<number>;
+
+  // ── Partage avec un proche qui a un compte (sharing.ts) ──
+  /** Email et numéro VÉRIFIÉS de la personne, en clair. */
+  verifiedAddresses(userId: string): Promise<{ readonly email: string | null; readonly phone: string | null }>;
+  displayNameOf(userId: string): Promise<string | null>;
+  listSharesGiven(ownerId: string): Promise<ShareRecord[]>;
+  /** Du plus ancien au plus récent. */
+  listSharesReceived(viewerId: string): Promise<ShareRecord[]>;
+  /** DuplicateShareError si ce proche a déjà répondu. */
+  createShare(data: Pick<ShareRecord, "ownerId" | "viewerId" | "contactId" | "status">, now: Date): Promise<ShareRecord>;
+  setShareStatus(id: string, status: ShareStatus, now: Date): Promise<void>;
+  /** Supprime la réponse, et les suivis partagés qui en viennent. */
+  deleteShare(id: string): Promise<void>;
+  /** EN UNE TRANSACTION : retire puis crée des suivis partagés (un compte déjà suivi est ignoré). */
+  replaceSharedFollows(
+    viewerId: string,
+    plan: {
+      readonly remove: readonly string[];
+      readonly create: ReadonlyArray<{ serviceAccountId: string; shareId: string; sourceFollowId: string; muted: boolean }>;
+    },
+    now: Date,
+  ): Promise<void>;
 
   // ── Échéances ──
   listDues(accountId: string): Promise<LocalDue[]>;
@@ -199,11 +259,12 @@ export interface ServiceStore {
   getContact(id: string): Promise<ContactRecord | null>;
   findContact(userId: string, channel: ContactChannel, addressHash: string): Promise<ContactRecord | null>;
   createContact(
-    data: Pick<ContactRecord, "userId" | "channel" | "personId" | "address" | "addressHash" | "label" | "allServices" | "followIds">,
+    data: Pick<ContactRecord, "userId" | "channel" | "personId" | "address" | "addressHash" | "label" | "allServices" | "followIds" | "appAccess">,
     now: Date,
   ): Promise<ContactRecord>;
   /** Remplace, EN UNE TRANSACTION, le choix des services de ces lignes. */
   setContactServices(ids: readonly string[], services: ContactServices): Promise<void>;
+  setContactAccess(ids: readonly string[], appAccess: boolean): Promise<void>;
   /** Toutes les lignes adressées à ce numéro ou à cette adresse (tous comptes confondus ; l'empreinte dépend du moyen). */
   listContactsByAddress(addressHash: string): Promise<ContactRecord[]>;
   setContactStatus(ids: readonly string[], status: ContactStatus, consentAt: Date | null): Promise<void>;

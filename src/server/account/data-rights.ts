@@ -53,6 +53,8 @@ export async function exportUserData(userId: string, now: Date) {
         notifyNew: true,
         notifyReminders: true,
         createdAt: true,
+        role: true,
+        source: { select: { label: true } },
         serviceAccount: {
           select: {
             providerCode: true,
@@ -99,7 +101,7 @@ export async function exportUserData(userId: string, now: Date) {
     format: "kpoda-export-v1",
     exportedAt: now.toISOString(),
     profile: user,
-    services: follows.map((f) => ({
+    services: follows.filter((f) => f.role === "owner").map((f) => ({
       label: f.label,
       muted: f.muted,
       notifyNewDue: f.notifyNew,
@@ -111,6 +113,17 @@ export async function exportUserData(userId: string, now: Date) {
       lastSyncedAt: f.serviceAccount.lastSyncedAt,
       dues: f.serviceAccount.dues,
     })),
+    // Services d'autres personnes : on dit qu'ils sont partagés, sans exporter leurs données (titulaire, factures).
+    servicesSharedWithMe: follows
+      .filter((f) => f.role !== "owner")
+      .map((f) => ({
+        label: f.source?.label ?? null,
+        provider: f.serviceAccount.providerCode,
+        muted: f.muted,
+        notifyNewDue: f.notifyNew,
+        notifyReminders: f.notifyReminders,
+        sharedSince: f.createdAt,
+      })),
     contacts: contacts.map(({ services, ...contact }) => ({
       ...contact,
       services: services.map(({ follow }) => ({ label: follow.label, provider: follow.serviceAccount.providerCode })),
@@ -144,12 +157,14 @@ export async function deleteUserAccount(userId: string, now: Date): Promise<{ se
   const user = await db.user.findFirst({ where: { id: userId, deletedAt: null }, select: { phoneHash: true, createdAt: true } });
   if (!user) return { services: 0, days: 0 };
 
-  const follows = await db.follow.findMany({ where: { userId }, select: { serviceAccountId: true } });
+  const follows = await db.follow.findMany({ where: { userId }, select: { serviceAccountId: true, role: true } });
   const accountIds = follows.map((f) => f.serviceAccountId);
   const emptyIdentifiers = sealValue("identifiers", "{}");
 
   await db.$transaction(async (tx) => {
+    // Les proches qui voyaient ces services les perdent aussitôt (Follow.sourceFollowId, en cascade).
     await tx.follow.deleteMany({ where: { userId } });
+    await tx.serviceShare.deleteMany({ where: { OR: [{ ownerId: userId }, { viewerId: userId }] } });
     // Compteurs que plus personne ne suit : anonymisés (référence et titulaire effacés), factures gardées.
     for (const accountId of accountIds) {
       if ((await tx.follow.count({ where: { serviceAccountId: accountId } })) > 0) continue;
@@ -200,7 +215,7 @@ export async function deleteUserAccount(userId: string, now: Date): Promise<{ se
   await recordAudit(authDeps().audit, { action: "account.delete", actorType: "user", actorId: userId, targetType: "user", targetId: userId });
 
   return {
-    services: accountIds.length,
+    services: follows.filter((f) => f.role === "owner").length,
     days: Math.max(0, Math.floor((now.getTime() - user.createdAt.getTime()) / (24 * 3600_000))),
   };
 }

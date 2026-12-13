@@ -319,7 +319,7 @@ export async function sharePaymentLinkAction(
   }
   try {
     const session = await memberSession();
-    const { token } = await createPaymentLink(serviceDeps(), { userId: session.userId, followId, dueId });
+    const { token } = await createPaymentLink(serviceDeps(), { userId: session.userId, followId, dueId, forward: true });
     return { url: `${getConfig().appUrl}/p/${token}` };
   } catch (error) {
     return { error: toActionState(error, "lien de paiement")?.error ?? "Indisponible." };

@@ -249,20 +249,22 @@ Décidée le 2026-12-13 (décision D16 de [idéé.md](idéé.md)). À réaliser 
 - [x] Proches déjà enregistrés : « Tous », rien ne change pour eux
 - [x] Les rappels d'un proche ne contiennent que ses services ; rien à dire sur eux → aucun message
 - [x] Choix modifiable à tout moment, sur le site (page Proches) et dans le bot ; il vaut aussi pour les messages pas encore partis
-- [ ] Migration `20261213120000_services_par_proche` appliquée à la base hébergée, **avant** le déploiement
+- [x] Migration `20261213120000_services_par_proche` appliquée à la base hébergée (2026-12-13)
 
-**Partie 2 – Le proche voit les services partagés dans son compte**
-- [ ] Reconnaissance par l'email ou le numéro WhatsApp **vérifié** à la connexion
-- [ ] Écran « Awa partage 2 services avec vous » : [Accepter] [Refuser] ; rien n'est visible avant l'accord (un numéro peut avoir été réattribué par l'opérateur)
-- [ ] Même liste de services pour les rappels et pour la lecture ; pour les proches déjà enregistrés, l'accès reste fermé tant que le titulaire ne l'ouvre pas
-- [ ] Rôle « lecture seule » vérifié dans **chaque** cas d'usage, pas seulement à l'écran (le rôle `viewer` existe en base mais n'est vérifié nulle part) :
+**Partie 2 – Le proche voit les services partagés dans son compte** (2026-12-13)
+`src/core/use-cases/sharing.ts` · `src/components/kpoda/services/share-offers.tsx` · `src/server/actions/sharing.ts`
+- [x] Reconnaissance par l'email ou le numéro WhatsApp **vérifié** à la connexion
+- [x] Écran « Awa partage 2 services avec vous » : [Accepter] [Refuser] ; rien n'est visible avant l'accord (un numéro peut avoir été réattribué par l'opérateur)
+- [x] Même liste de services pour les rappels et pour la lecture ; pour les proches déjà enregistrés, l'accès reste fermé tant que le titulaire ne l'ouvre pas
+- [x] Rôle « lecture seule » vérifié dans **chaque** cas d'usage, pas seulement à l'écran :
   - peut : voir les factures et l'historique, ouvrir le lien de paiement, régler ses propres alertes, quitter le partage ;
   - ne peut pas : « J'ai payé », modifier ou supprimer le service, le repartager, voir le nom complet du titulaire
-- [ ] Jamais deux fois le même rappel : un proche connecté est prévenu par son compte, plus par la liste des proches
-- [ ] Services reçus marqués « Partagé par Awa », hors de la limite de 20 services
-- [ ] Le proche suit déjà ce compteur, ou l'ajoute lui-même ensuite : il garde son propre suivi complet, sans doublon
-- [ ] Fin du partage : retrait par le titulaire, service supprimé ou compte supprimé → le proche perd l'accès aussitôt
-- [ ] Même chose dans le bot WhatsApp ; partages visibles dans la fiche client du back-office ; partage, accord et retrait dans le journal d'audit
+- [x] Jamais deux fois le même rappel : un proche connecté est prévenu par son compte, plus par la liste des proches
+- [x] Services reçus marqués « Partagé par Awa », hors de la limite de 20 services
+- [x] Le proche suit déjà ce compteur, ou l'ajoute lui-même ensuite : il garde son propre suivi complet, sans doublon
+- [x] Fin du partage : retrait par le titulaire, service supprimé ou compte supprimé → le proche perd l'accès aussitôt
+- [x] Même chose dans le bot WhatsApp ; partages visibles dans la fiche client du back-office ; partage, accord et retrait dans le journal d'audit
+- [x] Migration `20261213180000_partage_services` appliquée à la base hébergée (2026-12-13)
 
 Au plus **2 proches** par compte, comme aujourd'hui.
 

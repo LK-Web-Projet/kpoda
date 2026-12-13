@@ -18,6 +18,12 @@ function servicesFrom(formData: FormData): ServiceChoice | null {
   return ids.every((id): id is string => typeof id === "string" && /^[a-z0-9]{10,40}$/.test(id)) ? ids : null;
 }
 
+/** « Il peut aussi les voir dans son compte Kpoda » ; champ absent : pas de changement. */
+const accessFrom = (formData: FormData): boolean | undefined => {
+  const value = formData.get("appAccess");
+  return value === "1" ? true : value === "0" ? false : undefined;
+};
+
 export async function inviteContactAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const byEmail = formData.get("byEmail") === "1";
   const byWhatsapp = formData.get("byWhatsapp") === "1";
@@ -37,6 +43,7 @@ export async function inviteContactAction(_prev: ActionState, formData: FormData
       phone,
       label: text(formData, "label", 80) || null,
       services,
+      appAccess: accessFrom(formData),
       via: "web",
     });
     refresh();
@@ -50,7 +57,7 @@ export async function inviteContactAction(_prev: ActionState, formData: FormData
   }
 }
 
-/** Services dont ce proche reçoit les rappels : tous, ou ceux cochés. */
+/** Services de ce proche (tous, ou ceux cochés), et s'il peut les voir dans son compte. */
 export async function setContactServicesAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const personId = idFrom(formData, "personId");
   if (!personId) return { error: "Proche introuvable." };
@@ -58,7 +65,7 @@ export async function setContactServicesAction(_prev: ActionState, formData: For
   if (services === null) return { error: "Service introuvable." };
   try {
     const session = await memberSession();
-    await setContactServices(serviceDeps(), { userId: session.userId, personId, services, via: "web" });
+    await setContactServices(serviceDeps(), { userId: session.userId, personId, services, appAccess: accessFrom(formData), via: "web" });
     refresh();
     return { ok: "C'est enregistré." };
   } catch (error) {

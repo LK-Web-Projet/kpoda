@@ -37,9 +37,41 @@
 
 ## Journal
 
+### 2026-12-13 · Étape 9 bis, partie 2 : le proche voit les services partagés dans son compte
+**Type** : Fonctionnalité · Données · Sécurité
+**Commit** : non commité
+
+**Quoi** : un proche qui se connecte avec l'email ou le numéro WhatsApp donné par la personne voit « Awa partage 2 services avec vous » : [Accepter] [Refuser]. Après son accord, il voit ces services en lecture seule, sur le site et dans le bot.
+- Base : `ServiceShare`, `Contact.appAccess`, `Follow.shareId` et `Follow.sourceFollowId`, migration `20261213180000_partage_services`.
+- Noyau : `src/core/use-cases/sharing.ts` ; chaque action vérifie maintenant qui est le titulaire (`services.ts`, `dues.ts`, `payments.ts`, `spending.ts`).
+- Écrans : accueil, services, fiche d'un service, échéance, Proches ; dans le bot, « Mes factures » et « Mes proches ».
+- Aussi : fiche client du back-office, export et suppression de compte, journal d'audit (`share.accept`, `share.decline`, `share.leave`, `contact.access`), politique de confidentialité.
+
+**Pourquoi** : le proche recevait les rappels sans pouvoir consulter les factures. Il ne doit pas pouvoir agir dessus : « J'ai payé » règle la facture pour tous ceux qui suivent le compteur.
+
+**Choix retenus** :
+- Avant l'accord, seuls un prénom et un nombre de services sont montrés : un numéro peut avoir changé de main.
+- Proches déjà enregistrés : accès fermé tant que la personne ne l'ouvre pas.
+- Un proche qui a accepté est prévenu par son compte, plus par la liste des proches : jamais deux fois le même rappel.
+- Les services reçus ne comptent ni dans le total à payer, ni dans la limite de 20.
+- S'il ajoute lui-même ce compteur, il garde son propre suivi complet.
+- Quitter le partage arrête aussi les rappels ; pour reprendre, la personne le retire puis l'ajoute de nouveau.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Le rôle « lecture seule » existait en base sans être vérifié nulle part | Prévu dès le début, jamais utilisé | Par défaut, une action exige le titulaire ; seules les lectures l'autorisent explicitement. La base refuse aussi un suivi en lecture seule sans partage |
+| Après le départ du proche, sa carte disait à la fois « Reçoit vos rappels » et « ne reçoit plus rien » | L'état de l'email et celui du partage étaient affichés séparément | L'état du moyen est masqué quand il a quitté, sur le site et dans le bot |
+| Icône de téléphone seule sur sa ligne (page Proches, téléphone) | Étiquette trop longue pour la même ligne | Icône retirée |
+| Base d'essai bloquée (« could not reserve shared memory region », code 487) | Sortie de `pg_ctl` envoyée dans un tube : la commande ne rendait jamais la main, et la couper a abîmé le serveur | Lancer `pg_ctl` détaché, avec sa sortie dans un fichier |
+
+**Migration** : appliquée à la base hébergée le 2026-12-13, avant le déploiement (15 migrations sur 15 en place).
+**Vérifié** : 481 tests, types, lint, build de production ; scénario complet (28 vérifications) sur une vraie base PostgreSQL jetable, migration comprise ; parcours accepter → consulter → quitter essayé dans Chrome (téléphone et ordinateur).
+**Non vérifié** : un envoi réel d'email ou de WhatsApp (le worker n'est pas encore en ligne).
+
 ### 2026-12-13 · Étape 9 bis, partie 1 : choisir les services que reçoit chaque proche
 **Type** : Fonctionnalité · Données
-**Commit** : non commité
+**Commit** : `0d4de3f`
 
 **Quoi** : pour chaque proche, « Tous mes services » ou « Seulement ceux que je choisis ». Le choix se fait à l'ajout, puis à tout moment, sur la page Proches et dans le bot (Mes proches → Services).
 - Base : `Contact.allServices`, table `ContactService`, migration `20261213120000_services_par_proche`.
@@ -60,13 +92,13 @@
 | Après un message d'erreur, « Tous mes services » se recochait seul, et l'enregistrement suivant partageait tout | React remet le formulaire à zéro après chaque action serveur, sans prévenir l'état des cases | Le choix part par des champs cachés, et les cases sont recréées après une remise à zéro (`use-form-resets.ts`) |
 | Même risque sur les cases « Par email » et « Sur WhatsApp » de l'ajout d'un proche | Même cause | Même correction |
 
-**Point d'attention** : appliquer la migration à la base hébergée **avant** de déployer, sinon la page Proches et les rappels tombent en erreur.
+**Migration** : appliquée à la base hébergée le 2026-12-13, avant le déploiement (14 migrations sur 14 en place).
 **Vérifié** : 459 tests, types, lint, build de production ; envoi de bout en bout sur une vraie base PostgreSQL jetable ; page Proches essayée dans Chrome (téléphone et ordinateur).
 **Non vérifié** : un envoi réel d'email ou de WhatsApp (le worker n'est pas encore en ligne).
 
 ### 2026-12-13 · Étape 9 bis ajoutée à la pipeline : partage des services avec les proches
 **Type** : Documentation (décision de produit)
-**Commit** : non commité
+**Commit** : `0d4de3f`
 
 **Quoi** : nouvelle étape 9 bis dans `documentation/pipeline.md`, décision D16 dans `documentation/idéé.md`. Aucun code modifié. Les entrées de ce fichier restées « non commité » portent maintenant leur numéro de commit.
 **Pourquoi** : aujourd'hui, un proche reçoit les rappels de **tous** les services. On veut choisir lesquels, puis permettre au proche de les voir dans son propre compte.

@@ -1,4 +1,4 @@
-import { ArrowLeft, ChartColumn, ChevronRight, CircleCheck, ExternalLink } from "lucide-react";
+import { ArrowLeft, ChartColumn, ChevronRight, CircleCheck, ExternalLink, Eye } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -8,6 +8,7 @@ import { CategoryIcon } from "@/components/kpoda/category-icon";
 import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
 import { AmountBars } from "@/components/kpoda/services/amount-bars";
 import { CopyButton } from "@/components/kpoda/services/copy-button";
+import { LeaveShareDialog } from "@/components/kpoda/services/leave-share-dialog";
 import { RevealHolder } from "@/components/kpoda/services/reveal-holder";
 import { SharePaymentLink } from "@/components/kpoda/services/share-payment-link";
 import { UnfollowDialog } from "@/components/kpoda/services/unfollow-dialog";
@@ -19,7 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { NotFoundError } from "@/core/errors";
 import { calendarDaysFrom, DUE_DATE_PENDING, formatDueHint, formatFullDate } from "@/core/format";
-import { type DueView, getServiceHistory, getSpendingStats, type ServiceView, type SpendingStats } from "@/core/use-cases";
+import { type DueView, getServiceHistory, getSpendingStats, type ServiceView, sharedByLabel, type SpendingStats } from "@/core/use-cases";
 import {
   markDuePaidAction,
   muteServiceAction,
@@ -89,6 +90,15 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
         </div>
       </header>
 
+      {service.shared ? (
+        <p role="note" className="flex items-start gap-2 rounded-control bg-accent px-3.5 py-3 text-base text-accent-foreground">
+          <Eye aria-hidden className="mt-0.5 size-5 shrink-0" />
+          <span>
+            <strong className="font-semibold">{sharedByLabel(service.shared.ownerName)}.</strong> Vous pouvez consulter ses factures et régler vos propres alertes.
+          </span>
+        </p>
+      ) : null}
+
       {automatic ? (
         <section aria-label={subscription ? "Abonnement" : "Compteur"} className="flex flex-col gap-3 rounded-card bg-card p-4 ring-1 ring-border">
           {service.reference ? (
@@ -103,7 +113,11 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
           {service.holderNameMasked ? (
             <div className="flex flex-col">
               <span className="text-sm text-muted-foreground">Titulaire</span>
-              <RevealHolder followId={service.followId} masked={service.holderNameMasked} />
+              {service.shared ? (
+                <span className="text-base font-semibold">{service.holderNameMasked}</span>
+              ) : (
+                <RevealHolder followId={service.followId} masked={service.holderNameMasked} />
+              )}
             </div>
           ) : null}
           {subscription ? <SubscriptionDetails service={service} now={now} /> : null}
@@ -142,7 +156,7 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
             {service.openDues.map((due) => (
               <li key={due.id} className="flex flex-col gap-3 rounded-card bg-card p-4 ring-1 ring-border">
                 <DueLine due={due} now={now} />
-                {!automatic ? (
+                {!automatic && !service.shared ? (
                   <ActionForm action={markDuePaidAction} hidden={{ dueId: due.id }}>
                     <SubmitButton variant="secondary" size="sm" className="self-start" pendingLabel="Un instant…">
                       J&apos;ai payé
@@ -172,11 +186,11 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
               Payer sur le site officiel
             </a>
           ) : null}
-          <SharePaymentLink followId={service.followId} serviceName={service.providerLabel} />
+          {service.shared ? null : <SharePaymentLink followId={service.followId} serviceName={service.providerLabel} />}
         </section>
       ) : null}
 
-      {spending.bills > 0 ? <SpendingRecap stats={spending} followId={service.followId} /> : null}
+      {spending.bills > 0 ? <SpendingRecap stats={spending} followId={service.shared ? null : service.followId} /> : null}
 
       {history.length > 0 || averageAmount !== null ? (
         <section aria-labelledby="historique" className="flex flex-col gap-3">
@@ -193,7 +207,7 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
             <ul className="flex flex-col divide-y divide-border rounded-card bg-card ring-1 ring-border">
               {history.slice(0, 24).map((due) => (
                 <li key={due.id} className="px-4 py-3">
-                  <DueLine due={due} now={now} />
+                  <DueLine due={due} now={now} shared={service.shared !== null} />
                 </li>
               ))}
             </ul>
@@ -206,19 +220,21 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
 
       <section aria-labelledby="reglages-service" className="flex flex-col gap-4 rounded-card bg-card p-4 ring-1 ring-border">
         <h2 id="reglages-service" className="font-heading text-xl font-bold">
-          Réglages de ce service
+          {service.shared ? "Mes alertes pour ce service" : "Réglages de ce service"}
         </h2>
-        <ActionForm action={renameServiceAction} hidden={{ followId: service.followId }}>
-          <Label htmlFor="nom-service" className="text-base font-semibold">
-            Nom du service
-          </Label>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Input id="nom-service" name="label" defaultValue={service.name} maxLength={40} placeholder="ex. Maison Calavi" />
-            <SubmitButton variant="outline" className="shrink-0">
-              Enregistrer
-            </SubmitButton>
-          </div>
-        </ActionForm>
+        {service.shared ? null : (
+          <ActionForm action={renameServiceAction} hidden={{ followId: service.followId }}>
+            <Label htmlFor="nom-service" className="text-base font-semibold">
+              Nom du service
+            </Label>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input id="nom-service" name="label" defaultValue={service.name} maxLength={40} placeholder="ex. Maison Calavi" />
+              <SubmitButton variant="outline" className="shrink-0">
+                Enregistrer
+              </SubmitButton>
+            </div>
+          </ActionForm>
+        )}
         <ServiceAlerts service={service} />
         <ActionForm action={muteServiceAction} hidden={{ followId: service.followId, muted: service.muted ? "0" : "1" }}>
           <p className="text-base">
@@ -229,7 +245,11 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
           </SubmitButton>
         </ActionForm>
         <div>
-          <UnfollowDialog followId={service.followId} name={service.name} />
+          {service.shared ? (
+            <LeaveShareDialog shareId={service.shared.shareId} ownerName={service.shared.ownerName} />
+          ) : (
+            <UnfollowDialog followId={service.followId} name={service.name} />
+          )}
         </div>
       </section>
     </>
@@ -335,7 +355,7 @@ function ServiceAlerts({ service }: { service: ServiceView }) {
   );
 }
 
-function DueLine({ due, now }: { due: DueView; now: Date }) {
+function DueLine({ due, now, shared = false }: { due: DueView; now: Date; shared?: boolean }) {
   const settled = due.display === "settled";
   return (
     <Link href={`/echeances/${due.id}`} className="flex items-center gap-3 rounded-control outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
@@ -344,7 +364,7 @@ function DueLine({ due, now }: { due: DueView; now: Date }) {
         <span className="text-sm text-muted-foreground">
           {settled
             ? due.settledAt
-              ? `Réglée le ${formatFullDate(due.settledAt)}${due.settledBy === "user" ? " (déclarée par vous)" : ""}`
+              ? `Réglée le ${formatFullDate(due.settledAt)}${due.settledBy === "user" && !shared ? " (déclarée par vous)" : ""}`
               : "Réglée"
             : due.dueDate
               ? `${formatDueHint(due.dueDate, now)} · limite ${formatFullDate(due.dueDate)}`
@@ -371,7 +391,7 @@ function DetailSkeleton() {
 }
 
 /** Récap des dépenses de ce service sur 12 mois, avec un lien vers « Mes dépenses » déjà filtré. */
-function SpendingRecap({ stats, followId }: { stats: SpendingStats; followId: string }) {
+function SpendingRecap({ stats, followId }: { stats: SpendingStats; /** null : service partagé, absent de « Mes dépenses ». */ followId: string | null }) {
   const settled = stats.punctuality.onTime + stats.punctuality.late;
   return (
     <section aria-labelledby="statistiques" className="flex flex-col gap-3 rounded-card bg-card p-4 ring-1 ring-border">
@@ -407,10 +427,12 @@ function SpendingRecap({ stats, followId }: { stats: SpendingStats; followId: st
           La plus élevée : {stats.highest.amount.toLocaleString("fr-FR")} FCFA ({stats.highest.month}) · la plus basse : {stats.lowest.amount.toLocaleString("fr-FR")} FCFA ({stats.lowest.month})
         </p>
       ) : null}
-      <Link href={`/depenses?service=${followId}&periode=12m`} className={buttonVariants({ variant: "outline", className: "self-start" })}>
-        <ChartColumn aria-hidden />
-        Voir toutes les statistiques
-      </Link>
+      {followId ? (
+        <Link href={`/depenses?service=${followId}&periode=12m`} className={buttonVariants({ variant: "outline", className: "self-start" })}>
+          <ChartColumn aria-hidden />
+          Voir toutes les statistiques
+        </Link>
+      ) : null}
     </section>
   );
 }

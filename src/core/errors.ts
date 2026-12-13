@@ -47,8 +47,10 @@ export class NotFoundError extends DomainError {
 export class ForbiddenError extends DomainError {
   override readonly name = "ForbiddenError";
   readonly code = "FORBIDDEN";
-  readonly userMessage = "Vous n'avez pas accès à cette action.";
-  constructor(reason: string) {
+  constructor(
+    reason: string,
+    readonly userMessage = "Vous n'avez pas accès à cette action.",
+  ) {
     super(`Accès refusé : ${reason}`);
   }
 }

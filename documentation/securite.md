@@ -64,6 +64,12 @@
 6. **Next.js, React et les dépendances à jour** : les correctifs de sécurité sont appliqués sous 48 h (des failles critiques ont visé les React Server Components).
 7. Les Server Actions renvoient des **objets minimaux** : jamais un enregistrement Prisma complet au client.
 
+**Services partagés avec un proche (2026-12-13).** Contrôle côté serveur, pas seulement à l'écran :
+- par défaut, une action exige le **titulaire** (`requireFollow`) ; seules les lectures acceptent un proche (`requireReadableFollow`) ;
+- un partage n'est proposé qu'à un compte dont l'email ou le numéro est **vérifié**, et rien d'autre qu'un prénom et un nombre n'est montré avant son accord (numéro réattribué par l'opérateur) ;
+- le nom du titulaire du compteur n'est jamais montré au proche, ni mis dans son export ;
+- en base, une contrainte refuse un suivi en lecture seule sans partage ; la fin du partage efface ces suivis en cascade.
+
 ### 3.2 En-têtes HTTP (configurés dans Next.js et Caddy)
 - `Content-Security-Policy` stricte avec nonce ; `frame-ancestors 'none'`.
 - `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`.

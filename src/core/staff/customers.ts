@@ -16,7 +16,7 @@ import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { maskPhone, normalizePhone } from "../format/phone";
 import { isAutomatic, parseIdentifiers, type ProviderDefinition } from "../providers/contract";
 import { type AuditStore, type BlockedIdentityType, enforce, type RateLimitStore, recordAudit } from "../security";
-import { requireFollow } from "../use-cases/services";
+import { requireReadableFollow } from "../use-cases/services";
 import { syncAccount } from "../use-cases/sync";
 import type { ServiceDeps } from "../use-cases/types";
 import { assertCan, type StaffActor } from "./team";
@@ -61,6 +61,8 @@ export type CustomerRow = {
     followId: string;
     label: string | null;
     role: string;
+    /** Service partagé par un autre client : lequel. */
+    sharedBy: { readonly id: string; readonly displayName: string | null } | null;
     muted: boolean;
     createdAt: Date;
     accountId: string;
@@ -73,7 +75,9 @@ export type CustomerRow = {
     openAmount: number;
     runs: ReadonlyArray<{ trigger: string; status: string; startedAt: Date; durationMs: number | null; duesCount: number | null; error: string | null }>;
   }>;
-  readonly contacts: ReadonlyArray<{ id: string; channel: string; address: string; label: string | null; status: string; createdAt: Date; allServices: boolean; serviceCount: number }>;
+  readonly contacts: ReadonlyArray<{ id: string; channel: string; address: string; label: string | null; status: string; createdAt: Date; allServices: boolean; serviceCount: number; appAccess: boolean; /** Réponse de ce proche au partage. */ share: string | null }>;
+  /** Partages reçus d'autres clients (étape 9 bis), avec la réponse donnée. */
+  readonly sharesReceived: ReadonlyArray<{ id: string; ownerId: string; ownerName: string | null; status: string; answeredAt: Date }>;
   readonly notifications: ReadonlyArray<{ id: string; eventType: string; channel: string; status: string; error: string | null; createdAt: Date; sentAt: Date | null }>;
   readonly messages: ReadonlyArray<{ id: string; direction: string; author: string; kind: string; body: string | null; status: string | null; createdAt: Date }>;
   readonly tickets: ReadonlyArray<{ id: string; channel: string; status: string; category: string | null; subject: string | null; createdAt: Date; resolvedAt: Date | null }>;
@@ -311,7 +315,7 @@ export async function forceCustomerSync(
   context: Pick<StaffRequestContext, "ipHash">,
 ): Promise<ForcedSync> {
   assertCan(actor, "users.assist");
-  const { account, provider } = await requireFollow(deps.services, input.userId, input.followId);
+  const { account, provider } = await requireReadableFollow(deps.services, input.userId, input.followId);
   if (!isAutomatic(provider)) throw new ValidationError("Ce service est suivi à la main : rien à vérifier chez un fournisseur.");
   await enforce(deps.rateLimits, [["adminSyncPerAccount", account.id]], nowOf(deps));
   const outcome = await syncAccount(deps.services, { accountId: account.id, trigger: "admin" });

@@ -24,7 +24,7 @@ import type { HttpResult } from "@/core/providers";
 import { findProvider, providers } from "@/core/providers/registry";
 import { createMemoryRateLimitStore } from "@/core/security";
 import { addService, getSummary, type ServiceDeps } from "@/core/use-cases";
-import { createMemoryServiceStore } from "@/core/use-cases/memory-store";
+import { createMemoryServiceStore, type MemoryServiceStore } from "@/core/use-cases/memory-store";
 
 // Conversations entières (plusieurs dizaines de messages) : 5 s ne suffisent pas sur une machine chargée.
 vi.setConfig({ testTimeout: 30_000 });
@@ -53,7 +53,7 @@ const NOT_EXIST: HttpResult = {
 
 let now: Date;
 let next: HttpResult;
-let services: ServiceDeps;
+let services: ServiceDeps & { readonly store: MemoryServiceStore };
 let auth: AuthDeps;
 let consents: ReturnType<typeof createMemoryConsentStore>;
 let sessions: MemoryBotSessionStore;
@@ -491,11 +491,11 @@ describe("mes proches", () => {
     const contacts = await tap("bot:proches");
     expect(textOf(contacts)).toMatch(/Reçoit : tous vos services/);
 
-    // 9 services : 7 par page, et jamais plus de 10 lignes (limite de WhatsApp).
+    // 9 services : 6 par page, et jamais plus de 10 lignes (limite de WhatsApp).
     const page1 = await tap(choiceStarting(contacts, "bot:proche:s:"));
     expect(choicesOf(page1)).toHaveLength(10);
     const page2 = await tap(`bot:proche:s:${person.id}:1`);
-    expect(choicesOf(page2).filter((c) => c.startsWith("bot:proche:t:"))).toHaveLength(2);
+    expect(choicesOf(page2).filter((c) => c.startsWith("bot:proche:t:"))).toHaveLength(3);
 
     // Depuis « Tous », décocher un service garde les autres.
     const toggles = choicesOf(page1).filter((c) => c.startsWith("bot:proche:t:"));
@@ -512,6 +512,57 @@ describe("mes proches", () => {
 
     await tap(`bot:proche:tous:${person.id}`);
     expect(await choice()).toMatchObject({ allServices: true, followIds: [] });
+  });
+
+  it("partage : accepter, voir en lecture seule, payer sans « J'ai payé », fermer l'accès, quitter", async () => {
+    const { inviteContact } = await import("@/core/use-cases");
+    // Koffi suit un compteur et un loyer, et les partage avec la personne qui écrit (PHONE).
+    const koffi = await signUp(OTHER_PHONE, "Koffi");
+    const { addService } = await import("@/core/use-cases");
+    next = ok(bill("FE800000000001", 12_500, 20261215));
+    await addService(services, { userId: koffi, providerCode: "SONEB", fields: { reference: REF }, label: "Maison", via: "web" });
+    await addService(services, { userId: koffi, providerCode: "LOYER", fields: { name: "Loyer" }, via: "web", schedule: { amount: 1000, frequency: "monthly", firstDueDate: "2026-12-10" } });
+    services.store.people.set(koffi, { displayName: "Koffi", email: null, phone: OTHER_PHONE });
+    const userId = await signUp();
+    services.store.people.set(userId, { displayName: "Awa", email: null, phone: PHONE });
+    const person = await inviteContact(services, { userId: koffi, phone: PHONE, label: "Awa", appAccess: true, via: "web" });
+
+    // Avant l'accord : un prénom et un nombre, aucun nom de service.
+    const bills = await tap("bot:factures");
+    expect(textOf(bills)).toMatch(/\*Koffi\* partage 2 services avec vous/);
+    expect(textOf(bills)).not.toMatch(/Maison|Loyer/);
+    expect(textOf(await tap(`bot:partage:oui:${person.id}`))).toMatch(/C'est fait ✅/);
+
+    const after = textOf(await tap("bot:factures"));
+    expect(after).toMatch(/Partagé par Koffi\* \(lecture seule\)/);
+    expect(after).toMatch(/Maison/);
+    expect(after).not.toMatch(/Total à payer|partage 2 services/);
+
+    // Payer : le lien, sans « J'ai payé » ; et rien à déclarer payé.
+    const pay = await tap("bot:payer");
+    expect(textOf(pay)).toMatch(/\/p\//);
+    expect(choicesOf(pay)).not.toContain("bot:paye");
+    expect(textOf(pay)).not.toMatch(/J'ai payé/);
+    const dueId = (await services.store.listDues((await services.store.listSharedFollows(userId))[0]!.serviceAccountId))[0]!.id;
+    expect(textOf(await tap(`bot:paid:ok:${dueId}`))).toMatch(/Ce service est à Koffi/);
+
+    // Koffi ferme l'accès depuis la liste de services d'Awa, puis le rouvre.
+    const list = await tap(`bot:proche:s:${person.id}:0`, OTHER_PHONE);
+    const access = choiceStarting(list, "bot:proche:acces:");
+    expect(textOf(await tap(access, OTHER_PHONE))).toMatch(/ne voit plus vos services/);
+    expect(await services.store.listSharedFollows(userId)).toEqual([]);
+    expect(textOf(await tap(access, OTHER_PHONE))).toMatch(/après son accord/);
+    await tap(`bot:partage:oui:${person.id}`);
+
+    // Awa quitte, après confirmation.
+    const contacts = await tap("bot:proches");
+    expect(textOf(contacts)).toMatch(/Partagent leurs services avec vous\* : Koffi/);
+    const confirm = await tap(choiceStarting(contacts, "bot:partage:quitter:"));
+    expect(textOf(await tap(choiceStarting(confirm, "bot:partage:quitter:ok:")))).toMatch(/ne voyez plus/);
+    expect(await services.store.listSharedFollows(userId)).toEqual([]);
+    const card = textOf(await tap("bot:proches", OTHER_PHONE));
+    expect(card).toMatch(/A quitté le partage/);
+    expect(card).not.toMatch(/reçoit vos rappels|Reçoit :/);
   });
 
   it("WhatsApp en pause : le proche est ajouté par email, sans question", async () => {

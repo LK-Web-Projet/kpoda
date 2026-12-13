@@ -47,7 +47,7 @@ export function prismaCustomerAdminStore(db: CustomerDb): CustomerAdminStore {
           status: true,
           createdAt: true,
           deletedAt: true,
-          _count: { select: { follows: true } },
+          _count: { select: { follows: { where: { role: "owner" } } } },
         },
       });
       return rows.map(({ _count, ...row }) => ({ ...row, servicesCount: _count.follows }));
@@ -88,6 +88,7 @@ export function prismaCustomerAdminStore(db: CustomerDb): CustomerAdminStore {
               id: true,
               label: true,
               role: true,
+              source: { select: { label: true, user: { select: { id: true, displayName: true } } } },
               muted: true,
               createdAt: true,
               serviceAccount: {
@@ -110,7 +111,13 @@ export function prismaCustomerAdminStore(db: CustomerDb): CustomerAdminStore {
           },
           contacts: {
             orderBy: { createdAt: "asc" },
-            select: { id: true, channel: true, address: true, label: true, status: true, createdAt: true, allServices: true, services: { select: { followId: true } } },
+            select: { id: true, channel: true, address: true, label: true, status: true, createdAt: true, allServices: true, appAccess: true, personId: true, services: { select: { followId: true } } },
+          },
+          sharesGiven: { select: { contactId: true, status: true } },
+          sharesReceived: {
+            orderBy: { answeredAt: "desc" },
+            take: 20,
+            select: { id: true, ownerId: true, status: true, answeredAt: true, owner: { select: { displayName: true } } },
           },
           notifications: {
             orderBy: { createdAt: "desc" },
@@ -152,7 +159,7 @@ export function prismaCustomerAdminStore(db: CustomerDb): CustomerAdminStore {
       const latestConsents = new Map<string, (typeof user.consents)[number]>();
       for (const consent of user.consents) if (!latestConsents.has(consent.purpose)) latestConsents.set(consent.purpose, consent);
 
-      const { identities, consents: _consents, follows, contacts, ...profile } = user;
+      const { identities, consents: _consents, follows, contacts, sharesGiven, sharesReceived, ...profile } = user;
       void _consents;
       return {
         ...profile,
@@ -160,8 +167,9 @@ export function prismaCustomerAdminStore(db: CustomerDb): CustomerAdminStore {
         consents: [...latestConsents.values()],
         services: follows.map((follow) => ({
           followId: follow.id,
-          label: follow.label,
+          label: follow.source ? follow.source.label : follow.label,
           role: follow.role,
+          sharedBy: follow.source?.user ?? null,
           muted: follow.muted,
           createdAt: follow.createdAt,
           accountId: follow.serviceAccount.id,
@@ -174,7 +182,12 @@ export function prismaCustomerAdminStore(db: CustomerDb): CustomerAdminStore {
           openAmount: follow.serviceAccount.dues.reduce((sum, due) => sum + (due.balance ?? due.amount ?? 0), 0),
           runs: follow.serviceAccount.syncRuns,
         })),
-        contacts: contacts.map(({ services, ...contact }) => ({ ...contact, serviceCount: services.length })),
+        contacts: contacts.map(({ services, personId, ...contact }) => ({
+          ...contact,
+          serviceCount: services.length,
+          share: sharesGiven.find((s) => s.contactId === (personId ?? contact.id))?.status ?? null,
+        })),
+        sharesReceived: sharesReceived.map(({ owner, ...share }) => ({ ...share, ownerName: owner.displayName })),
         messages: messages.reverse(),
         blocks,
       };

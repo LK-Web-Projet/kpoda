@@ -73,6 +73,8 @@ export const BOT_COPY = {
   payManual: "Pour le loyer, la scolarité ou une tontine : payez comme d'habitude, puis touchez « J'ai payé ».",
   afterPay: "Une fois payé, nous le verrons à la prochaine vérification. Vous pouvez aussi toucher « J'ai payé ».",
 
+  afterPayShared: "Une fois payé, nous le verrons à la prochaine vérification.",
+
   // ── J'ai payé ──
   choosePaid: "Quelle échéance avez-vous payée ?",
   confirmPaid: (name: string, amount: string) => `Vous avez payé *${name}* (${amount}) ?`,
@@ -95,6 +97,33 @@ export const BOT_COPY = {
   removeContactRow: "➖ Retirer un proche",
   menuRow: "🏠 Menu",
   contactGets: (what: string) => `🧾 Reçoit : ${what}`,
+  contactSees: {
+    accepted: "📱 Voit ces services dans son compte Kpoda",
+    waiting: "📱 Peut les voir dans son compte Kpoda, s'il accepte",
+    declined: "📱 N'a pas voulu les voir dans son compte",
+    left: "📱 A quitté le partage : ne reçoit plus rien",
+  },
+  contactAccessRow: "Voir dans son compte",
+  contactAccessHint: "Lecture seule, avec son accord",
+  contactAccessOpened: (name: string) =>
+    `C'est enregistré ✅ Si *${name}* a un compte Kpoda avec ce même email ou ce même numéro, il pourra voir ces services, en lecture seule, après son accord.`,
+  contactAccessClosed: (name: string) => `C'est enregistré ✅ *${name}* ne voit plus vos services dans son compte.`,
+
+  // ── Services partagés avec moi ──
+  shareOffer: (who: string | null, services: number) =>
+    `🤝 *${who ?? "Un proche"}* partage ${services === 1 ? "1 service" : `${services} services`} avec vous.\n\nSi vous acceptez, vous verrez ces factures ici, en lecture seule, et vous recevrez leurs rappels. Vous pourrez arrêter à tout moment.`,
+  shareAccept: "✅ Accepter",
+  shareDecline: "❌ Refuser",
+  shareAccepted: (who: string | null) => `C'est fait ✅ Les services partagés par *${who ?? "votre proche"}* sont dans « Mes factures ».`,
+  shareDeclined: "D'accord : vous ne verrez pas ces factures ici.",
+  sharedTitle: (who: string | null) => `👥 *Partagé par ${who ?? "un proche"}* (lecture seule)`,
+  receivedShares: (names: string) => `🤝 *Partagent leurs services avec vous* : ${names}`,
+  leaveShareRow: (who: string | null) => `🚪 Quitter : ${who ?? "un proche"}`,
+  leaveShareHint: "Ne plus voir ses services",
+  confirmLeaveShare: (who: string | null) => `Ne plus voir les services partagés par *${who ?? "votre proche"}* ? Vous n'en recevrez plus les rappels non plus.`,
+  confirmLeaveYes: "✅ Oui, quitter",
+  shareLeft: "C'est fait : vous ne voyez plus ces services.",
+
   contactServicesRow: (name: string) => `🧾 Services : ${name}`,
   chooseContactServices: "🧾 Ses services",
   contactServicesTitle: (name: string) =>
@@ -110,12 +139,12 @@ export const BOT_COPY = {
   byWhatsapp: "💬 Sur WhatsApp",
   askContactEmail: "Quelle est son adresse email ?",
   askContactPhone: "Quel est son numéro WhatsApp ? (ex. 01 97 00 00 00)",
-  contactAddedEmail: "C'est fait ✅ Nous lui envoyons un premier email pour lui dire que vous l'avez ajouté. Il recevra les rappels de tous vos services.",
-  contactAddedWhatsapp: "C'est fait ✅ Nous lui demanderons d'abord son accord sur WhatsApp. Il recevra les rappels de tous vos services.",
+  contactAddedEmail: "C'est fait ✅ Nous lui envoyons un premier email pour lui dire que vous l'avez ajouté. Il recevra les rappels de tous vos services, et pourra les voir dans son compte Kpoda s'il accepte (lecture seule).",
+  contactAddedWhatsapp: "C'est fait ✅ Nous lui demanderons d'abord son accord sur WhatsApp. Il recevra les rappels de tous vos services, et pourra les voir dans son compte Kpoda s'il accepte (lecture seule).",
   chooseContactToRemove: "Quel proche voulez-vous retirer ?",
-  confirmRemoveContact: (name: string) => `Retirer *${name}* de vos proches ? Il ne recevra plus vos rappels.`,
+  confirmRemoveContact: (name: string) => `Retirer *${name}* de vos proches ? Il ne recevra plus vos rappels et ne verra plus vos services.`,
   confirmRemoveYes: "✅ Oui, retirer",
-  contactRemoved: "C'est fait : ce proche ne recevra plus vos rappels.",
+  contactRemoved: "C'est fait : ce proche ne recevra plus vos rappels et ne voit plus vos services.",
 
   // ── Réglages ──
   settingsTitle: "⚙️ *Vos réglages*",
