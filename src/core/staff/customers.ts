@@ -73,7 +73,7 @@ export type CustomerRow = {
     openAmount: number;
     runs: ReadonlyArray<{ trigger: string; status: string; startedAt: Date; durationMs: number | null; duesCount: number | null; error: string | null }>;
   }>;
-  readonly contacts: ReadonlyArray<{ id: string; channel: string; address: string; label: string | null; status: string; createdAt: Date }>;
+  readonly contacts: ReadonlyArray<{ id: string; channel: string; address: string; label: string | null; status: string; createdAt: Date; allServices: boolean; serviceCount: number }>;
   readonly notifications: ReadonlyArray<{ id: string; eventType: string; channel: string; status: string; error: string | null; createdAt: Date; sentAt: Date | null }>;
   readonly messages: ReadonlyArray<{ id: string; direction: string; author: string; kind: string; body: string | null; status: string | null; createdAt: Date }>;
   readonly tickets: ReadonlyArray<{ id: string; channel: string; status: string; category: string | null; subject: string | null; createdAt: Date; resolvedAt: Date | null }>;

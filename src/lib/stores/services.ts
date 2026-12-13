@@ -169,10 +169,16 @@ const CONTACT_SELECT = {
   status: true,
   consentAt: true,
   createdAt: true,
+  allServices: true,
+  services: { select: { followId: true } },
 } as const;
-const toContact = (row: Omit<ContactRecord, "channel"> & { channel: string }): ContactRecord => ({
+const toContact = ({
+  services,
+  ...row
+}: Omit<ContactRecord, "channel" | "followIds"> & { channel: string; services: ReadonlyArray<{ followId: string }> }): ContactRecord => ({
   ...row,
   channel: row.channel === "email" ? "email" : "whatsapp",
+  followIds: services.map((s) => s.followId),
 });
 
 const FREQUENCIES: readonly ManualFrequency[] = ["once", "monthly", "quarterly", "yearly"];
@@ -434,9 +440,19 @@ export function prismaServiceStore(db: ServicesDb): ServiceStore {
       });
       return row ? toContact(row) : null;
     },
-    async createContact(data, now) {
-      const row = await db.contact.create({ data: { ...data, createdAt: now }, select: CONTACT_SELECT });
+    async createContact({ followIds, ...data }, now) {
+      const row = await db.contact.create({
+        data: { ...data, createdAt: now, services: { create: followIds.map((followId) => ({ followId })) } },
+        select: CONTACT_SELECT,
+      });
       return toContact(row);
+    },
+    async setContactServices(ids, { allServices, followIds }) {
+      await db.$transaction(async (tx) => {
+        await tx.contactService.deleteMany({ where: { contactId: { in: [...ids] } } });
+        await tx.contact.updateMany({ where: { id: { in: [...ids] } }, data: { allServices } });
+        await tx.contactService.createMany({ data: ids.flatMap((contactId) => followIds.map((followId) => ({ contactId, followId }))), skipDuplicates: true });
+      });
     },
     async listContactsByAddress(addressHash) {
       const rows = await db.contact.findMany({ where: { addressHash }, select: CONTACT_SELECT, take: 200 });

@@ -5,7 +5,8 @@
  * Pour chaque personne qui suit un compte ayant de nouveaux événements :
  * 1. décider, événement par événement : envoyer, ou écarter (service coupé, type de message
  *    désactivé, aucun numéro, plus d'actualité…), ou attendre (hors de son créneau d'envoi) ;
- * 2. regrouper ce qui part en UN message (plus le résumé du mois si c'est le jour) ;
+ * 2. regrouper ce qui part en UN message (plus le résumé du mois si c'est le jour) ; chaque proche
+ *    a le sien, avec les seuls services choisis pour lui (rien à dire sur eux : aucun message) ;
  * 3. enregistrer, EN UNE TRANSACTION, la notification et une trace par (événement, personne) :
  *    la clé primaire de cette trace garantit qu'une personne n'est jamais prévenue deux fois
  *    du même événement, même si la tâche est relancée ;
@@ -23,8 +24,9 @@ import { enforce } from "../security";
 import { isAutomatic, type ProviderDefinition } from "../providers/contract";
 import { contactUnsubscribeUrl } from "../use-cases/contacts";
 import { PAYMENT_LINK_TTL_DAYS } from "../use-cases/payments";
+import { serviceName } from "../use-cases/services";
 import { settledNotificationsHeld } from "../use-cases/sync";
-import type { AccountRecord, FollowRecord } from "../use-cases/types";
+import { type AccountRecord, contactReceives, type FollowRecord } from "../use-cases/types";
 import {
   ACTION_EVENTS,
   contactEmailSubject,
@@ -71,9 +73,11 @@ export type DispatchReport = {
 const isEligible = (event: PendingEvent, follow: FollowRecord) =>
   event.occurredAt.getTime() >= follow.createdAt.getTime() + FOLLOW_GRACE_MS;
 
-/** Nom du service dans un message : celui choisi, sinon celui de l'échéance manuelle, sinon le fournisseur. */
-const serviceName = (follow: FollowRecord, account: AccountRecord, provider: ProviderDefinition) =>
-  follow.label ?? account.identifiers.name ?? provider.shortLabel;
+/** Type principal d'un message : celui de sa ligne la plus importante ; null s'il n'a rien à dire. */
+function mainTypeOf(lines: readonly MessageLine[]): string | null {
+  const first = sortLines(lines)[0];
+  return first ? (preferenceFor(first.type, first.dueType) ?? first.type) : null;
+}
 
 type Decision = { readonly outcome: DeliveryOutcome } | { readonly outcome: "wait" };
 
@@ -162,7 +166,8 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
     // Cases du service : « Nouvelle facture disponible », « Rappel avant la date ».
     const serviceSwitch = followSwitchFor(event.type);
     if (serviceSwitch && !follow[serviceSwitch]) return { outcome: "preference" };
-    if (userChannelsFor(recipient, deps).length === 0 && reachableContacts(recipient, deps).length === 0) return { outcome: "no_channel" };
+    const someoneToTell = userChannelsFor(recipient, deps).length > 0 || reachableContacts(recipient, deps).some((c) => contactReceives(c, follow.id));
+    if (!someoneToTell) return { outcome: "no_channel" };
     if (!isInWindow(now, windowFor(recipient.reminderHour), recipient.timezone)) return { outcome: "wait" };
     return { outcome: "sent" };
   }
@@ -209,25 +214,29 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
         const current = latestByDue.get(item.event.due.id);
         if (!current || current.event.occurredAt.getTime() <= item.event.occurredAt.getTime()) latestByDue.set(item.event.due.id, item);
       }
-      const lines: MessageLine[] = [];
+      const entries: Array<{ followId: string; dueId: string; line: MessageLine }> = [];
       for (const { event, follow } of latestByDue.values()) {
         const resolved = await accountOf(event.due.serviceAccountId);
         if (!resolved) continue;
-        lines.push({
-          type: event.type,
-          dueType: event.due.type,
-          serviceName: serviceName(follow, resolved.account, resolved.provider),
-          amount: event.due.amount,
-          balance: event.due.balance,
-          dueDate: event.due.dueDate,
-          payUrl: ACTION_EVENTS.has(event.type) ? await payUrlFor(event, resolved.provider) : null,
-          renewedUntil: event.type === "renewed" ? dayOf(event.after?.expiresAt) : null,
+        entries.push({
+          followId: follow.id,
+          dueId: event.due.id,
+          line: {
+            type: event.type,
+            dueType: event.due.type,
+            serviceName: serviceName(follow, resolved.account, resolved.provider),
+            amount: event.due.amount,
+            balance: event.due.balance,
+            dueDate: event.due.dueDate,
+            payUrl: ACTION_EVENTS.has(event.type) ? await payUrlFor(event, resolved.provider) : null,
+            renewedUntil: event.type === "renewed" ? dayOf(event.after?.expiresAt) : null,
+          },
         });
       }
+      const lines = entries.map((e) => e.line);
       const eventIds = included.map((i) => i.event.id);
       const dueIds = [...latestByDue.keys()];
-      const first = sortLines(lines)[0];
-      const mainType: string = summary ? "monthly_summary" : first ? (preferenceFor(first.type, first.dueType) ?? first.type) : "monthly_summary";
+      const mainType: string = summary ? "monthly_summary" : (mainTypeOf(lines) ?? "monthly_summary");
       const tz = recipient.timezone;
 
       const text = userMessage({ displayName: recipient.displayName, summary: summary?.block ?? null, lines, now, timeZone: tz, appUrl: deps.appUrl });
@@ -246,31 +255,38 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
           dedupeKey: summary ? `monthly_summary:${userId}:${channel}:${monthKey(now, tz)}` : null,
         });
       }
-      if (lines.length > 0) {
-        for (const contact of reachableContacts(recipient, deps)) {
-          notifications.push({
-            key: `contact:${contact.id}`,
-            userId,
-            contactId: contact.id,
-            channel: contact.channel,
-            eventType: mainType === "monthly_summary" ? (preferenceFor(first!.type, first!.dueType) ?? first!.type) : mainType,
-            kind: "freeform",
-            template: null,
-            payload: { eventIds, dueIds },
-            messageText: contactMessage({
-              displayName: recipient.displayName,
-              lines,
-              now,
-              timeZone: tz,
-              appUrl: deps.appUrl,
-              unsubscribeUrl: contact.channel === "email" ? contactUnsubscribeUrl(deps.appUrl, services.crypto, contact.id) : null,
-            }),
-            dedupeKey: null,
-          });
-        }
+      for (const contact of reachableContacts(recipient, deps)) {
+        // Seulement les services choisis pour ce proche.
+        const own = entries.filter((e) => contactReceives(contact, e.followId));
+        const ownType = mainTypeOf(own.map((e) => e.line));
+        if (ownType === null) continue;
+        const ownDues = new Set(own.map((e) => e.dueId));
+        notifications.push({
+          key: `contact:${contact.id}`,
+          userId,
+          contactId: contact.id,
+          channel: contact.channel,
+          eventType: ownType,
+          kind: "freeform",
+          template: null,
+          payload: { eventIds: included.filter((i) => ownDues.has(i.event.due.id)).map((i) => i.event.id), dueIds: [...ownDues] },
+          messageText: contactMessage({
+            displayName: recipient.displayName,
+            lines: own.map((e) => e.line),
+            now,
+            timeZone: tz,
+            appUrl: deps.appUrl,
+            unsubscribeUrl: contact.channel === "email" ? contactUnsubscribeUrl(deps.appUrl, services.crypto, contact.id) : null,
+          }),
+          dedupeKey: null,
+        });
       }
-      const key = notifications.find((n) => n.contactId === null)?.key ?? notifications[0]?.key ?? null;
-      for (const { event } of included) deliveries.push({ dueEventId: event.id, userId, outcome: key ? "sent" : "no_channel", notificationKey: key });
+      // Trace de chaque événement : le message de la personne, sinon celui du premier proche qui en parle.
+      const userKey = notifications.find((n) => n.contactId === null)?.key;
+      for (const { event } of included) {
+        const key = userKey ?? notifications.find((n) => n.payload.eventIds.includes(event.id))?.key ?? null;
+        deliveries.push({ dueEventId: event.id, userId, outcome: key ? "sent" : "no_channel", notificationKey: key });
+      }
     }
 
     if (deliveries.length === 0 && notifications.length === 0) continue;

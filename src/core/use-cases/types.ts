@@ -104,7 +104,18 @@ export type ContactRecord = {
   readonly status: ContactStatus;
   readonly consentAt: Date | null;
   readonly createdAt: Date;
+} & ContactServices;
+
+/** Services dont un proche reçoit les rappels (le même choix sur toutes ses lignes). */
+export type ContactServices = {
+  /** Tous, y compris ceux ajoutés plus tard. */
+  readonly allServices: boolean;
+  /** Sinon, seulement ces suivis (Follow.id) ; vide quand allServices est vrai. */
+  readonly followIds: readonly string[];
 };
+
+/** Ce proche reçoit-il les rappels de ce service ? */
+export const contactReceives = (contact: ContactServices, followId: string) => contact.allServices || contact.followIds.includes(followId);
 
 export type DueEventRecord = {
   readonly id: string;
@@ -188,9 +199,11 @@ export interface ServiceStore {
   getContact(id: string): Promise<ContactRecord | null>;
   findContact(userId: string, channel: ContactChannel, addressHash: string): Promise<ContactRecord | null>;
   createContact(
-    data: Pick<ContactRecord, "userId" | "channel" | "personId" | "address" | "addressHash" | "label">,
+    data: Pick<ContactRecord, "userId" | "channel" | "personId" | "address" | "addressHash" | "label" | "allServices" | "followIds">,
     now: Date,
   ): Promise<ContactRecord>;
+  /** Remplace, EN UNE TRANSACTION, le choix des services de ces lignes. */
+  setContactServices(ids: readonly string[], services: ContactServices): Promise<void>;
   /** Toutes les lignes adressées à ce numéro ou à cette adresse (tous comptes confondus ; l'empreinte dépend du moyen). */
   listContactsByAddress(addressHash: string): Promise<ContactRecord[]>;
   setContactStatus(ids: readonly string[], status: ContactStatus, consentAt: Date | null): Promise<void>;

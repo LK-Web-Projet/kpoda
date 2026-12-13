@@ -480,6 +480,40 @@ describe("mes proches", () => {
     expect((await services.store.listContacts(userId)).every((c) => c.status !== "PENDING" && c.status !== "ACTIVE")).toBe(true);
   });
 
+  it("choisit les services d'un proche : décocher, garder au moins un service, tout remettre", async () => {
+    const userId = await signUp();
+    await addSonebByBot("Maison");
+    const { addService, inviteContact } = await import("@/core/use-cases");
+    for (let i = 1; i <= 8; i += 1) {
+      await addService(services, { userId, providerCode: "LOYER", fields: { name: `Loyer ${i}` }, via: "web", schedule: { amount: 1000, frequency: "monthly", firstDueDate: "2026-12-20" } });
+    }
+    const person = await inviteContact(services, { userId, email: "maman@exemple.test", label: "Maman", via: "web" });
+    const contacts = await tap("bot:proches");
+    expect(textOf(contacts)).toMatch(/Reçoit : tous vos services/);
+
+    // 9 services : 7 par page, et jamais plus de 10 lignes (limite de WhatsApp).
+    const page1 = await tap(choiceStarting(contacts, "bot:proche:s:"));
+    expect(choicesOf(page1)).toHaveLength(10);
+    const page2 = await tap(`bot:proche:s:${person.id}:1`);
+    expect(choicesOf(page2).filter((c) => c.startsWith("bot:proche:t:"))).toHaveLength(2);
+
+    // Depuis « Tous », décocher un service garde les autres.
+    const toggles = choicesOf(page1).filter((c) => c.startsWith("bot:proche:t:"));
+    await tap(toggles[0]!);
+    const follows = await services.store.listFollows(userId);
+    const choice = async () => (await services.store.listContacts(userId))[0]!;
+    expect((await choice()).allServices).toBe(false);
+    expect((await choice()).followIds).toHaveLength(follows.length - 1);
+
+    // Le dernier ne se décoche pas.
+    await services.store.setContactServices([person.id], { allServices: false, followIds: [follows[0]!.id] });
+    expect(textOf(await tap(`bot:proche:t:${person.id}:${follows[0]!.id}:0`))).toMatch(/garder au moins un service/);
+    expect((await choice()).followIds).toEqual([follows[0]!.id]);
+
+    await tap(`bot:proche:tous:${person.id}`);
+    expect(await choice()).toMatchObject({ allServices: true, followIds: [] });
+  });
+
   it("WhatsApp en pause : le proche est ajouté par email, sans question", async () => {
     await signUp();
     deps = { ...deps, whatsappEnabled: false };

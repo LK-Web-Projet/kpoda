@@ -4,8 +4,9 @@
  * Ajouter un proche : « Par email » et/ou « Sur WhatsApp ». Chaque case cochée fait
  * apparaître son champ (page Proches).
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FieldWithHelp } from "@/components/kpoda/field-with-help";
+import { useFormResets } from "@/components/kpoda/use-form-resets";
 
 const row = "flex min-h-12 items-start gap-3 rounded-control px-1 py-2";
 const box = "mt-0.5 size-6 shrink-0 accent-primary";
@@ -13,12 +14,14 @@ const box = "mt-0.5 size-6 shrink-0 accent-primary";
 export function ContactWays({ whatsappEnabled }: { whatsappEnabled: boolean }) {
   const [byEmail, setByEmail] = useState(true);
   const [byWhatsapp, setByWhatsapp] = useState(false);
+  const ref = useRef<HTMLFieldSetElement>(null);
+  const resets = useFormResets(ref);
   return (
-    <fieldset className="flex flex-col gap-2">
+    <fieldset ref={ref} className="flex flex-col gap-2">
       <legend className="mb-2 text-base font-semibold">Lui envoyer les rappels</legend>
 
       <label className={row}>
-        <input type="checkbox" name="byEmail" value="1" checked={byEmail} onChange={(e) => setByEmail(e.target.checked)} className={box} />
+        <input key={resets} type="checkbox" name="byEmail" value="1" checked={byEmail} onChange={(e) => setByEmail(e.target.checked)} className={box} />
         <span className="text-base font-medium">Par email</span>
       </label>
       {byEmail ? (
@@ -27,6 +30,7 @@ export function ContactWays({ whatsappEnabled }: { whatsappEnabled: boolean }) {
 
       <label className={row}>
         <input
+          key={resets}
           type="checkbox"
           name="byWhatsapp"
           value="1"

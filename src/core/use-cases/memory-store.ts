@@ -153,6 +153,8 @@ export function createMemoryServiceStore(): MemoryServiceStore {
     },
     async deleteFollow(id) {
       follows.delete(id);
+      // Comme en base (ON DELETE CASCADE) : le service disparaît du choix des proches.
+      for (const c of contacts.values()) if (c.followIds.includes(id)) contacts.set(c.id, { ...c, followIds: c.followIds.filter((f) => f !== id) });
     },
     async countFollowers(accountId) {
       return [...follows.values()].filter((f) => f.serviceAccountId === accountId).length;
@@ -264,6 +266,12 @@ export function createMemoryServiceStore(): MemoryServiceStore {
       const contact: ContactRecord = { id: nextId("con"), status: "PENDING", consentAt: null, createdAt: now, ...data };
       contacts.set(contact.id, contact);
       return contact;
+    },
+    async setContactServices(ids, { allServices, followIds }) {
+      for (const id of ids) {
+        const contact = contacts.get(id);
+        if (contact) contacts.set(id, { ...contact, allServices, followIds: [...followIds] });
+      }
     },
     async listContactsByAddress(addressHash) {
       return [...contacts.values()].filter((c) => c.addressHash === addressHash);

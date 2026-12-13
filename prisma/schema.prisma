@@ -75,9 +75,26 @@ model Contact {
   consentAt   DateTime?
   invitedAt   DateTime? // invitation WhatsApp, ou premier email, envoyé par le worker (une seule fois)
   createdAt   DateTime      @default(now())
+  // Services dont ce proche reçoit les rappels : tous (ceux ajoutés plus tard compris), ou seulement `services`.
+  // Même choix sur toutes les lignes d'un proche (email et WhatsApp).
+  allServices Boolean       @default(true)
+
+  services ContactService[]
 
   @@unique([userId, channel, addressHash])
   @@index([addressHash]) // réponses aux invitations et STOP, tous comptes confondus
+}
+
+/// Service choisi pour un proche (Contact.allServices = false).
+model ContactService {
+  contactId String
+  contact   Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  followId  String
+  follow    Follow   @relation(fields: [followId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([contactId, followId])
+  @@index([followId])
 }
 
 enum ContactStatus {
@@ -156,6 +173,8 @@ model Follow {
   notifyNew        Boolean        @default(true) // case « Nouvelle facture disponible »
   notifyReminders  Boolean        @default(true) // case « Rappel avant la date » (limite, fin d'abonnement)
   createdAt        DateTime       @default(now())
+
+  sharedWith ContactService[]
 
   @@unique([userId, serviceAccountId])
 }

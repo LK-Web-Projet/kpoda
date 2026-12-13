@@ -6,6 +6,7 @@
 import { DEFAULT_TIMEZONE } from "../format/date";
 import { DEFAULT_REMINDER_DAY, DEFAULT_REMINDER_HOUR } from "../profile";
 import type { MemoryServiceStore } from "../use-cases/memory-store";
+import { contactReceives } from "../use-cases/types";
 import {
   type DeliveryOutcome,
   DuplicateDeliveryError,
@@ -75,8 +76,20 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
     notifications: { ...user.notifications },
     contacts: [...services.contacts.values()]
       .filter((c) => c.userId === userId && c.status === "ACTIVE")
-      .map((c) => ({ id: c.id, channel: c.channel, address: c.address })),
+      .map((c) => ({ id: c.id, channel: c.channel, address: c.address, allServices: c.allServices, followIds: c.followIds })),
   });
+
+  /** Adresse actuelle du proche, s'il reçoit encore TOUS les services dont parle ce message. */
+  const contactAddress = (n: MemoryNotification): string | null => {
+    const contact = n.contactId ? services.contacts.get(n.contactId) : undefined;
+    if (contact?.status !== "ACTIVE") return null;
+    const stillShared = n.payload.dueIds.every((dueId) => {
+      const accountId = services.dues.get(dueId)?.serviceAccountId;
+      const follow = [...services.follows.values()].find((f) => f.userId === n.userId && f.serviceAccountId === accountId);
+      return contact.allServices || (follow !== undefined && contactReceives(contact, follow.id));
+    });
+    return stillShared ? contact.address : null;
+  };
 
   return {
     users,
@@ -180,9 +193,8 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
         .filter((n) => n.status === "failed" || (n.status === "queued" && n.createdAt < createdBefore))
         .map((n) => {
           const user = users.get(n.userId);
-          const contact = n.contactId ? services.contacts.get(n.contactId) : undefined;
           const own = n.channel === "email" ? user?.email : user?.phone;
-          const to = !user?.active ? null : n.contactId ? (contact?.status === "ACTIVE" ? contact.address : null) : (own ?? null);
+          const to = !user?.active ? null : n.contactId ? contactAddress(n) : (own ?? null);
           return {
             id: n.id,
             userId: n.userId,
@@ -229,8 +241,7 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
       const n = notifications.find((x) => x.id === id);
       if (!n) return null;
       const user = users.get(n.userId);
-      const contact = n.contactId ? services.contacts.get(n.contactId) : undefined;
-      const to = !user?.active ? null : n.contactId ? (contact?.status === "ACTIVE" ? contact.address : null) : (user.phone ?? null);
+      const to = !user?.active ? null : n.contactId ? contactAddress(n) : (user.phone ?? null);
       return { id: n.id, userId: n.userId, contactId: n.contactId, channel: n.channel, eventType: n.eventType, messageText: n.messageText, to };
     },
 

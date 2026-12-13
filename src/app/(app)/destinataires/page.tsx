@@ -4,10 +4,18 @@ import { Suspense } from "react";
 import { ContactWays } from "@/components/kpoda/contact-ways";
 import { FieldWithHelp } from "@/components/kpoda/field-with-help";
 import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
+import { ServiceChoice } from "@/components/kpoda/service-choice";
 import { Skeleton } from "@/components/ui/skeleton";
-import { type ContactStatus, type ContactWay, DEFAULT_LIMITS, listContacts } from "@/core/use-cases";
+import {
+  type ContactStatus,
+  type ContactWay,
+  DEFAULT_LIMITS,
+  listContacts,
+  listShareableServices,
+  sharedServicesLabel,
+} from "@/core/use-cases";
 import { isWhatsAppEnabled } from "@/lib/whatsapp-pause";
-import { inviteContactAction, removeContactAction } from "@/server/actions/contacts";
+import { inviteContactAction, removeContactAction, setContactServicesAction } from "@/server/actions/contacts";
 import { requireMember } from "@/server/auth/session";
 import { serviceDeps } from "@/server/services/deps";
 
@@ -44,6 +52,7 @@ export default function Page() {
         <h1 className="font-heading text-3xl font-bold">Proches</h1>
         <p className="text-base text-muted-foreground">
           Un proche (un enfant, un conjoint…) peut recevoir aussi un résumé de vos rappels, par email ou sur WhatsApp.
+          Vous choisissez pour quels services.
         </p>
       </header>
       <Suspense fallback={<Skeleton className="h-64 w-full rounded-card" />}>
@@ -69,7 +78,9 @@ function Way({ icon: Icon, way, statuses }: { icon: typeof Mail; way: ContactWay
 
 async function Contacts() {
   const session = await requireMember();
-  const contacts = await listContacts(serviceDeps(), { userId: session.userId });
+  const deps = serviceDeps();
+  const contacts = await listContacts(deps, { userId: session.userId });
+  const services = (await listShareableServices(deps, { userId: session.userId })).map(({ followId, name, providerCode }) => ({ followId, name, providerCode }));
   const max = DEFAULT_LIMITS.maxContactsPerUser;
   const whatsappOn = isWhatsAppEnabled();
 
@@ -90,6 +101,34 @@ async function Contacts() {
                     {c.whatsapp ? <Way icon={MessageCircle} way={c.whatsapp} statuses={WHATSAPP_STATUS} /> : null}
                   </div>
                 </div>
+                {removable ? (
+                  <div className="flex flex-col gap-2">
+                    <p className="text-base">
+                      <span className="text-muted-foreground">Reçoit : </span>
+                      <span className="font-semibold">{sharedServicesLabel(c, services)}</span>
+                    </p>
+                    {services.length > 0 ? (
+                      <details className="group">
+                        <summary className="flex min-h-11 w-fit cursor-pointer items-center rounded-control font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
+                          Choisir ses services
+                        </summary>
+                        <ActionForm action={setContactServicesAction} hidden={{ personId: c.id }} className="pt-2">
+                          {/* Après l'enregistrement, le choix affiché repart de ce qui est en base. */}
+                          <ServiceChoice
+                            key={c.allServices ? "all" : c.followIds.join()}
+                            id={c.id}
+                            services={services}
+                            allServices={c.allServices}
+                            followIds={c.followIds}
+                          />
+                          <SubmitButton size="sm" className="self-start" pendingLabel="Enregistrement…">
+                            Enregistrer
+                          </SubmitButton>
+                        </ActionForm>
+                      </details>
+                    ) : null}
+                  </div>
+                ) : null}
                 {refused ? (
                   <p className="text-sm text-muted-foreground">Son choix est respecté : vous ne pouvez pas l&apos;inviter de nouveau par ce moyen.</p>
                 ) : null}
@@ -116,6 +155,8 @@ async function Contacts() {
           <ActionForm action={inviteContactAction}>
             <FieldWithHelp id="dest-label" name="label" label="Son nom (facultatif)" hint="Ex. Maman, Koffi" maxLength={40} autoComplete="off" />
             <ContactWays whatsappEnabled={whatsappOn} />
+            {/* Proche ajouté : le choix repart de « Tous » pour le suivant. */}
+            {services.length > 0 ? <ServiceChoice key={contacts.length} id="nouveau" services={services} /> : null}
             <SubmitButton size="lg" pendingLabel="Ajout…">
               Ajouter
             </SubmitButton>

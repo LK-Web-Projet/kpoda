@@ -110,7 +110,7 @@ export function prismaCustomerAdminStore(db: CustomerDb): CustomerAdminStore {
           },
           contacts: {
             orderBy: { createdAt: "asc" },
-            select: { id: true, channel: true, address: true, label: true, status: true, createdAt: true },
+            select: { id: true, channel: true, address: true, label: true, status: true, createdAt: true, allServices: true, services: { select: { followId: true } } },
           },
           notifications: {
             orderBy: { createdAt: "desc" },
@@ -152,7 +152,7 @@ export function prismaCustomerAdminStore(db: CustomerDb): CustomerAdminStore {
       const latestConsents = new Map<string, (typeof user.consents)[number]>();
       for (const consent of user.consents) if (!latestConsents.has(consent.purpose)) latestConsents.set(consent.purpose, consent);
 
-      const { identities, consents: _consents, follows, ...profile } = user;
+      const { identities, consents: _consents, follows, contacts, ...profile } = user;
       void _consents;
       return {
         ...profile,
@@ -174,6 +174,7 @@ export function prismaCustomerAdminStore(db: CustomerDb): CustomerAdminStore {
           openAmount: follow.serviceAccount.dues.reduce((sum, due) => sum + (due.balance ?? due.amount ?? 0), 0),
           runs: follow.serviceAccount.syncRuns,
         })),
+        contacts: contacts.map(({ services, ...contact }) => ({ ...contact, serviceCount: services.length })),
         messages: messages.reverse(),
         blocks,
       };

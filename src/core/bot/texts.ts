@@ -91,14 +91,27 @@ export const BOT_COPY = {
   addContact: "➕ Ajouter",
   removeContact: "➖ Retirer",
   myContacts: "👥 Mes proches",
+  addContactRow: "➕ Ajouter un proche",
+  removeContactRow: "➖ Retirer un proche",
+  menuRow: "🏠 Menu",
+  contactGets: (what: string) => `🧾 Reçoit : ${what}`,
+  contactServicesRow: (name: string) => `🧾 Services : ${name}`,
+  chooseContactServices: "🧾 Ses services",
+  contactServicesTitle: (name: string) =>
+    `🧾 *Services de ${name}*\nIl reçoit les rappels des services cochés ✅. Touchez un service pour le cocher ou le décocher.\n\n« Tous mes services » comprend aussi ceux que vous ajouterez plus tard.`,
+  allServices: "Tous mes services",
+  addFirstService: "➕ Ajouter un service",
+  moreServices: "➡️ Suite",
+  noServiceToShare: "Vous ne suivez encore aucun service. Ajoutez-en un, puis choisissez ce que vos proches reçoivent.",
+  keepOneService: (name: string) => `Il faut garder au moins un service. Pour que *${name}* ne reçoive plus rien, retirez-le de vos proches.`,
   askContactLabel: "Comment s'appelle ce proche ? (ex. Maman)",
   askContactWay: "Comment le prévenir ?",
   byEmail: "📧 Par email",
   byWhatsapp: "💬 Sur WhatsApp",
   askContactEmail: "Quelle est son adresse email ?",
   askContactPhone: "Quel est son numéro WhatsApp ? (ex. 01 97 00 00 00)",
-  contactAddedEmail: "C'est fait ✅ Nous lui envoyons un premier email pour lui dire que vous l'avez ajouté.",
-  contactAddedWhatsapp: "C'est fait ✅ Nous lui demanderons d'abord son accord sur WhatsApp.",
+  contactAddedEmail: "C'est fait ✅ Nous lui envoyons un premier email pour lui dire que vous l'avez ajouté. Il recevra les rappels de tous vos services.",
+  contactAddedWhatsapp: "C'est fait ✅ Nous lui demanderons d'abord son accord sur WhatsApp. Il recevra les rappels de tous vos services.",
   chooseContactToRemove: "Quel proche voulez-vous retirer ?",
   confirmRemoveContact: (name: string) => `Retirer *${name}* de vos proches ? Il ne recevra plus vos rappels.`,
   confirmRemoveYes: "✅ Oui, retirer",
@@ -143,7 +156,7 @@ export const BOT_COPY = {
     "• *Actualiser* : vérifier maintenant chez SBEE, SONEB…\n" +
     "• *Ajouter un service* : un compteur, un loyer, un abonnement…\n" +
     "• *Payer* : le lien vers le site officiel ; *J'ai payé* : marquer une échéance comme réglée\n" +
-    "• *Mes proches* : qui reçoit aussi vos rappels\n" +
+    "• *Mes proches* : qui reçoit aussi vos rappels, et pour quels services\n" +
     "• *Réglages* et *Mes données* : vos choix\n" +
     "• *Ouvrir le site* : tout voir sur un téléphone ou un ordinateur\n" +
     "• *Parler à un conseiller* : une personne vous répond ici\n\n" +

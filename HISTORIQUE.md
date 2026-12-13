@@ -37,9 +37,52 @@
 
 ## Journal
 
+### 2026-12-13 · Étape 9 bis, partie 1 : choisir les services que reçoit chaque proche
+**Type** : Fonctionnalité · Données
+**Commit** : non commité
+
+**Quoi** : pour chaque proche, « Tous mes services » ou « Seulement ceux que je choisis ». Le choix se fait à l'ajout, puis à tout moment, sur la page Proches et dans le bot (Mes proches → Services).
+- Base : `Contact.allServices`, table `ContactService`, migration `20261213120000_services_par_proche`.
+- Noyau : `src/core/use-cases/contacts.ts` (`setContactServices`, `listShareableServices`), `src/core/notifications/dispatch.ts` (un message par proche, avec ses services).
+- Aussi : fiche client du back-office, export « Mes données », journal d'audit (`contact.services`).
+
+**Pourquoi** : un proche recevait les rappels de tous les services, sans choix possible.
+
+**Choix retenus** :
+- Les proches déjà enregistrés restent sur « Tous » : rien ne change pour eux.
+- Au moins un service doit être coché ; pour tout arrêter, on retire le proche.
+- Un service retiré du choix l'est aussi des messages pas encore partis.
+- Un proche dont tous les services choisis ont été supprimés ne reçoit plus rien ; il ne repasse jamais à « Tous ».
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Après un message d'erreur, « Tous mes services » se recochait seul, et l'enregistrement suivant partageait tout | React remet le formulaire à zéro après chaque action serveur, sans prévenir l'état des cases | Le choix part par des champs cachés, et les cases sont recréées après une remise à zéro (`use-form-resets.ts`) |
+| Même risque sur les cases « Par email » et « Sur WhatsApp » de l'ajout d'un proche | Même cause | Même correction |
+
+**Point d'attention** : appliquer la migration à la base hébergée **avant** de déployer, sinon la page Proches et les rappels tombent en erreur.
+**Vérifié** : 459 tests, types, lint, build de production ; envoi de bout en bout sur une vraie base PostgreSQL jetable ; page Proches essayée dans Chrome (téléphone et ordinateur).
+**Non vérifié** : un envoi réel d'email ou de WhatsApp (le worker n'est pas encore en ligne).
+
+### 2026-12-13 · Étape 9 bis ajoutée à la pipeline : partage des services avec les proches
+**Type** : Documentation (décision de produit)
+**Commit** : non commité
+
+**Quoi** : nouvelle étape 9 bis dans `documentation/pipeline.md`, décision D16 dans `documentation/idéé.md`. Aucun code modifié. Les entrées de ce fichier restées « non commité » portent maintenant leur numéro de commit.
+**Pourquoi** : aujourd'hui, un proche reçoit les rappels de **tous** les services. On veut choisir lesquels, puis permettre au proche de les voir dans son propre compte.
+
+**Décisions** :
+- Ordre : worker en ligne, partie 1 (choix des services par proche), partie 2 (lecture dans le compte du proche).
+- Le proche ne peut pas cliquer sur « J'ai payé » au début.
+- Une seule liste de services par proche, pour les rappels et pour la lecture.
+- 2 proches au plus ; les services reçus ne comptent pas dans la limite de 20.
+
+**Constaté en lisant le code** : le rôle `viewer` existe dans `Follow` mais n'est vérifié nulle part ; à faire avant tout partage.
+**Reste à faire** : le worker, que lk.corp hébergera bientôt sur un VPS.
+
 ### 2026-12-13 · Factures sans date limite (SBEE et SONEB), et « Trop d'essais » à l'ajout
 **Type** : Correction · Fiabilité
-**Commit** : non commité
+**Commit** : `f05a767`
 
 **Problèmes rencontrés**
 | Erreur / symptôme | Cause | Solution |
@@ -62,7 +105,7 @@
 
 ### 2026-12-13 · Double authentification : QR code
 **Type** : Fonctionnalité · Sécurité
-**Commit** : non commité
+**Commit** : `79d0217`
 
 **Quoi** : à la première connexion d'un membre de l'équipe, l'ordinateur affiche un QR code à scanner. Sur téléphone, un bouton ouvre directement l'application. La clé à recopier reste disponible sous « Ça ne marche pas ? ».
 - Code : `src/lib/qr.ts`, `src/components/kpoda/admin/qr-code.tsx`, `totp-enrollment.tsx`.
@@ -161,7 +204,7 @@
 
 ### 2026-12-12 · Production : base Supabase par le pooler, tous les fournisseurs actifs
 **Type** : Configuration · Données
-**Commit** : non commité (historique seulement, aucun code modifié)
+**Commit** : `d976c32` (historique seulement, aucun code modifié)
 
 **Quoi** : les 8 fournisseurs du registre sont passés en `ACTIVE` dans la base Supabase (`pnpm kpoda activer tous`) : SBEE, SONEB, CANALBOX, LOYER, SCOLARITE, TONTINE, ABONNEMENT, AUTRE.
 **Pourquoi** : les services doivent être visibles de tous les clients, et plus seulement des testeurs (BETA).
@@ -180,7 +223,7 @@
 
 ### 2026-12-11 · Build Vercel : client Prisma généré pendant le build, Node 24
 **Type** : Configuration
-**Commit** : non commité
+**Commit** : `398a405`
 
 **Quoi** : `package.json` :
 - `"build": "prisma generate && next build"` ;
@@ -200,7 +243,7 @@
 
 ### 2026-12-11 · Étape 9, partie 2 : fiche client du back-office
 **Type** : Fonctionnalité · Sécurité
-**Commit** : non commité (branche `etape-9-backoffice`)
+**Commit** : `a7c673c` (branche `etape-9-backoffice`)
 
 **Quoi** :
 - **Noyau** `src/core/staff/customers.ts` (nouveau) :
@@ -239,7 +282,7 @@
 
 ### 2026-12-09 · Étape 9, partie 1 : back-office, comptes de l'équipe, double authentification, journal d'audit
 **Type** : Fonctionnalité · Sécurité · Données
-**Commit** : non commité (branche `etape-9-backoffice`, créée depuis `etape-8-whatsapp`)
+**Commit** : `8114c1b` (branche `etape-9-backoffice`, créée depuis `etape-8-whatsapp`)
 
 **Quoi** :
 - **Noyau** `src/core/staff/` (nouveau) :
@@ -287,7 +330,7 @@
 
 ### 2026-12-09 · Statistiques de dépenses : page « Mes dépenses » et récap par service
 **Type** : Fonctionnalité
-**Commit** : non commité (branche `etape-8-whatsapp`)
+**Commit** : `7456d79` (branche `etape-8-whatsapp`)
 
 **Quoi** :
 - **Noyau** : `src/core/use-cases/spending.ts` (nouveau).
@@ -331,7 +374,7 @@
 
 ### 2026-12-09 · Mode sombre harmonisé : « Nuit & Indigo » (fin de l'or)
 **Type** : Design
-**Commit** : non commité (branche `etape-8-whatsapp`)
+**Commit** : `a53308b` (branche `etape-8-whatsapp`)
 
 **Quoi** :
 - `src/app/globals.css`, bloc `.dark` uniquement :
@@ -359,7 +402,7 @@
 
 ### 2026-12-09 · Résumé par email : correction de l'envoi, email détaillé « premium », référence en majuscules, nombre de factures sur les cartes
 **Type** : Correction | Design | Fonctionnalité
-**Commit** : non commité (branche `etape-8-whatsapp`)
+**Commit** : `0b90c07` (branche `etape-8-whatsapp`)
 
 **Quoi** :
 - **Correction de l'envoi** :
@@ -396,7 +439,7 @@
 
 ### 2026-12-09 · Bouton « M'envoyer mon résumé » (email à la demande)
 **Type** : Fonctionnalité
-**Commit** : non commité (branche `etape-8-whatsapp`)
+**Commit** : `6c33e94` (branche `etape-8-whatsapp`)
 
 **Quoi** :
 - Noyau : `sendSummaryEmailNow` (`src/core/notifications/on-demand.ts`) : le point de toutes les factures (même texte que le résumé du mois : total, chaque échéance ouverte, date limite), envoyé tout de suite par email. `summaryFor` (`dispatch.ts`) est maintenant partagé. Seulement à l'adresse **vérifiée** du compte ; 3 envois / jour / compte (`summaryEmailPerUserDay`) ; à toute heure (demandé par la personne). Événement analytics `summary.requested` (canal, nombre d'échéances ; aucune donnée personnelle).
@@ -412,7 +455,7 @@
 
 ### 2026-12-09 · Factures actualisées au chargement de l'app (site et WhatsApp)
 **Type** : Fonctionnalité
-**Commit** : non commité (branche `etape-8-whatsapp`)
+**Commit** : `f1d2f3c` (branche `etape-8-whatsapp`)
 
 **Quoi** :
 - Noyau : `refreshStaleAccounts` et `needsOpenRefresh` (`src/core/use-cases/services.ts`) : revérifie chez le fournisseur les services de la personne vérifiés il y a plus d'**1 heure** ou dont la dernière vérification a échoué, l'un après l'autre ; les services suivis à la main ne sont pas concernés. Nouvelle limite `openRefreshPerAccount` (1 / 10 min / compte, séparée du bouton « Actualiser »). Nouveaux déclencheurs `open_web` et `open_whatsapp` (historique des synchronisations, analytics).
@@ -429,7 +472,7 @@
 
 ### 2026-12-08 · Correction : facture payée affichée « indisponible » (SBEE, SONEB)
 **Type** : Correction
-**Commit** : non commité (branche `etape-8-whatsapp`)
+**Commit** : `f1d2f3c` (branche `etape-8-whatsapp`)
 
 **Quoi** : `src/core/providers/_service-public-bj/index.ts` : la réponse `200 { result: [], error: { code: "SUBSCRIBER_HAS_NO_BILLS" } }` veut dire « aucune facture à payer » ; elle est maintenant lue comme une liste vide (les échéances ouvertes passent « réglées », le service reste « à jour »). Fixtures `aucune-facture.json` (SBEE et SONEB), test de bout en bout dans `tests/core/use-cases.test.ts`, tableau des réponses dans `idéé.md` (section 3).
 **Pourquoi** : signalé par l'utilisateur : une facture SBEE / SONEB payée apparaissait « indisponible » au lieu de « réglée ».
@@ -444,7 +487,7 @@
 
 ### 2026-12-08 · Étape 8, partie 3 – Branchement sur Meta (file des messages, accusés de lecture, modèles hors fenêtre de 24 h)
 **Type** : Fonctionnalité · Sécurité · Données · Documentation
-**Commit** : non commité (branche `etape-8-whatsapp`)
+**Commit** : `f1d2f3c` (branche `etape-8-whatsapp`)
 
 **Quoi** :
 - **Messages entrants** (`src/bot/inbound.ts`, `src/app/api/webhooks/whatsapp/route.ts`) : le webhook **enregistre** chaque message (`Message.body` chiffré, une seule fois grâce à `waMessageId`), répond **200 tout de suite**, puis le traite juste après la réponse (`after()` de Next.js). Un message n'est traité qu'une fois : la ligne est « réservée » (`processedAt`) avant traitement.
@@ -477,7 +520,7 @@
 
 ### 2026-12-08 · Étape 8, partie 2 – Le reste du menu (proches, réglages, mes données, conseiller)
 **Type** : Fonctionnalité · Sécurité
-**Commit** : non commité (branche `etape-8-whatsapp`)
+**Commit** : `f1d2f3c` (branche `etape-8-whatsapp`)
 
 **Quoi** :
 - **Menu complet** (10 lignes, le maximum de WhatsApp) : Mes factures, Actualiser, Ajouter, Payer, **Mes proches**, **Réglages**, **Mes données**, Ouvrir le site, Aide, **Parler à un conseiller**. « J'ai payé » reste accessible par mot-clé et par les boutons après un paiement.
@@ -1269,7 +1312,7 @@ Il reste `main` et `develop`, en local et sur GitHub. Aucun travail perdu : tous
 
 ### 2026-12-02 · Création de l'historique des modifications
 **Type** : Documentation
-**Commit** : non commité
+**Commit** : `5cbf3e9`
 
 **Quoi** : création de `HISTORIQUE.md` (ce fichier) à la racine, lien ajouté dans le `README.md`, reprise rétroactive de tout ce qui a été fait depuis le 2026-12-01.
 **Pourquoi** : disposer d'une référence unique et datée pour suivre chaque modification, ses raisons, les erreurs rencontrées et leurs solutions, ainsi que les commits.
@@ -1278,7 +1321,7 @@ Il reste `main` et `develop`, en local et sur GitHub. Aucun travail perdu : tous
 
 ### 2026-12-02 · Initialisation du projet (structure uniquement)
 **Type** : Configuration · Dépendances
-**Commit** : non commité (le dépôt git existe, sans aucun commit)
+**Commit** : `5cbf3e9` (le dépôt git existe, sans aucun commit)
 
 **Quoi**
 - Application **Next.js 16.5.0** (App Router, TypeScript, `src/`, alias `@/*`) créée avec `create-next-app`, puis remontée à la racine du projet, à côté de `documentation/` et `design/`.
@@ -1324,7 +1367,7 @@ Il reste `main` et `develop`, en local et sur GitHub. Aucun travail perdu : tous
 
 ### 2026-12-02 · Sécurité, données et IA, back-office et service client
 **Type** : Documentation · Sécurité · Données
-**Commit** : non commité
+**Commit** : `5cbf3e9`
 
 **Quoi** : création de `documentation/securite.md`, `documentation/donnees-et-ia.md` et `documentation/back-office.md` ; `idéé.md` passe en **v2.1** :
 - décisions D11–D13 ;
@@ -1351,7 +1394,7 @@ Il reste `main` et `develop`, en local et sur GitHub. Aucun travail perdu : tous
 
 ### 2026-12-02 · Charte graphique et planche des palettes
 **Type** : Design · Documentation
-**Commit** : non commité
+**Commit** : `5cbf3e9`
 
 **Quoi**
 - `documentation/charte-graphique.md` : trois palettes (A Indigo & Sable, recommandée ; B Nuit & Or ; C Violet royal), couleurs d'état et de catégorie, typographie, composants, ton des messages.
@@ -1370,7 +1413,7 @@ Il reste `main` et `develop`, en local et sur GitHub. Aucun travail perdu : tous
 
 ### 2026-12-02 · Spécification v2.0 : WhatsApp et web, familles de services
 **Type** : Documentation
-**Commit** : non commité
+**Commit** : `5cbf3e9`
 
 **Quoi** : réécriture de `documentation/idéé.md` (v2.0). `documentation/structurenextjs.md` est marqué comme remplacé.
 **Pourquoi** : les décisions prises ensemble ont changé le projet :

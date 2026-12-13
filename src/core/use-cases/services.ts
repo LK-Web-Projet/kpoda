@@ -415,6 +415,13 @@ export type ServiceView = {
 
 const byDueDate = (a: DueView, b: DueView) => (a.dueDate?.getTime() ?? Infinity) - (b.dueDate?.getTime() ?? Infinity);
 
+/** Nom d'un service : celui choisi, sinon celui de l'échéance manuelle, sinon le nom court du fournisseur. */
+export const serviceName = (
+  follow: Pick<FollowRecord, "label">,
+  account: Pick<AccountRecord, "identifiers">,
+  provider: Pick<ProviderDefinition, "shortLabel">,
+): string => follow.label ?? account.identifiers.name ?? provider.shortLabel;
+
 export function dueView(due: LocalDue, now: Date, providerUnavailable: boolean): DueView {
   const display = dueDisplayStatus({ status: due.status, dueDate: due.dueDate }, now, { providerUnavailable });
   return {
@@ -442,7 +449,7 @@ export function serviceView(follow: FollowRecord, account: AccountRecord, provid
     icon: provider.icon,
     category: provider.category,
     kind: provider.kind,
-    name: follow.label ?? account.identifiers.name ?? provider.shortLabel,
+    name: serviceName(follow, account, provider),
     reference: isAutomatic(provider) ? (account.identifiers.reference ?? null) : null,
     referenceLabel: provider.fields.find((f) => f.key === "reference")?.label ?? "Référence abonné",
     holderNameMasked: account.holderName ? maskName(account.holderName) : null,

@@ -11,6 +11,7 @@ import "server-only";
 import type { DueEventType, DueStatus } from "@/core/engines/types";
 import { DuplicateDeliveryError, type NotificationStore, type PendingEvent, type RecipientRecord } from "@/core/notifications";
 import type { DueType } from "@/core/providers/contract";
+import { contactReceives } from "@/core/use-cases/types";
 import { Prisma } from "@/generated/prisma/client";
 import type { Db } from "@/lib/db";
 import { DUE_EVENT_TYPES, FOLLOW_SELECT, oneOf, toFollow, toSnapshot } from "./services";
@@ -18,7 +19,63 @@ import { DUE_EVENT_TYPES, FOLLOW_SELECT, oneOf, toFollow, toSnapshot } from "./s
 const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 
-type NotificationsDb = Pick<Db, "$transaction" | "dueEvent" | "eventDelivery" | "follow" | "user" | "notification" | "contact">;
+type NotificationsDb = Pick<Db, "$transaction" | "dueEvent" | "eventDelivery" | "follow" | "user" | "notification" | "contact" | "due">;
+
+const CONTACT_SERVICES = { allServices: true, services: { select: { followId: true } } } as const;
+
+/** Échéances dont parle un message (Notification.payload.dueIds). */
+function dueIdsOf(payload: unknown): string[] {
+  const ids = payload !== null && typeof payload === "object" && "dueIds" in payload ? payload.dueIds : null;
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+}
+
+/**
+ * Adresse ACTUELLE du proche de chaque message, s'il est encore joignable et reçoit encore TOUS
+ * les services dont parle le message (retirés entre-temps : le message ne part plus).
+ * Clé : identifiant de la notification ; absente sinon.
+ */
+async function contactAddresses(
+  db: NotificationsDb,
+  messages: ReadonlyArray<{ id: string; userId: string; contactId: string | null; payload: unknown }>,
+): Promise<Map<string, string>> {
+  const contactIds = messages.flatMap((m) => (m.contactId ? [m.contactId] : []));
+  const result = new Map<string, string>();
+  if (contactIds.length === 0) return result;
+  const contacts = new Map(
+    (
+      await db.contact.findMany({ where: { id: { in: contactIds }, status: "ACTIVE" }, select: { id: true, address: true, ...CONTACT_SERVICES } })
+    ).map((c) => [c.id, { address: c.address, allServices: c.allServices, followIds: c.services.map((s) => s.followId) }]),
+  );
+  const restricted = messages.filter((m) => m.contactId && contacts.get(m.contactId)?.allServices === false);
+  const dueIds = restricted.flatMap((m) => dueIdsOf(m.payload));
+  const accountOf = new Map(
+    (dueIds.length > 0 ? await db.due.findMany({ where: { id: { in: dueIds } }, select: { id: true, serviceAccountId: true } }) : []).map((d) => [
+      d.id,
+      d.serviceAccountId,
+    ]),
+  );
+  const follows = new Map(
+    (accountOf.size > 0
+      ? await db.follow.findMany({
+          where: { userId: { in: restricted.map((m) => m.userId) }, serviceAccountId: { in: [...accountOf.values()] } },
+          select: { id: true, userId: true, serviceAccountId: true },
+        })
+      : []
+    ).map((f) => [`${f.userId}:${f.serviceAccountId}`, f.id]),
+  );
+  for (const m of messages) {
+    const contact = m.contactId ? contacts.get(m.contactId) : undefined;
+    if (!contact) continue;
+    const stillShared =
+      contact.allServices ||
+      dueIdsOf(m.payload).every((dueId) => {
+        const followId = follows.get(`${m.userId}:${accountOf.get(dueId)}`);
+        return followId !== undefined && contactReceives(contact, followId);
+      });
+    if (stillShared) result.set(m.id, contact.address);
+  }
+  return result;
+}
 
 export function prismaNotificationStore(db: NotificationsDb): NotificationStore {
   return {
@@ -93,7 +150,7 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
           reminderHour: true,
           timezone: true,
           preferences: { select: { eventType: true, enabled: true } },
-          contacts: { where: { status: "ACTIVE" }, select: { id: true, channel: true, address: true } },
+          contacts: { where: { status: "ACTIVE" }, select: { id: true, channel: true, address: true, ...CONTACT_SERVICES } },
         },
       });
       return rows.map(
@@ -109,7 +166,13 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
           reminderHour: u.reminderHour,
           timezone: u.timezone,
           notifications: Object.fromEntries(u.preferences.map((p) => [p.eventType, p.enabled])),
-          contacts: u.contacts.map((c) => ({ id: c.id, channel: c.channel === "email" ? ("email" as const) : ("whatsapp" as const), address: c.address })),
+          contacts: u.contacts.map((c) => ({
+            id: c.id,
+            channel: c.channel === "email" ? ("email" as const) : ("whatsapp" as const),
+            address: c.address,
+            allServices: c.allServices,
+            followIds: c.services.map((s) => s.followId),
+          })),
         }),
       );
     },
@@ -185,19 +248,14 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
           channel: true,
           eventType: true,
           template: true,
+          payload: true,
           messageText: true,
           attempts: true,
           createdAt: true,
           user: { select: { displayName: true, phone: true, phoneVerifiedAt: true, email: true, emailVerifiedAt: true, status: true, deletedAt: true } },
         },
       });
-      const contactIds = rows.flatMap((r) => (r.contactId ? [r.contactId] : []));
-      const contacts = new Map(
-        (contactIds.length > 0
-          ? await db.contact.findMany({ where: { id: { in: contactIds }, status: "ACTIVE" }, select: { id: true, address: true } })
-          : []
-        ).map((c) => [c.id, c.address]),
-      );
+      const addresses = await contactAddresses(db, rows);
       return rows.map((r) => {
         const userReachable = r.user.status === "active" && r.user.deletedAt === null;
         const channel = r.channel === "email" ? "email" : "whatsapp";
@@ -205,7 +263,7 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
           channel === "email"
             ? r.user.emailVerifiedAt ? r.user.email : null
             : r.user.phoneVerifiedAt ? r.user.phone : null;
-        const to = !userReachable ? null : r.contactId ? (contacts.get(r.contactId) ?? null) : own;
+        const to = !userReachable ? null : r.contactId ? (addresses.get(r.id) ?? null) : own;
         return {
           id: r.id,
           userId: r.userId,
@@ -256,6 +314,7 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
           contactId: true,
           channel: true,
           eventType: true,
+          payload: true,
           messageText: true,
           user: { select: { phone: true, phoneVerifiedAt: true, status: true, deletedAt: true } },
         },
@@ -264,8 +323,7 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
       const reachable = n.user.status === "active" && n.user.deletedAt === null;
       let to: string | null = null;
       if (reachable && n.contactId) {
-        const contact = await db.contact.findFirst({ where: { id: n.contactId, status: "ACTIVE" }, select: { address: true } });
-        to = contact?.address ?? null;
+        to = (await contactAddresses(db, [n])).get(n.id) ?? null;
       } else if (reachable) {
         to = n.user.phoneVerifiedAt ? n.user.phone : null;
       }

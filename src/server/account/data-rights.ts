@@ -81,7 +81,7 @@ export async function exportUserData(userId: string, now: Date) {
     }),
     db.contact.findMany({
       where: { userId },
-      select: { channel: true, address: true, label: true, status: true, consentAt: true, invitedAt: true, createdAt: true },
+      select: { channel: true, address: true, label: true, status: true, consentAt: true, invitedAt: true, createdAt: true, allServices: true, services: { select: { follow: { select: { label: true, serviceAccount: { select: { providerCode: true } } } } } } },
     }),
     db.notificationPreference.findMany({ where: { userId }, select: { eventType: true, enabled: true } }),
     db.consentRecord.findMany({ where: { userId }, select: { purpose: true, version: true, granted: true, channel: true, createdAt: true }, orderBy: { createdAt: "asc" } }),
@@ -111,7 +111,10 @@ export async function exportUserData(userId: string, now: Date) {
       lastSyncedAt: f.serviceAccount.lastSyncedAt,
       dues: f.serviceAccount.dues,
     })),
-    contacts,
+    contacts: contacts.map(({ services, ...contact }) => ({
+      ...contact,
+      services: services.map(({ follow }) => ({ label: follow.label, provider: follow.serviceAccount.providerCode })),
+    })),
     notificationPreferences: preferences,
     consents,
     activeSessions: sessions,

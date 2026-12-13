@@ -20,7 +20,18 @@ import {
   updateReminderSettings,
 } from "../profile";
 import { enforce } from "../security";
-import { type ContactView, type ContactWay, DEFAULT_LIMITS, inviteContact, listContacts, removeContact } from "../use-cases";
+import { contactReceives } from "../use-cases/types";
+import {
+  type ContactView,
+  type ContactWay,
+  DEFAULT_LIMITS,
+  inviteContact,
+  listContacts,
+  listShareableServices,
+  removeContact,
+  setContactServices,
+  sharedServicesLabel,
+} from "../use-cases";
 import { MAIN_IDS, type MainIntent, normalizeText } from "./router";
 import { done, list, menuReply, type Step, text, type Turn, withButtons } from "./replies";
 import { BOT_COPY } from "./texts";
@@ -39,6 +50,9 @@ const C = {
   contactWhatsapp: "bot:proche:whatsapp",
   contactPick: (id: string) => `bot:proche:x:${id}`,
   contactConfirm: (id: string) => `bot:proche:x:ok:${id}`,
+  contactServices: (id: string, page = 0) => `bot:proche:s:${id}:${page}`,
+  contactToggle: (id: string, followId: string, page: number) => `bot:proche:t:${id}:${followId}:${page}`,
+  contactAll: (id: string) => `bot:proche:tous:${id}`,
   settingsDay: "bot:reglages:jour",
   settingsHour: "bot:reglages:heure",
   settingsChannels: "bot:reglages:canaux",
@@ -51,6 +65,11 @@ const C = {
 } as const;
 const CONTACT_CONFIRM = new RegExp(`^bot:proche:x:ok:${ID}$`);
 const CONTACT_PICK = new RegExp(`^bot:proche:x:${ID}$`);
+const CONTACT_SERVICES = new RegExp(`^bot:proche:s:${ID}:(\\d{1,2})$`);
+const CONTACT_TOGGLE = new RegExp(`^bot:proche:t:${ID}:${ID}:(\\d{1,2})$`);
+const CONTACT_ALL = new RegExp(`^bot:proche:tous:${ID}$`);
+/** Une liste WhatsApp a 10 lignes : « Tous », 7 services, « Suite », « Mes proches ». */
+const SERVICES_PER_PAGE = 7;
 const CHANNELS = /^bot:canaux:(wa|email|both)$/;
 const TYPE = /^bot:type:([a-z_]{3,30})$/;
 const CONSENT = /^bot:consent:([a-z_]{3,30})$/;
@@ -84,6 +103,12 @@ export async function accountChoice(t: Turn, userId: string): Promise<AccountSte
   if (id === C.contactEmail || id === C.contactWhatsapp) {
     if (t.state !== "contact:way") return startContact(t, userId);
     return chooseWay(t, id === C.contactEmail ? "email" : "whatsapp");
+  }
+  if ((m = CONTACT_SERVICES.exec(id))) return done(await contactServicesReplies(t, userId, m[1]!, Number(m[2])));
+  if ((m = CONTACT_TOGGLE.exec(id))) return done(await toggleContactService(t, userId, { personId: m[1]!, followId: m[2]!, page: Number(m[3]) }));
+  if ((m = CONTACT_ALL.exec(id))) {
+    await setContactServices(t.deps.services, { userId, personId: m[1]!, services: "all", via: "whatsapp" });
+    return done([text(BOT_COPY.saved), ...(await contactServicesReplies(t, userId, m[1]!, 0))]);
   }
   if ((m = CONTACT_CONFIRM.exec(id))) {
     await removeContact(t.deps.services, { userId, personId: m[1]!, via: "whatsapp" });
@@ -184,6 +209,9 @@ const STATUS_LABELS: Record<ContactWay["status"], string> = {
   STOPPED: "ne veut plus rien recevoir",
 };
 
+/** Au moins un moyen ouvert (ni refus, ni STOP). */
+const isReachable = (p: ContactView) => [p.email, p.whatsapp].some((w) => w && (w.status === "PENDING" || w.status === "ACTIVE"));
+
 const contactName = (c: ContactView) => c.label ?? c.email?.masked ?? c.whatsapp?.masked ?? "Proche";
 
 function contactButtons(canAdd = true, canRemove = true) {
@@ -196,17 +224,64 @@ function contactButtons(canAdd = true, canRemove = true) {
 
 async function contactsReplies(t: Turn, userId: string): Promise<BotReply[]> {
   const people = await listContacts(t.deps.services, { userId });
+  const services = people.length > 0 ? await listShareableServices(t.deps.services, { userId }) : [];
   const max = t.deps.services.limits?.maxContactsPerUser ?? DEFAULT_LIMITS.maxContactsPerUser;
   const lines = people.map((p) => {
     const ways = [
       p.email ? `📧 ${p.email.masked} (${STATUS_LABELS[p.email.status]})` : null,
       p.whatsapp ? `💬 ${p.whatsapp.masked} (${STATUS_LABELS[p.whatsapp.status]})` : null,
     ].filter(Boolean);
-    return `• *${contactName(p)}* : ${ways.join(" · ")}`;
+    return `• *${contactName(p)}* : ${ways.join(" · ")}${isReachable(p) ? `\n  ${BOT_COPY.contactGets(sharedServicesLabel(p, services))}` : ""}`;
   });
-  const removable = people.some((p) => [p.email, p.whatsapp].some((w) => w && (w.status === "PENDING" || w.status === "ACTIVE")));
+  const reachable = people.filter(isReachable);
   const body = `${BOT_COPY.contactsTitle(max)}\n\n${lines.length > 0 ? lines.join("\n") : BOT_COPY.noContacts}`;
-  return withButtons(body, contactButtons(people.length < max, removable));
+  if (reachable.length === 0) return withButtons(body, contactButtons(people.length < max, false));
+  return [
+    list(body, BOT_COPY.chooseButton, [
+      ...reachable.map((p) => ({
+        id: C.contactServices(p.id),
+        title: BOT_COPY.contactServicesRow(contactName(p)),
+        description: `Reçoit : ${sharedServicesLabel(p, services)}`,
+      })),
+      ...(people.length < max ? [{ id: C.contactAdd, title: BOT_COPY.addContactRow }] : []),
+      { id: C.contactRemove, title: BOT_COPY.removeContactRow },
+      { id: MAIN_IDS.menu, title: BOT_COPY.menuRow },
+    ]),
+  ];
+}
+
+/** Liste à cocher : les services dont ce proche reçoit les rappels. */
+async function contactServicesReplies(t: Turn, userId: string, personId: string, page: number): Promise<BotReply[]> {
+  const person = (await listContacts(t.deps.services, { userId })).find((c) => c.id === personId);
+  if (!person || !isReachable(person)) return contactsReplies(t, userId);
+  const services = await listShareableServices(t.deps.services, { userId });
+  if (services.length === 0) return withButtons(BOT_COPY.noServiceToShare, [{ id: MAIN_IDS.add, title: BOT_COPY.addFirstService }, { id: MAIN_IDS.menu, title: BOT_COPY.menu }]);
+  const pages = Math.ceil(services.length / SERVICES_PER_PAGE);
+  const current = page < pages ? page : 0;
+  const mark = (checked: boolean) => (checked ? "✅" : "⬜");
+  return [
+    list(BOT_COPY.contactServicesTitle(contactName(person)), BOT_COPY.chooseButton, [
+      { id: C.contactAll(person.id), title: `${mark(person.allServices)} ${BOT_COPY.allServices}`, description: "Y compris ceux ajoutés plus tard" },
+      ...services.slice(current * SERVICES_PER_PAGE, (current + 1) * SERVICES_PER_PAGE).map((s) => ({
+        id: C.contactToggle(person.id, s.followId, current),
+        title: `${mark(contactReceives(person, s.followId))} ${s.name}`,
+        description: s.providerCode,
+      })),
+      ...(pages > 1 ? [{ id: C.contactServices(person.id, (current + 1) % pages), title: BOT_COPY.moreServices }] : []),
+      { id: MAIN_IDS.contacts, title: BOT_COPY.myContacts },
+    ]),
+  ];
+}
+
+/** Coche ou décoche un service ; depuis « Tous », décocher un service garde tous les autres. */
+async function toggleContactService(t: Turn, userId: string, pick: { personId: string; followId: string; page: number }): Promise<BotReply[]> {
+  const person = (await listContacts(t.deps.services, { userId })).find((c) => c.id === pick.personId);
+  if (!person) return contactsReplies(t, userId);
+  const checked = (await listShareableServices(t.deps.services, { userId })).map((s) => s.followId).filter((id) => contactReceives(person, id));
+  const next = checked.includes(pick.followId) ? checked.filter((id) => id !== pick.followId) : [...checked, pick.followId];
+  if (next.length === 0) return [text(BOT_COPY.keepOneService(contactName(person))), ...(await contactServicesReplies(t, userId, person.id, pick.page))];
+  await setContactServices(t.deps.services, { userId, personId: person.id, services: next, via: "whatsapp" });
+  return [text(BOT_COPY.saved), ...(await contactServicesReplies(t, userId, person.id, pick.page))];
 }
 
 async function startContact(t: Turn, userId: string): Promise<AccountStep> {
@@ -228,8 +303,9 @@ function chooseWay(t: Turn, way: "email" | "whatsapp"): AccountStep {
 async function finishContact(t: Turn, userId: string, answer: string): Promise<AccountStep> {
   const way = t.draft.contactWay ?? "email";
   if (!answer) return chooseWay(t, way);
+  let person: ContactView;
   try {
-    await inviteContact(t.deps.services, {
+    person = await inviteContact(t.deps.services, {
       userId,
       email: way === "email" ? answer : null,
       phone: way === "whatsapp" ? answer : null,
@@ -245,6 +321,7 @@ async function finishContact(t: Turn, userId: string, answer: string): Promise<A
   }
   return done(
     withButtons(way === "email" ? BOT_COPY.contactAddedEmail : BOT_COPY.contactAddedWhatsapp, [
+      { id: C.contactServices(person.id), title: BOT_COPY.chooseContactServices },
       { id: MAIN_IDS.contacts, title: BOT_COPY.myContacts },
       { id: MAIN_IDS.menu, title: BOT_COPY.menu },
     ]),
@@ -252,9 +329,7 @@ async function finishContact(t: Turn, userId: string, answer: string): Promise<A
 }
 
 async function chooseContactToRemove(t: Turn, userId: string): Promise<BotReply[]> {
-  const removable = (await listContacts(t.deps.services, { userId })).filter((p) =>
-    [p.email, p.whatsapp].some((w) => w && (w.status === "PENDING" || w.status === "ACTIVE")),
-  );
+  const removable = (await listContacts(t.deps.services, { userId })).filter(isReachable);
   if (removable.length === 0) return contactsReplies(t, userId);
   return [
     list(

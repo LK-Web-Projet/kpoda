@@ -346,6 +346,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   "phone.change": "Numéro changé",
   "email.change": "Adresse email changée",
   "contact.add": "Destinataire ajouté",
+  "contact.services": "Services d'un destinataire modifiés",
   "account.delete": "Compte supprimé",
   "consent.update": "Consentement modifié",
   "data.export_self": "Export de ses données",

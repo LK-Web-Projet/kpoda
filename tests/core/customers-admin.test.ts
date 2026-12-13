@@ -65,7 +65,7 @@ function fakeUser(id: string, patch: Partial<FakeUser> = {}): FakeUser {
     onboardedAt: new Date("2026-12-01T09:05:00Z"),
     deletedAt: null,
     sessions: [{ id: "s1", method: "whatsapp", device: "Chrome · Android", lastSeenAt: new Date(), createdAt: new Date(), expiresAt: new Date("2027-01-01") }],
-    contacts: [{ id: "c1", channel: "whatsapp", address: "+2290196000042", label: "Maman", status: "ACTIVE", createdAt: new Date() }],
+    contacts: [{ id: "c1", channel: "whatsapp", address: "+2290196000042", label: "Maman", status: "ACTIVE", createdAt: new Date(), allServices: true, serviceCount: 0 }],
     ...patch,
   };
 }

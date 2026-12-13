@@ -9,7 +9,7 @@
  */
 import type { DueEventType, DueStatus, EventSnapshot, SettledBy } from "../engines/types";
 import type { DueType } from "../providers/contract";
-import type { FollowRecord, ServiceDeps } from "../use-cases/types";
+import type { ContactServices, FollowRecord, ServiceDeps } from "../use-cases/types";
 import type { SummaryReport } from "./summary-report";
 import type { TemplateMessage } from "./templates";
 
@@ -58,8 +58,8 @@ export type RecipientRecord = {
   readonly timezone: string;
   /** Choix enregistrés ; un type absent vaut « activé ». */
   readonly notifications: Readonly<Partial<Record<string, boolean>>>;
-  /** Proches joignables (Contact ACTIVE) : invitation WhatsApp acceptée, ou premier email envoyé. */
-  readonly contacts: readonly { readonly id: string; readonly channel: Channel; readonly address: string }[];
+  /** Proches joignables (Contact ACTIVE) : invitation WhatsApp acceptée, ou premier email envoyé ; et les services qu'ils reçoivent. */
+  readonly contacts: readonly ({ readonly id: string; readonly channel: Channel; readonly address: string } & ContactServices)[];
 };
 
 /**
@@ -108,7 +108,10 @@ export type UnsentNotification = {
   readonly channel: Channel;
   readonly eventType: string;
   readonly template: string | null;
-  /** Numéro (WhatsApp) ou adresse (email) ; null s'il n'est plus joignable (compte supprimé, STOP…). */
+  /**
+   * Numéro (WhatsApp) ou adresse (email) ; null s'il n'est plus joignable (compte supprimé, STOP…),
+   * ou si le message parle d'un service que ce proche ne reçoit plus.
+   */
   readonly to: string | null;
   /** Prénom de la personne : objet de l'email envoyé à un proche (« Rappel des factures de … »). */
   readonly ownerName: string | null;
@@ -169,7 +172,7 @@ export interface NotificationStore {
   setDeliveryStatus(id: string, status: DeliveryStatus, error: string | null): Promise<void>;
   /**
    * Notification pour « Voir le message » : son texte, et l'adresse ACTUELLE de son destinataire
-   * (numéro du compte, ou du proche ; null s'il n'est plus joignable).
+   * (numéro du compte, ou du proche ; null s'il n'est plus joignable, ou ne reçoit plus ce service).
    */
   findForDetail(id: string): Promise<{ id: string; userId: string; contactId: string | null; channel: Channel; eventType: string; messageText: string; to: string | null } | null>;
 

@@ -218,7 +218,8 @@ export default async function Page({ params }: PageProps<"/admin/utilisateurs/[i
                     <span>
                       {contact.label ?? "Sans nom"}{" "}
                       <span className="text-sm text-muted-foreground tabular-nums">
-                        {contact.channel === "email" ? "email" : "WhatsApp"} · {contact.maskedAddress}
+                        {contact.channel === "email" ? "email" : "WhatsApp"} · {contact.maskedAddress} ·{" "}
+                        {contact.allServices ? "tous les services" : `${contact.serviceCount} service${contact.serviceCount > 1 ? "s" : ""} choisi${contact.serviceCount > 1 ? "s" : ""}`}
                       </span>
                     </span>
                     {status ? <Chip tone={status.tone}>{status.label}</Chip> : <Chip>{contact.status}</Chip>}

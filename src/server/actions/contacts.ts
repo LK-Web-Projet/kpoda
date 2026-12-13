@@ -6,10 +6,17 @@
  * « en attente », avec toutes ses règles (refus, STOP, « Ne plus recevoir », limites).
  */
 import { refresh } from "next/cache";
-import { inviteContact, removeContact, unsubscribeContact } from "@/core/use-cases";
+import { inviteContact, removeContact, type ServiceChoice, setContactServices, unsubscribeContact } from "@/core/use-cases";
 import { isWhatsAppEnabled, WHATSAPP_PAUSED } from "@/lib/whatsapp-pause";
 import { serviceDeps } from "@/server/services/deps";
 import { type ActionState, idFrom, memberSession, text, toActionState } from "./helpers";
+
+/** « Tous mes services » (aussi quand le choix n'est pas affiché), ou les cases cochées ; null : identifiant mal formé. */
+function servicesFrom(formData: FormData): ServiceChoice | null {
+  if (formData.get("services") !== "some") return "all";
+  const ids = formData.getAll("serviceId").slice(0, 100);
+  return ids.every((id): id is string => typeof id === "string" && /^[a-z0-9]{10,40}$/.test(id)) ? ids : null;
+}
 
 export async function inviteContactAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const byEmail = formData.get("byEmail") === "1";
@@ -20,6 +27,8 @@ export async function inviteContactAction(_prev: ActionState, formData: FormData
   const phone = byWhatsapp ? (text(formData, "phone", 40) ?? "").trim() : null;
   if (email === "") return { error: "Indiquez son adresse email.", field: "email" };
   if (phone === "") return { error: "Indiquez son numéro WhatsApp.", field: "phone" };
+  const services = servicesFrom(formData);
+  if (services === null) return { error: "Service introuvable." };
   try {
     const session = await memberSession();
     const contact = await inviteContact(serviceDeps(), {
@@ -27,6 +36,7 @@ export async function inviteContactAction(_prev: ActionState, formData: FormData
       email,
       phone,
       label: text(formData, "label", 80) || null,
+      services,
       via: "web",
     });
     refresh();
@@ -37,6 +47,22 @@ export async function inviteContactAction(_prev: ActionState, formData: FormData
     return { ok: `Ajouté. ${parts.join(" ")}` };
   } catch (error) {
     return toActionState(error, "ajouter un proche");
+  }
+}
+
+/** Services dont ce proche reçoit les rappels : tous, ou ceux cochés. */
+export async function setContactServicesAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const personId = idFrom(formData, "personId");
+  if (!personId) return { error: "Proche introuvable." };
+  const services = servicesFrom(formData);
+  if (services === null) return { error: "Service introuvable." };
+  try {
+    const session = await memberSession();
+    await setContactServices(serviceDeps(), { userId: session.userId, personId, services, via: "web" });
+    refresh();
+    return { ok: "C'est enregistré." };
+  } catch (error) {
+    return toActionState(error, "choisir les services d'un proche");
   }
 }
 

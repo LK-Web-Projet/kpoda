@@ -55,6 +55,7 @@ export const AUDIT_ACTIONS = {
   "phone.change": { actor: "user", reasonRequired: false },
   "email.change": { actor: "user", reasonRequired: false },
   "contact.add": { actor: "user", reasonRequired: false },
+  "contact.services": { actor: "user", reasonRequired: false },
   "account.delete": { actor: "user", reasonRequired: false },
   "consent.update": { actor: "user", reasonRequired: false },
   "data.export_self": { actor: "user", reasonRequired: false },

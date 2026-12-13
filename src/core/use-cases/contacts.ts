@@ -14,14 +14,27 @@
  * Un refus reste enregistré (pas de réinvitation par la même personne, même après l'avoir
  * retirée de sa liste) ; un STOP vaut pour TOUT le monde : plus rien vers ce numéro ou
  * cette adresse. C'est au destinataire de revenir s'il change d'avis.
+ *
+ * Services (étape 9 bis, partie 1) : un proche reçoit les rappels de TOUS les services, ceux
+ * ajoutés plus tard compris, ou seulement de ceux que la personne a choisis. Le choix vaut pour
+ * tous ses moyens (email et WhatsApp), et s'applique aussi aux messages pas encore partis.
  */
 import { track } from "../analytics";
 import { maskEmail, normalizeEmail } from "../auth/identity";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { isAllowedPhoneCountry, maskPhone, normalizePhone } from "../format/phone";
 import { enforce, recordAudit } from "../security";
-import { cleanLabel } from "./services";
-import { type ContactChannel, type ContactRecord, type ContactStatus, DEFAULT_LIMITS, type ServiceDeps, type Via } from "./types";
+import { cleanLabel, serviceName } from "./services";
+import { loadAccount } from "./sync";
+import {
+  type ContactChannel,
+  type ContactRecord,
+  type ContactServices,
+  type ContactStatus,
+  DEFAULT_LIMITS,
+  type ServiceDeps,
+  type Via,
+} from "./types";
 
 export type ContactWay = {
   /** Identifiant de la ligne (réponse à l'invitation WhatsApp, lien « Ne plus recevoir »). */
@@ -37,7 +50,10 @@ export type ContactView = {
   readonly label: string | null;
   readonly email: ContactWay | null;
   readonly whatsapp: ContactWay | null;
-};
+} & ContactServices;
+
+/** Choix des services d'un proche : tous, ou ces suivis (Follow.id). */
+export type ServiceChoice = "all" | readonly string[];
 
 /** Clé du proche auquel appartient une ligne. */
 export const personKey = (c: Pick<ContactRecord, "id" | "personId">) => c.personId ?? c.id;
@@ -52,7 +68,14 @@ function group(rows: readonly ContactRecord[]): ContactView[] {
   const people = new Map<string, ContactView>();
   for (const row of rows) {
     const key = personKey(row);
-    const current = people.get(key) ?? { id: key, label: row.label, email: null, whatsapp: null };
+    const current = people.get(key) ?? {
+      id: key,
+      label: row.label,
+      email: null,
+      whatsapp: null,
+      allServices: row.allServices,
+      followIds: row.followIds,
+    };
     const label = current.label ?? row.label;
     people.set(key, row.channel === "email" ? { ...current, label, email: way(row) } : { ...current, label, whatsapp: way(row) });
   }
@@ -77,6 +100,37 @@ export async function listContacts(deps: ServiceDeps, input: { userId: string })
   return group(await deps.store.listContacts(input.userId));
 }
 
+/** Services de la personne, à cocher pour un proche. */
+export type ShareableService = { readonly followId: string; readonly name: string; readonly providerCode: string; readonly icon: string };
+
+export async function listShareableServices(deps: ServiceDeps, input: { userId: string }): Promise<ShareableService[]> {
+  const services: ShareableService[] = [];
+  for (const follow of await deps.store.listFollows(input.userId)) {
+    const { account, provider } = await loadAccount(deps, follow.serviceAccountId);
+    services.push({ followId: follow.id, name: serviceName(follow, account, provider), providerCode: provider.code, icon: provider.icon });
+  }
+  return services;
+}
+
+/** Les services que reçoit un proche, en mots : « tous vos services », « Maison, Chez maman ». */
+export function sharedServicesLabel(contact: ContactServices, services: ReadonlyArray<Pick<ShareableService, "followId" | "name">>): string {
+  if (contact.allServices) return "tous vos services";
+  const names = services.filter((s) => contact.followIds.includes(s.followId)).map((s) => s.name);
+  return names.length > 0 ? names.join(", ") : "aucun service pour le moment";
+}
+
+/** Choix vérifié : seulement des services que la personne suit, et au moins un. */
+async function parseServices(deps: ServiceDeps, userId: string, choice: ServiceChoice): Promise<ContactServices> {
+  if (choice === "all") return { allServices: true, followIds: [] };
+  const followIds = [...new Set(choice)];
+  if (followIds.length === 0) throw new ValidationError("Cochez au moins un service, ou choisissez « Tous mes services ».", "services");
+  const own = new Set((await deps.store.listFollows(userId)).map((f) => f.id));
+  const foreign = followIds.find((id) => !own.has(id));
+  // Suivi d'un autre compte, ou supprimé entre-temps : même réponse.
+  if (foreign) throw new NotFoundError(`suivi ${foreign}`);
+  return { allServices: false, followIds };
+}
+
 const REFUSED_MESSAGE = {
   whatsapp: "Ce numéro a choisi de ne pas recevoir de rappels. La personne peut nous écrire si elle change d'avis.",
   email: "Cette adresse a choisi de ne plus recevoir de rappels. La personne peut nous écrire si elle change d'avis.",
@@ -93,7 +147,15 @@ const DUPLICATE_MESSAGE = {
  */
 export async function inviteContact(
   deps: ServiceDeps,
-  input: { userId: string; email?: string | null; phone?: string | null; label?: string | null; via: Via },
+  input: {
+    userId: string;
+    email?: string | null;
+    phone?: string | null;
+    label?: string | null;
+    /** Par défaut : tous les services. */
+    services?: ServiceChoice;
+    via: Via;
+  },
 ): Promise<ContactView> {
   const ways = [
     input.email?.trim() ? emailOf(deps, input.email) : null,
@@ -101,6 +163,7 @@ export async function inviteContact(
   ].filter((w) => w !== null);
   if (ways.length === 0) throw new ValidationError("Indiquez son email ou son numéro WhatsApp.", "email");
   const label = cleanLabel(input.label);
+  const services = await parseServices(deps, input.userId, input.services ?? "all");
   const now = deps.now();
 
   for (const w of ways) {
@@ -123,7 +186,7 @@ export async function inviteContact(
   for (const w of ways) {
     const personId = created[0]?.id ?? null;
     created.push(
-      await deps.store.createContact({ userId: input.userId, channel: w.channel, personId, address: w.address, addressHash: w.hash, label }, now),
+      await deps.store.createContact({ userId: input.userId, channel: w.channel, personId, address: w.address, addressHash: w.hash, label, ...services }, now),
     );
   }
   const key = personKey(created[0]!);
@@ -141,6 +204,31 @@ export async function inviteContact(
     { source: input.via, userId: input.userId, now },
   );
   return group(created)[0]!;
+}
+
+/** Change les services dont un proche reçoit les rappels (tous ses moyens à la fois). */
+export async function setContactServices(
+  deps: ServiceDeps,
+  input: { userId: string; personId: string; services: ServiceChoice; via: Via },
+): Promise<ContactView> {
+  const rows = (await deps.store.listContacts(input.userId)).filter((c) => personKey(c) === input.personId);
+  if (rows.length === 0) throw new NotFoundError(`destinataire ${input.personId}`);
+  const services = await parseServices(deps, input.userId, input.services);
+  await deps.store.setContactServices(rows.map((r) => r.id), services);
+  await recordAudit(deps.audit, {
+    action: "contact.services",
+    actorType: "user",
+    actorId: input.userId,
+    targetType: "contact",
+    targetId: input.personId,
+  });
+  await track(
+    deps.analytics,
+    "contact.services_changed",
+    { via: input.via, all: services.allServices, count: services.followIds.length },
+    { source: input.via, userId: input.userId, now: deps.now() },
+  );
+  return group(rows.map((r) => ({ ...r, ...services })))[0]!;
 }
 
 /**
