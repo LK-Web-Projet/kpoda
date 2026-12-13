@@ -14,6 +14,10 @@ export default function Page() {
         <li>Les références de vos services (ex. référence abonné SBEE) et les factures lues chez le fournisseur, dont le nom du titulaire.</li>
         <li>Vos échéances saisies (loyer, scolarité…), vos réglages et, si vous le voulez bien, votre commune et votre situation.</li>
         <li>Les numéros et adresses email des proches que vous ajoutez, leur accord (WhatsApp) ou leur demande d&apos;arrêt.</li>
+        <li>
+          Si vous le choisissez, un proche voit dans son propre compte les services que vous partagez et leurs factures, en lecture seule et
+          jamais le nom du titulaire. Vous pouvez l&apos;arrêter à tout moment.
+        </li>
         <li>Des mesures d&apos;usage sous pseudonyme (jamais votre nom ni votre numéro).</li>
       </ul>
       <h2>2. Pourquoi</h2>

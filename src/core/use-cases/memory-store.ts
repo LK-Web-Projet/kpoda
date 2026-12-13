@@ -8,11 +8,13 @@ import {
   type AccountRecord,
   type ContactRecord,
   DuplicateFollowError,
+  DuplicateShareError,
   type DueEventRecord,
   type FollowRecord,
   type PaymentLinkRecord,
   type ScheduleRecord,
   type ServiceStore,
+  type ShareRecord,
   type SyncRunInput,
 } from "./types";
 
@@ -42,6 +44,10 @@ export type MemoryServiceStore = ServiceStore & {
   readonly syncRuns: Array<SyncRunInput & { serviceAccountId: string }>;
   readonly contacts: Map<string, ContactRecord>;
   readonly paymentLinks: Map<string, PaymentLinkRecord>;
+  /** Réponses des proches (le prénom est relu dans `people`). */
+  readonly shares: Map<string, Omit<ShareRecord, "ownerName">>;
+  /** Prénom, email et numéro VÉRIFIÉS de chaque personne. */
+  readonly people: Map<string, { displayName: string | null; email: string | null; phone: string | null }>;
   /** Fournisseurs non proposés (DISABLED, ou BETA pour les non-testeurs). */
   readonly closedProviders: Set<string>;
 };
@@ -58,6 +64,31 @@ export function createMemoryServiceStore(): MemoryServiceStore {
   const contacts = new Map<string, ContactRecord>();
   const paymentLinks = new Map<string, PaymentLinkRecord>();
   const closedProviders = new Set<string>();
+  const shares = new Map<string, Omit<ShareRecord, "ownerName">>();
+  const people = new Map<string, { displayName: string | null; email: string | null; phone: string | null }>();
+
+  const nameOf = (userId: string) => people.get(userId)?.displayName ?? null;
+  /** Comme en base : le nom d'un service partagé est celui que lui donne la personne qui partage, relu à chaque fois. */
+  const readFollow = (f: FollowRecord): FollowRecord => {
+    const source = f.shared ? follows.get(f.shared.sourceFollowId) : undefined;
+    return f.shared && source ? { ...f, label: source.label, shared: { ...f.shared, ownerName: nameOf(source.userId) } } : f;
+  };
+  const followsOf = (userId: string, role: FollowRecord["role"]) =>
+    [...follows.values()]
+      .filter((f) => f.userId === userId && f.role === role)
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+      .map(readFollow);
+  // Suppressions en cascade, comme en base (ON DELETE CASCADE).
+  const dropFollow = (id: string) => {
+    follows.delete(id);
+    for (const c of contacts.values()) if (c.followIds.includes(id)) contacts.set(c.id, { ...c, followIds: c.followIds.filter((f) => f !== id) });
+    for (const f of [...follows.values()]) if (f.shared?.sourceFollowId === id) dropFollow(f.id);
+  };
+  const dropShare = (id: string) => {
+    shares.delete(id);
+    for (const f of [...follows.values()]) if (f.shared?.shareId === id) dropFollow(f.id);
+  };
+  const readShare = (s: Omit<ShareRecord, "ownerName">): ShareRecord => ({ ...s, ownerName: nameOf(s.ownerId) });
 
   const toLocal = (d: MemoryDue): LocalDue & { serviceAccountId: string; periodEnd: Date | null } => ({ ...d });
   const accountDues = (accountId: string) => [...dues.values()].filter((d) => d.serviceAccountId === accountId);
@@ -94,6 +125,8 @@ export function createMemoryServiceStore(): MemoryServiceStore {
     syncRuns,
     contacts,
     paymentLinks,
+    shares,
+    people,
     closedProviders,
 
     async isProviderOpenTo(providerCode) {
@@ -128,19 +161,22 @@ export function createMemoryServiceStore(): MemoryServiceStore {
     },
 
     async getFollow(id) {
-      return follows.get(id) ?? null;
+      const follow = follows.get(id);
+      return follow ? readFollow(follow) : null;
     },
     async findFollowOf(userId, accountId) {
-      return [...follows.values()].find((f) => f.userId === userId && f.serviceAccountId === accountId) ?? null;
+      const follow = [...follows.values()].find((f) => f.userId === userId && f.serviceAccountId === accountId);
+      return follow ? readFollow(follow) : null;
     },
     async listFollows(userId) {
-      return [...follows.values()]
-        .filter((f) => f.userId === userId)
-        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+      return followsOf(userId, "owner");
+    },
+    async listSharedFollows(userId) {
+      return followsOf(userId, "viewer");
     },
     async createFollow(data, now) {
       if (await this.findFollowOf(data.userId, data.serviceAccountId)) throw new DuplicateFollowError("Déjà suivi");
-      const follow: FollowRecord = { id: nextId("fol"), ...data, muted: false, notifyNew: true, notifyReminders: true, createdAt: now };
+      const follow: FollowRecord = { id: nextId("fol"), ...data, shared: null, muted: false, notifyNew: true, notifyReminders: true, createdAt: now };
       follows.set(follow.id, follow);
       return follow;
     },
@@ -152,10 +188,56 @@ export function createMemoryServiceStore(): MemoryServiceStore {
       return updated;
     },
     async deleteFollow(id) {
-      follows.delete(id);
+      dropFollow(id);
     },
     async countFollowers(accountId) {
       return [...follows.values()].filter((f) => f.serviceAccountId === accountId).length;
+    },
+
+    async verifiedAddresses(userId) {
+      const person = people.get(userId);
+      return { email: person?.email ?? null, phone: person?.phone ?? null };
+    },
+    async displayNameOf(userId) {
+      return nameOf(userId);
+    },
+    async listSharesGiven(ownerId) {
+      return [...shares.values()].filter((s) => s.ownerId === ownerId).map(readShare);
+    },
+    async listSharesReceived(viewerId) {
+      return [...shares.values()].filter((s) => s.viewerId === viewerId).map(readShare);
+    },
+    async createShare(data, now) {
+      if ([...shares.values()].some((s) => s.contactId === data.contactId)) throw new DuplicateShareError(data.contactId);
+      const share = { id: nextId("shr"), ...data, answeredAt: now };
+      shares.set(share.id, share);
+      return readShare(share);
+    },
+    async setShareStatus(id, status, now) {
+      const share = shares.get(id);
+      if (share) shares.set(id, { ...share, status, answeredAt: now });
+    },
+    async deleteShare(id) {
+      dropShare(id);
+    },
+    async replaceSharedFollows(viewerId, { remove, create }, now) {
+      for (const id of remove) if (follows.get(id)?.userId === viewerId && follows.get(id)?.role === "viewer") dropFollow(id);
+      for (const { shareId, sourceFollowId, serviceAccountId, muted } of create) {
+        if (await this.findFollowOf(viewerId, serviceAccountId)) continue; // contrainte unique (personne, compte)
+        const id = nextId("fol");
+        follows.set(id, {
+          id,
+          userId: viewerId,
+          serviceAccountId,
+          label: null,
+          role: "viewer",
+          shared: { shareId, sourceFollowId, ownerName: null },
+          muted,
+          notifyNew: true,
+          notifyReminders: true,
+          createdAt: now,
+        });
+      }
     },
 
     async listDues(accountId) {
@@ -265,6 +347,18 @@ export function createMemoryServiceStore(): MemoryServiceStore {
       contacts.set(contact.id, contact);
       return contact;
     },
+    async setContactServices(ids, { allServices, followIds }) {
+      for (const id of ids) {
+        const contact = contacts.get(id);
+        if (contact) contacts.set(id, { ...contact, allServices, followIds: [...followIds] });
+      }
+    },
+    async setContactAccess(ids, appAccess) {
+      for (const id of ids) {
+        const contact = contacts.get(id);
+        if (contact) contacts.set(id, { ...contact, appAccess });
+      }
+    },
     async listContactsByAddress(addressHash) {
       return [...contacts.values()].filter((c) => c.addressHash === addressHash);
     },
@@ -276,6 +370,7 @@ export function createMemoryServiceStore(): MemoryServiceStore {
     },
     async deleteContact(id) {
       contacts.delete(id);
+      for (const s of [...shares.values()]) if (s.contactId === id) dropShare(s.id);
     },
   };
 }

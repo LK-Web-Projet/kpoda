@@ -15,7 +15,7 @@ import { NotFoundError } from "../errors";
 import type { ProviderCategory } from "../providers/contract";
 import { isAutomatic } from "../providers/contract";
 import { enforce } from "../security";
-import { requireFollow } from "./services";
+import { requireFollow, requireReadableFollow } from "./services";
 import { loadAccount } from "./sync";
 import type { ServiceDeps, Via } from "./types";
 
@@ -24,9 +24,15 @@ const TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 
 export async function createPaymentLink(
   deps: ServiceDeps,
-  input: { userId: string; followId: string; dueId?: string | null },
+  input: {
+    userId: string;
+    followId: string;
+    dueId?: string | null;
+    /** Pour l'envoyer à quelqu'un d'autre : un service reçu en partage ne se repartage pas. */
+    forward?: boolean;
+  },
 ): Promise<{ token: string; expiresAt: Date }> {
-  const { account } = await requireFollow(deps, input.userId, input.followId);
+  const { account } = await (input.forward ? requireFollow : requireReadableFollow)(deps, input.userId, input.followId);
   const dueId = input.dueId ?? null;
   if (dueId) {
     const due = await deps.store.getDue(dueId);

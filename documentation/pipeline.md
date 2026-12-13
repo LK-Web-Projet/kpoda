@@ -23,6 +23,7 @@
 | 7 | **Automatisation** | Worker : synchronisation quotidienne, rappels | 5 |
 | 8 | **WhatsApp** | Bot au même niveau que le web, rappels envoyés | 6, 7, vérification Meta |
 | 9 | **Back-office** | Administration, service client | 8 |
+| 9 bis | **Partage avec les proches** | Services choisis pour chaque proche, puis lecture dans son propre compte | 7, 8, 9 ; worker en ligne pour les envois |
 | 10 | **Données** | Consentements, analytics, Metabase, droits des personnes | 6, 8 |
 | 11 | **Mise en production** | Serveur durci, sauvegardes, supervision, test d'intrusion | toutes |
 | 12 | **Bêta puis lancement** | Premiers utilisateurs réels | 11 |
@@ -230,10 +231,44 @@ Découpée en trois parties (décision du 2026-12-07) :
 - [x] Tâches : état du worker, dernière et prochaine exécution ; lancer, relancer, annuler
 - [x] Réglages sans redéploiement : pauses, fermeture des inscriptions, message aux clients, seuils du disjoncteur
 - [x] Alerte quand des messages « réglée » sont retenus
-- [ ] Worker hébergé (il ne tourne pas sur Vercel) : sans lui, ni vérification automatique ni rappel
+- [ ] Worker hébergé (il ne tourne pas sur Vercel) : sans lui, ni vérification automatique ni rappel ; prévu sur un VPS (2026-12-13)
 - [ ] Annonces à un groupe de clients ; validation et note de qualité WhatsApp lues chez Meta
 
 **Fini quand** : un conseiller reprend une conversation WhatsApp puis la rend au bot, et chaque action apparaît dans le journal d'audit.
+
+### Étape 9 bis – Partage des services avec les proches
+Décidée le 2026-12-13 (décision D16 de [idéé.md](idéé.md)). À réaliser dans cet ordre.
+
+**Préalable – Worker en ligne**
+- [ ] Worker hébergé sur le VPS (en cours côté lk.corp) : il envoie le premier email aux proches et tous les rappels. Le code des parties 1 et 2 peut avancer avant, mais leurs messages ne partiront en ligne qu'avec lui.
+
+**Partie 1 – Choisir les services que reçoit chaque proche** (2026-12-13)
+`src/core/use-cases/contacts.ts` · `src/core/notifications/dispatch.ts` · `src/components/kpoda/service-choice.tsx`
+- [x] Pour chaque proche : « Tous mes services » ou « Seulement ceux que je choisis » ; un seul choix, valable pour l'email et WhatsApp
+- [x] « Tous » : un service ajouté plus tard est inclus automatiquement ; avec le choix, il ne l'est pas
+- [x] Proches déjà enregistrés : « Tous », rien ne change pour eux
+- [x] Les rappels d'un proche ne contiennent que ses services ; rien à dire sur eux → aucun message
+- [x] Choix modifiable à tout moment, sur le site (page Proches) et dans le bot ; il vaut aussi pour les messages pas encore partis
+- [x] Migration `20261213120000_services_par_proche` appliquée à la base hébergée (2026-12-13)
+
+**Partie 2 – Le proche voit les services partagés dans son compte** (2026-12-13)
+`src/core/use-cases/sharing.ts` · `src/components/kpoda/services/share-offers.tsx` · `src/server/actions/sharing.ts`
+- [x] Reconnaissance par l'email ou le numéro WhatsApp **vérifié** à la connexion
+- [x] Écran « Awa partage 2 services avec vous » : [Accepter] [Refuser] ; rien n'est visible avant l'accord (un numéro peut avoir été réattribué par l'opérateur)
+- [x] Même liste de services pour les rappels et pour la lecture ; pour les proches déjà enregistrés, l'accès reste fermé tant que le titulaire ne l'ouvre pas
+- [x] Rôle « lecture seule » vérifié dans **chaque** cas d'usage, pas seulement à l'écran :
+  - peut : voir les factures et l'historique, ouvrir le lien de paiement, régler ses propres alertes, quitter le partage ;
+  - ne peut pas : « J'ai payé », modifier ou supprimer le service, le repartager, voir le nom complet du titulaire
+- [x] Jamais deux fois le même rappel : un proche connecté est prévenu par son compte, plus par la liste des proches
+- [x] Services reçus marqués « Partagé par Awa », hors de la limite de 20 services
+- [x] Le proche suit déjà ce compteur, ou l'ajoute lui-même ensuite : il garde son propre suivi complet, sans doublon
+- [x] Fin du partage : retrait par le titulaire, service supprimé ou compte supprimé → le proche perd l'accès aussitôt
+- [x] Même chose dans le bot WhatsApp ; partages visibles dans la fiche client du back-office ; partage, accord et retrait dans le journal d'audit
+- [x] Migration `20261213180000_partage_services` appliquée à la base hébergée (2026-12-13)
+
+Au plus **2 proches** par compte, comme aujourd'hui.
+
+**Fini quand** : un proche qui a 2 services choisis sur 3 ne reçoit que ces 2-là, une seule fois ; connecté avec son email ou son numéro, il les voit en lecture après son accord ; toute action interdite est refusée par le serveur ; après le retrait, il ne voit plus rien.
 
 ### Étape 10 – Données
 - [ ] Consentements par finalité, événements pseudonymisés, schéma `analytics`

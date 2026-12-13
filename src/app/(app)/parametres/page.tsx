@@ -22,7 +22,7 @@ import { profileDeps } from "@/server/services/deps";
 export const metadata: Metadata = { title: "Réglages" };
 
 const rows = [
-  { href: "/destinataires", label: "Mes proches", hint: "Ils reçoivent aussi un résumé de vos rappels (email ou WhatsApp)", icon: MessageCircle },
+  { href: "/destinataires", label: "Mes proches", hint: "Qui reçoit aussi vos rappels, et pour quels services", icon: MessageCircle },
   { href: "/parametres/appareils", label: "Mes appareils", hint: "Où votre compte est connecté", icon: MonitorSmartphone },
   { href: "/parametres/donnees", label: "Mes données", hint: "Consentements, export, suppression", icon: ShieldCheck },
   { href: "/aide", label: "Aide", hint: "Questions fréquentes, nous contacter", icon: CircleHelp },

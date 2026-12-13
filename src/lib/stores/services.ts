@@ -18,9 +18,12 @@ import {
   type ContactRecord,
   type ContactStatus,
   DuplicateFollowError,
+  DuplicateShareError,
   type FollowRecord,
   type ScheduleRecord,
   type ServiceStore,
+  type ShareRecord,
+  type ShareStatus,
   type SyncStatus,
 } from "@/core/use-cases/types";
 import { Prisma } from "@/generated/prisma/client";
@@ -152,10 +155,51 @@ function toDue(row: DueRow): LocalDue & { serviceAccountId: string; periodEnd: D
   };
 }
 
-export const FOLLOW_SELECT = { id: true, userId: true, serviceAccountId: true, label: true, role: true, muted: true, notifyNew: true, notifyReminders: true, createdAt: true } as const;
-export const toFollow = (row: Omit<FollowRecord, "role"> & { role: string }): FollowRecord => ({
+export const FOLLOW_SELECT = {
+  id: true,
+  userId: true,
+  serviceAccountId: true,
+  label: true,
+  role: true,
+  muted: true,
+  notifyNew: true,
+  notifyReminders: true,
+  createdAt: true,
+  shareId: true,
+  // Service partagé : le nom et la personne sont relus chez celle qui partage, jamais recopiés.
+  source: { select: { id: true, label: true, user: { select: { displayName: true } } } },
+} as const;
+type FollowRow = Omit<FollowRecord, "role" | "shared"> & {
+  role: string;
+  shareId: string | null;
+  source: { id: string; label: string | null; user: { displayName: string | null } } | null;
+};
+/** Tout ce qui n'est pas explicitement « owner » est en lecture seule. */
+export const toFollow = ({ shareId, source, ...row }: FollowRow): FollowRecord => {
+  const role = oneOf(row.role, ["owner", "viewer"] as const, "viewer");
+  if (role === "owner") return { ...row, role, shared: null };
+  return {
+    ...row,
+    role,
+    label: source?.label ?? null,
+    shared: shareId && source ? { shareId, sourceFollowId: source.id, ownerName: source.user.displayName } : null,
+  };
+};
+
+const SHARE_SELECT = {
+  id: true,
+  ownerId: true,
+  viewerId: true,
+  contactId: true,
+  status: true,
+  answeredAt: true,
+  owner: { select: { displayName: true } },
+} as const;
+const SHARE_STATUSES: readonly ShareStatus[] = ["accepted", "declined", "left"];
+const toShare = ({ owner, ...row }: Omit<ShareRecord, "status" | "ownerName"> & { status: string; owner: { displayName: string | null } }): ShareRecord => ({
   ...row,
-  role: oneOf(row.role, ["owner", "viewer"] as const, "viewer"),
+  ownerName: owner.displayName,
+  status: oneOf(row.status, SHARE_STATUSES, "declined"),
 });
 
 const CONTACT_SELECT = {
@@ -169,10 +213,17 @@ const CONTACT_SELECT = {
   status: true,
   consentAt: true,
   createdAt: true,
+  allServices: true,
+  appAccess: true,
+  services: { select: { followId: true } },
 } as const;
-const toContact = (row: Omit<ContactRecord, "channel"> & { channel: string }): ContactRecord => ({
+const toContact = ({
+  services,
+  ...row
+}: Omit<ContactRecord, "channel" | "followIds"> & { channel: string; services: ReadonlyArray<{ followId: string }> }): ContactRecord => ({
   ...row,
   channel: row.channel === "email" ? "email" : "whatsapp",
+  followIds: services.map((s) => s.followId),
 });
 
 const FREQUENCIES: readonly ManualFrequency[] = ["once", "monthly", "quarterly", "yearly"];
@@ -189,6 +240,8 @@ type ServicesDb = Pick<
   | "syncRun"
   | "manualSchedule"
   | "contact"
+  | "contactService"
+  | "serviceShare"
   | "paymentLink"
 >;
 
@@ -258,7 +311,11 @@ export function prismaServiceStore(db: ServicesDb): ServiceStore {
       return row ? toFollow(row) : null;
     },
     async listFollows(userId) {
-      const rows = await db.follow.findMany({ where: { userId }, select: FOLLOW_SELECT, orderBy: { createdAt: "asc" }, take: 100 });
+      const rows = await db.follow.findMany({ where: { userId, role: "owner" }, select: FOLLOW_SELECT, orderBy: { createdAt: "asc" }, take: 100 });
+      return rows.map(toFollow);
+    },
+    async listSharedFollows(userId) {
+      const rows = await db.follow.findMany({ where: { userId, role: "viewer" }, select: FOLLOW_SELECT, orderBy: { createdAt: "asc" }, take: 100 });
       return rows.map(toFollow);
     },
     async createFollow(data, now) {
@@ -277,6 +334,52 @@ export function prismaServiceStore(db: ServicesDb): ServiceStore {
     },
     async countFollowers(accountId) {
       return db.follow.count({ where: { serviceAccountId: accountId } });
+    },
+
+    // ── Partage ──
+    async verifiedAddresses(userId) {
+      const user = await db.user.findFirst({
+        where: { id: userId, deletedAt: null },
+        select: { email: true, emailVerifiedAt: true, phone: true, phoneVerifiedAt: true },
+      });
+      return { email: user?.emailVerifiedAt ? user.email : null, phone: user?.phoneVerifiedAt ? user.phone : null };
+    },
+    async displayNameOf(userId) {
+      return (await db.user.findUnique({ where: { id: userId }, select: { displayName: true } }))?.displayName ?? null;
+    },
+    async listSharesGiven(ownerId) {
+      const rows = await db.serviceShare.findMany({ where: { ownerId }, select: SHARE_SELECT, orderBy: { answeredAt: "asc" }, take: 100 });
+      return rows.map(toShare);
+    },
+    async listSharesReceived(viewerId) {
+      const rows = await db.serviceShare.findMany({ where: { viewerId }, select: SHARE_SELECT, orderBy: { answeredAt: "asc" }, take: 100 });
+      return rows.map(toShare);
+    },
+    async createShare(data, now) {
+      try {
+        return toShare(await db.serviceShare.create({ data: { ...data, answeredAt: now }, select: SHARE_SELECT }));
+      } catch (error) {
+        if (isUniqueViolation(error)) throw new DuplicateShareError(data.contactId);
+        throw error;
+      }
+    },
+    async setShareStatus(id, status, now) {
+      await db.serviceShare.updateMany({ where: { id }, data: { status, answeredAt: now } });
+    },
+    async deleteShare(id) {
+      // Les suivis partagés partent avec lui (ON DELETE CASCADE).
+      await db.serviceShare.deleteMany({ where: { id } });
+    },
+    async replaceSharedFollows(viewerId, { remove, create }, now) {
+      await db.$transaction(async (tx) => {
+        if (remove.length > 0) await tx.follow.deleteMany({ where: { id: { in: [...remove] }, userId: viewerId, role: "viewer" } });
+        if (create.length > 0) {
+          await tx.follow.createMany({
+            data: create.map((c) => ({ ...c, userId: viewerId, role: "viewer", createdAt: now })),
+            skipDuplicates: true, // contrainte unique (personne, compte) : un service à soi reste à soi
+          });
+        }
+      });
     },
 
     // ── Échéances ──
@@ -434,9 +537,22 @@ export function prismaServiceStore(db: ServicesDb): ServiceStore {
       });
       return row ? toContact(row) : null;
     },
-    async createContact(data, now) {
-      const row = await db.contact.create({ data: { ...data, createdAt: now }, select: CONTACT_SELECT });
+    async createContact({ followIds, ...data }, now) {
+      const row = await db.contact.create({
+        data: { ...data, createdAt: now, services: { create: followIds.map((followId) => ({ followId })) } },
+        select: CONTACT_SELECT,
+      });
       return toContact(row);
+    },
+    async setContactServices(ids, { allServices, followIds }) {
+      await db.$transaction(async (tx) => {
+        await tx.contactService.deleteMany({ where: { contactId: { in: [...ids] } } });
+        await tx.contact.updateMany({ where: { id: { in: [...ids] } }, data: { allServices } });
+        await tx.contactService.createMany({ data: ids.flatMap((contactId) => followIds.map((followId) => ({ contactId, followId }))), skipDuplicates: true });
+      });
+    },
+    async setContactAccess(ids, appAccess) {
+      await db.contact.updateMany({ where: { id: { in: [...ids] } }, data: { appAccess } });
     },
     async listContactsByAddress(addressHash) {
       const rows = await db.contact.findMany({ where: { addressHash }, select: CONTACT_SELECT, take: 200 });

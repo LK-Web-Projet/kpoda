@@ -5,22 +5,29 @@
  *
  * Autorisation : une personne n'agit que sur SES suivis (Follow). Un identifiant qui ne lui
  * appartient pas donne la même réponse qu'un identifiant inexistant (NotFoundError).
+ *
+ * Service partagé par un proche (rôle « viewer ») : LECTURE SEULE.
+ * - requireFollow : modifier, supprimer, voir le nom complet du titulaire → refusé (ForbiddenError) ;
+ * - requireReadableFollow : consulter, actualiser, régler SES alertes → permis.
+ * Dans le doute, un nouveau cas d'usage prend requireFollow.
  */
 import { track } from "../analytics";
 import { DUE_STATUS_LABELS, type DueDisplayStatus, dueDisplayStatus } from "../due-display";
 import { dayUtc, MANUAL_FREQUENCIES, MAX_RECURRING_DAY, type ManualFrequency } from "../engines/manual";
 import { readSubscriptionState, type SubscriptionInfo } from "../engines/subscription";
 import { isOpen, type LocalDue } from "../engines/types";
-import { ConflictError, InvalidReferenceError, NotFoundError, ProviderFormatError, ProviderUnavailableError, ValidationError } from "../errors";
+import { ConflictError, ForbiddenError, InvalidReferenceError, NotFoundError, ProviderFormatError, ProviderUnavailableError, ValidationError } from "../errors";
 import { calendarDaysFrom } from "../format/date";
 import { maskName } from "../format/name";
 import { type FetchResult, isAutomatic, parseIdentifiers, type ProviderCategory, type ProviderDefinition } from "../providers/contract";
 import { consume, enforce } from "../security";
+import { reconcileViewer, reconcileViewersOf } from "./sharing";
 import { FRESH_SYNC_MS, loadAccount, runManualSchedule, type SyncOutcome, syncAccount } from "./sync";
 import {
   type AccountRecord,
   DEFAULT_LIMITS,
   DuplicateFollowError,
+  type FollowOrigin,
   type FollowPatch,
   type FollowRecord,
   type ServiceDeps,
@@ -52,12 +59,28 @@ export function parseDay(value: unknown, field: string): Date {
   throw new ValidationError("Date invalide.", field);
 }
 
-/** Le suivi doit appartenir à la personne : sinon, même réponse qu'un suivi inexistant. */
-export async function requireFollow(deps: ServiceDeps, userId: string, followId: string) {
+/** CONSULTER : un service de la personne, ou partagé avec elle. Sinon, même réponse qu'un suivi inexistant. */
+export async function requireReadableFollow(deps: ServiceDeps, userId: string, followId: string) {
   const follow = await deps.store.getFollow(followId);
   if (!follow || follow.userId !== userId) throw new NotFoundError(`suivi ${followId}`);
   const { account, provider } = await loadAccount(deps, follow.serviceAccountId);
   return { follow, account, provider };
+}
+
+/** Refuse toute action sur un service reçu en partage (lecture seule). */
+export function assertOwn(follow: FollowRecord): void {
+  if (follow.role === "owner") return;
+  throw new ForbiddenError(
+    `service partagé ${follow.id}, lecture seule`,
+    `Ce service est à ${follow.shared?.ownerName ?? "un proche"} : vous pouvez le consulter, pas le modifier.`,
+  );
+}
+
+/** AGIR : seulement sur un service à soi. */
+export async function requireFollow(deps: ServiceDeps, userId: string, followId: string) {
+  const found = await requireReadableFollow(deps, userId, followId);
+  assertOwn(found.follow);
+  return found;
 }
 
 const isFresh = (account: AccountRecord, now: Date) =>
@@ -133,6 +156,9 @@ function validateSchedule(input: ScheduleInput | undefined, now: Date) {
 }
 
 async function follow(deps: ServiceDeps, userId: string, account: AccountRecord, label: string | null): Promise<FollowRecord> {
+  // Un proche partageait déjà ce compteur avec elle : il devient le sien, sans doublon.
+  const current = await deps.store.findFollowOf(userId, account.id);
+  if (current?.role === "viewer") await deps.store.deleteFollow(current.id);
   try {
     const created = await deps.store.createFollow({ userId, serviceAccountId: account.id, label, role: "owner" }, deps.now());
     if (account.status === "PAUSED") await deps.store.updateAccount(account.id, { status: "ACTIVE" });
@@ -175,7 +201,7 @@ export async function addService(deps: ServiceDeps, input: AddServiceInput): Pro
   } else {
     const existing = await deps.store.findAccountByKey(provider.code, referenceKey);
     if (existing) {
-      if (await deps.store.findFollowOf(input.userId, existing.id)) {
+      if ((await deps.store.findFollowOf(input.userId, existing.id))?.role === "owner") {
         throw new ConflictError("Vous suivez déjà ce service.", `suivi en double ${existing.id}`);
       }
       const created = await follow(deps, input.userId, existing, label);
@@ -200,6 +226,8 @@ export async function addService(deps: ServiceDeps, input: AddServiceInput): Pro
     }
   }
 
+  // Proches qui reçoivent « tous les services » : celui-ci aussi.
+  await reconcileViewersOf(deps, input.userId);
   await track(
     deps.analytics,
     "service.added",
@@ -259,7 +287,7 @@ export async function refreshAccount(
   deps: ServiceDeps,
   input: { userId: string; followId: string; via: Via },
 ): Promise<RefreshResult> {
-  const { account, provider } = await requireFollow(deps, input.userId, input.followId);
+  const { account, provider } = await requireReadableFollow(deps, input.userId, input.followId);
   if (!isAutomatic(provider)) throw new ValidationError("Ce service est suivi à la main : rien à actualiser.");
   const now = deps.now();
   let result: RefreshResult;
@@ -303,8 +331,10 @@ export async function refreshStaleAccounts(
   const seen = new Set<string>();
   const errors: unknown[] = [];
   let checked = 0;
-  let changed = false;
-  for (const follow of await deps.store.listFollows(input.userId)) {
+  // Rattrapage : les services partagés par des proches sont remis d'accord avec leur choix actuel.
+  let { changed } = await reconcileViewer(deps, input.userId);
+  const follows = [...(await deps.store.listFollows(input.userId)), ...(await deps.store.listSharedFollows(input.userId))];
+  for (const follow of follows) {
     if (seen.has(follow.serviceAccountId)) continue;
     seen.add(follow.serviceAccountId);
     try {
@@ -336,7 +366,9 @@ export async function updateFollow(
     via: Via;
   },
 ): Promise<FollowRecord> {
-  const { follow: current, provider } = await requireFollow(deps, input.userId, input.followId);
+  const { follow: current, provider } = await requireReadableFollow(deps, input.userId, input.followId);
+  // Service partagé : on règle ses propres alertes, pas le nom choisi par l'autre personne.
+  if (input.label !== undefined) assertOwn(current);
   const patch: FollowPatch = {};
   if (input.label !== undefined) patch.label = cleanLabel(input.label);
   if (input.muted !== undefined) patch.muted = Boolean(input.muted);
@@ -354,7 +386,11 @@ export async function updateFollow(
 
 export async function unfollowService(deps: ServiceDeps, input: { userId: string; followId: string; via: Via }): Promise<void> {
   const { follow: current, account, provider } = await requireFollow(deps, input.userId, input.followId);
+  const viewers = (await deps.store.listSharesGiven(input.userId)).filter((s) => s.status === "accepted").map((s) => s.viewerId);
+  // Les proches qui voyaient ce service le perdent en même temps (sourceFollowId, en cascade)…
   await deps.store.deleteFollow(current.id);
+  // … sauf si quelqu'un d'autre le partage aussi avec eux. Et un proche le partage peut-être avec elle.
+  for (const viewerId of new Set([...viewers, input.userId])) await reconcileViewer(deps, viewerId);
   // Plus personne ne suit ce compte : on cesse de le synchroniser (les données restent).
   const lastFollower = (await deps.store.countFollowers(account.id)) === 0;
   if (lastFollower) await deps.store.updateAccount(account.id, { status: "PAUSED" });
@@ -363,7 +399,7 @@ export async function unfollowService(deps: ServiceDeps, input: { userId: string
 
 // ───────────────────────────── Titulaire (bouton « œil ») ─────────────────────────────
 
-/** Nom complet du titulaire, seulement pour une personne qui suit ce compte. */
+/** Nom complet du titulaire, seulement pour une personne qui suit elle-même ce compte (pas en partage). */
 export async function revealHolderName(deps: ServiceDeps, input: { userId: string; followId: string; via: Via }): Promise<string | null> {
   const { account, provider } = await requireFollow(deps, input.userId, input.followId);
   await track(deps.analytics, "service.holder_revealed", { provider: provider.code }, { source: input.via, userId: input.userId, now: deps.now() });
@@ -387,6 +423,8 @@ export type DueView = {
 
 export type ServiceView = {
   readonly followId: string;
+  /** Service d'un proche, en lecture seule ; null : service à soi. */
+  readonly shared: FollowOrigin | null;
   readonly accountId: string;
   readonly providerCode: string;
   readonly providerLabel: string;
@@ -415,6 +453,13 @@ export type ServiceView = {
 
 const byDueDate = (a: DueView, b: DueView) => (a.dueDate?.getTime() ?? Infinity) - (b.dueDate?.getTime() ?? Infinity);
 
+/** Nom d'un service : celui choisi, sinon celui de l'échéance manuelle, sinon le nom court du fournisseur. */
+export const serviceName = (
+  follow: Pick<FollowRecord, "label">,
+  account: Pick<AccountRecord, "identifiers">,
+  provider: Pick<ProviderDefinition, "shortLabel">,
+): string => follow.label ?? account.identifiers.name ?? provider.shortLabel;
+
 export function dueView(due: LocalDue, now: Date, providerUnavailable: boolean): DueView {
   const display = dueDisplayStatus({ status: due.status, dueDate: due.dueDate }, now, { providerUnavailable });
   return {
@@ -436,13 +481,14 @@ export function serviceView(follow: FollowRecord, account: AccountRecord, provid
   const openDues = dues.filter((d) => isOpen(d.status)).map((d) => dueView(d, now, providerUnavailable)).sort(byDueDate);
   return {
     followId: follow.id,
+    shared: follow.shared,
     accountId: account.id,
     providerCode: provider.code,
     providerLabel: provider.label,
     icon: provider.icon,
     category: provider.category,
     kind: provider.kind,
-    name: follow.label ?? account.identifiers.name ?? provider.shortLabel,
+    name: serviceName(follow, account, provider),
     reference: isAutomatic(provider) ? (account.identifiers.reference ?? null) : null,
     referenceLabel: provider.fields.find((f) => f.key === "reference")?.label ?? "Référence abonné",
     holderNameMasked: account.holderName ? maskName(account.holderName) : null,
@@ -459,22 +505,30 @@ export function serviceView(follow: FollowRecord, account: AccountRecord, provid
 }
 
 export type Summary = {
+  /** Services à soi : eux seuls comptent dans les totaux. */
   readonly services: readonly ServiceView[];
+  /** Services partagés par des proches, en lecture seule. */
+  readonly shared: readonly ServiceView[];
   readonly openDues: number;
   readonly amountDue: number;
 };
 
 export async function getSummary(deps: ServiceDeps, input: { userId: string; via: Via }): Promise<Summary> {
   const now = deps.now();
-  const services: ServiceView[] = [];
-  for (const f of await deps.store.listFollows(input.userId)) {
-    const { account, provider } = await loadAccount(deps, f.serviceAccountId);
-    services.push(serviceView(f, account, provider, await deps.store.listDues(account.id), now));
-  }
+  const viewsOf = async (follows: readonly FollowRecord[]) => {
+    const views: ServiceView[] = [];
+    for (const f of follows) {
+      const { account, provider } = await loadAccount(deps, f.serviceAccountId);
+      views.push(serviceView(f, account, provider, await deps.store.listDues(account.id), now));
+    }
+    return views;
+  };
+  const services = await viewsOf(await deps.store.listFollows(input.userId));
+  const shared = await viewsOf(await deps.store.listSharedFollows(input.userId));
   const openDues = services.reduce((n, s) => n + s.openDues.length, 0);
   const amountDue = services.reduce((n, s) => n + s.amountDue, 0);
   await track(deps.analytics, "summary.viewed", { via: input.via, services: services.length, openDues }, { source: input.via, userId: input.userId, now });
-  return { services, openDues, amountDue };
+  return { services, shared, openDues, amountDue };
 }
 
 export type ServiceHistory = {
@@ -486,7 +540,7 @@ export type ServiceHistory = {
 };
 
 export async function getServiceHistory(deps: ServiceDeps, input: { userId: string; followId: string }): Promise<ServiceHistory> {
-  const { follow: f, account, provider } = await requireFollow(deps, input.userId, input.followId);
+  const { follow: f, account, provider } = await requireReadableFollow(deps, input.userId, input.followId);
   const now = deps.now();
   const dues = await deps.store.listDues(account.id);
   const service = serviceView(f, account, provider, dues, now);

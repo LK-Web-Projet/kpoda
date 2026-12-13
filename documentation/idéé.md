@@ -106,6 +106,7 @@ Un client inscrit par le web reçoit un message d'accueil WhatsApp qui lui prés
 | D13 | **Back-office et service client intégrés** : boîte de réception, passage bot ↔ humain, rôles | Le contexte client complet à côté de la conversation ; un seul webhook WhatsApp |
 | D14 | **Palette : « Indigo & Sable » en mode clair, « Nuit & Or » en mode sombre**, mode sombre dès le MVP | Confiance et chaleur le jour, rendu haut de gamme le soir. Contrastes vérifiés : ≥ 4,5:1 pour tout texte, ≥ 3:1 pour les bordures de champs |
 | D15 | **Connexion par Google, par code email (6 chiffres) ou par WhatsApp**, avec des **sessions maison** et la bibliothèque **Arctic** pour Google | Chacun choisit ce qu'il connaît, sans mot de passe. Sessions maison plutôt qu'une solution toute faite : un client inscrit par WhatsApp peut n'avoir aucun email, les jetons sont hachés en base, et la vérification par message au bot est de toute façon spécifique. Le numéro WhatsApp vérifié reste nécessaire pour les rappels |
+| D16 | **Partage des services avec les proches** (2026-12-13) : services choisis pour chaque proche, puis lecture seule dans son propre compte, après son accord | Un proche n'a pas à recevoir toutes les factures. Lecture seule, sans « J'ai payé » : ce bouton règle la facture pour tous ceux qui suivent le compteur. Une seule liste pour les rappels et la lecture. Détail : [pipeline.md](pipeline.md), étape 9 bis |
 
 ---
 
@@ -1145,6 +1146,20 @@ Le modèle `invitation_destinataire` (« Jean vous a ajouté pour recevoir les r
 - Un STOP vaut pour **tout le monde** : plus aucune invitation vers ce numéro.
 - Au plus **2** proches par compte (décision du 2026-12-06 ; c'était 5) et 5 ajouts par jour.
 
+**Services choisis (2026-12-13, étape 9 bis, partie 1).** Pour chaque proche : « Tous mes services » (ceux ajoutés plus tard compris) ou « Seulement ceux que je choisis ».
+- Base : `Contact.allServices` et la table `ContactService` (ligne du proche, suivi). Même choix sur ses deux moyens, email et WhatsApp.
+- Chaque proche a son propre message, avec ses seuls services ; s'il n'y a rien à en dire, il ne reçoit rien.
+- Un service retiré du choix l'est aussi des messages en attente, des réessais et de [Voir le message].
+- Service supprimé : il disparaît du choix. Un proche sans plus aucun service ne repasse jamais à « Tous ».
+- La personne coupe un service (sourdine, cases du service) : ses proches ne le reçoivent plus non plus, comme avant.
+
+**Lecture dans son compte (2026-12-13, étape 9 bis, partie 2).** Case « Il peut aussi les voir dans son compte Kpoda » (`Contact.appAccess`), fermée pour les proches déjà enregistrés.
+- Reconnu par l'email ou le numéro **vérifié** de son compte. Il voit d'abord un prénom et un nombre de services, puis [Accepter] [Refuser] (`ServiceShare`).
+- Accepté : un suivi `viewer` par service choisi, tenu à jour à chaque changement. Même liste que pour les rappels.
+- Il peut voir les factures et l'historique, ouvrir le lien de paiement, régler ses propres alertes, quitter. Il ne peut pas cliquer sur « J'ai payé », modifier, supprimer, repartager, ni voir le nom du titulaire.
+- Prévenu par son propre compte, plus par la liste des proches : jamais deux fois. Hors du total à payer et de la limite de 20 services.
+- Retrait, service supprimé ou compte supprimé : l'accès disparaît aussitôt.
+
 **Proches par email (2026-12-06).** Un proche a un email, un numéro WhatsApp, ou les deux (cases « Par email » / « Sur WhatsApp » ; une ligne `Contact` par moyen, reliées par `personId` ; il compte pour un seul proche).
 - Pas de page accepter/refuser par email (décision de l'utilisateur) : le worker envoie d'abord un **premier email** qui dit qui l'a ajouté (« Awa vous a ajouté sur Kpoda »), puis le proche reçoit le **résumé des rappels** (« Rappel des factures de Awa »).
 - Chaque message à un proche se termine par une **invitation à découvrir Kpoda** (« Vous aussi, suivez vos factures… » + lien) et par le moyen d'arrêter : « Répondez STOP » (WhatsApp) ou le lien **« Ne plus recevoir »** (email).
@@ -1330,7 +1345,7 @@ Un message part seulement si le type est activé dans les Réglages **et** la ca
 | **Service** (ex. SONEB – Maison Calavi) | État actuel (`display` du fournisseur), échéances en cours, **statistiques sur 12 mois** (total, moyenne, paiements à temps, plus haute / plus basse) avec [Voir toutes les statistiques], **historique**, [Actualiser] [Payer] |
 | **Mes dépenses** (`/depenses`) | Filtres : un service ou tous, période (3, 6, 12 mois, année en cours). Dépenses de la période et reste à payer, moyenne par mois et tendance par rapport à la période d'avant, facture la plus haute / la plus basse, paiements à temps, graphique mois par mois (avec détail), répartition par service. Accès depuis l'accueil et depuis chaque service |
 | **Échéance** | Montant, solde, période, dates, chronologie des événements, [J'ai payé] pour une échéance manuelle |
-| **Destinataires** | Ajouter (invitation WhatsApp), statut (en attente / actif / refusé), retirer |
+| **Destinataires** | Ajouter (invitation WhatsApp), services reçus (tous, ou choisis), statut (en attente / actif / refusé), retirer |
 | **Paramètres** | Jour et heure du rappel, préférences, profil (commune, foyer) |
 | **Mes appareils** | Sessions actives, déconnexion à distance |
 | **Mes données** | Consentements par finalité, export de mes données, suppression du compte |
@@ -1624,6 +1639,7 @@ L'ordre de réalisation complet, étape par étape, avec le critère « **Fini q
 | 7 | Automatisation (worker) | À faire |
 | 8 | WhatsApp (bot complet) | À faire |
 | 9 | Back-office et service client | À faire |
+| 9 bis | Partage des services avec les proches | Code fait (2026-12-13) ; envois en attente du worker en ligne |
 | 10 | Données (consentements, analytics, Metabase) | À faire |
 | 11 | Mise en production | À faire |
 | 12 | Bêta puis lancement | À faire |

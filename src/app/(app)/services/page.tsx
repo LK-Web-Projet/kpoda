@@ -3,9 +3,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ServiceSummaryCard } from "@/components/kpoda/services/service-summary-card";
+import { ShareOffers } from "@/components/kpoda/services/share-offers";
+import { SharedServices } from "@/components/kpoda/services/shared-services";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getSummary } from "@/core/use-cases";
+import { getSummary, listShareOffers } from "@/core/use-cases";
 import { requireMember } from "@/server/auth/session";
 import { serviceDeps } from "@/server/services/deps";
 
@@ -30,15 +32,20 @@ export default function Page({ searchParams }: PageProps<"/services">) {
 
 async function Services({ searchParams }: Pick<PageProps<"/services">, "searchParams">) {
   const session = await requireMember();
-  const [summary, params] = await Promise.all([getSummary(serviceDeps(), { userId: session.userId, via: "web" }), searchParams]);
+  const [summary, offers, params] = await Promise.all([
+    getSummary(serviceDeps(), { userId: session.userId, via: "web" }),
+    listShareOffers(serviceDeps(), { userId: session.userId }),
+    searchParams,
+  ]);
   const now = new Date();
   return (
     <>
-      {params.retire === "1" ? (
+      {params.retire === "1" || params.quitte === "1" ? (
         <p role="status" className="flex items-center gap-2 rounded-control bg-ok-bg px-3.5 py-3 text-base font-medium text-ok">
-          <CircleCheck aria-hidden className="size-5" /> Service retiré.
+          <CircleCheck aria-hidden className="size-5" /> {params.quitte === "1" ? "C'est fait : vous ne voyez plus ces services." : "Service retiré."}
         </p>
       ) : null}
+      <ShareOffers offers={offers} />
       {summary.services.length === 0 ? (
         <p className="rounded-card bg-card p-6 text-center text-lg ring-1 ring-border">
           Vous ne suivez encore aucun service. Touchez « Ajouter » pour commencer.
@@ -52,6 +59,7 @@ async function Services({ searchParams }: Pick<PageProps<"/services">, "searchPa
           ))}
         </ul>
       )}
+      <SharedServices services={summary.shared} now={now} />
     </>
   );
 }

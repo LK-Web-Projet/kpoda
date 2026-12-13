@@ -20,6 +20,7 @@ import {
   getSummary,
   inviteContact,
   listContacts,
+  listShareableServices,
   markDuePaid,
   openPaymentLink,
   previewService,
@@ -32,6 +33,8 @@ import {
   scanReminders,
   type ServiceDeps,
   settledNotificationsHeld,
+  setContactServices,
+  sharedServicesLabel,
   stopContact,
   syncAccount,
   unfollowService,
@@ -522,6 +525,36 @@ describe("destinataires", () => {
     await expect(removeContact(t.deps, { userId: "u2", personId: contact.id, via: "web" })).rejects.toBeInstanceOf(NotFoundError);
     await removeContact(t.deps, { userId: "u1", personId: contact.id, via: "web" });
     expect(await listContacts(t.deps, { userId: "u1" })).toEqual([]);
+  });
+});
+
+describe("services choisis pour un proche", () => {
+  it("le choix vaut pour son email et son WhatsApp ; modifiable, journalisé, limité à ses propres services", async () => {
+    const t = setup();
+    t.respond(ok(bill("FE800000000001", 202611, 6354, 20261210)));
+    const mine = (await addSoneb(t.deps)).followId;
+    const other = (await addSoneb(t.deps, "u2", "Chez Koffi")).followId;
+    const person = await inviteContact(t.deps, { userId: "u1", email: "maman@exemple.test", phone: "+229 01 97 00 00 01", via: "web" });
+    expect(person).toMatchObject({ allServices: true, followIds: [] });
+
+    await setContactServices(t.deps, { userId: "u1", personId: person.id, services: [mine, mine], via: "web" });
+    expect((await t.store.listContacts("u1")).map((c) => [c.allServices, c.followIds])).toEqual([
+      [false, [mine]],
+      [false, [mine]],
+    ]);
+    expect(t.audits.at(-1)).toMatchObject({ action: "contact.services", targetId: person.id });
+    const services = await listShareableServices(t.deps, { userId: "u1" });
+    expect(sharedServicesLabel((await listContacts(t.deps, { userId: "u1" }))[0]!, services)).toBe("Maison Calavi");
+
+    // Le service d'un autre, le proche d'un autre, ou aucun service : refusé, rien ne change.
+    await expect(setContactServices(t.deps, { userId: "u1", personId: person.id, services: [other], via: "web" })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(setContactServices(t.deps, { userId: "u2", personId: person.id, services: "all", via: "web" })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(setContactServices(t.deps, { userId: "u1", personId: person.id, services: [], via: "web" })).rejects.toBeInstanceOf(ValidationError);
+    await expect(inviteContact(t.deps, { userId: "u1", email: "papa@exemple.test", services: [other], via: "web" })).rejects.toBeInstanceOf(NotFoundError);
+    expect(await listContacts(t.deps, { userId: "u1" })).toMatchObject([{ allServices: false, followIds: [mine] }]);
+
+    await setContactServices(t.deps, { userId: "u1", personId: person.id, services: "all", via: "web" });
+    expect(await listContacts(t.deps, { userId: "u1" })).toMatchObject([{ allServices: true, followIds: [] }]);
   });
 });
 

@@ -60,6 +60,9 @@ model User {
   consents      ConsentRecord[]
   tickets       SupportTicket[]
   feedbacks     Feedback[]
+
+  sharesGiven    ServiceShare[] @relation("ShareOwner")
+  sharesReceived ServiceShare[] @relation("ShareViewer")
 }
 
 model Contact {
@@ -75,9 +78,49 @@ model Contact {
   consentAt   DateTime?
   invitedAt   DateTime? // invitation WhatsApp, ou premier email, envoyé par le worker (une seule fois)
   createdAt   DateTime      @default(now())
+  // Services dont ce proche reçoit les rappels : tous (ceux ajoutés plus tard compris), ou seulement `services`.
+  // Même choix sur toutes les lignes d'un proche (email et WhatsApp).
+  allServices Boolean       @default(true)
+  // Peut aussi voir ces services dans son propre compte (lecture seule), après son accord.
+  // false pour les proches enregistrés avant cette possibilité : c'est à la personne d'ouvrir l'accès.
+  appAccess   Boolean       @default(false)
+
+  services ContactService[]
+  share    ServiceShare?
 
   @@unique([userId, channel, addressHash])
   @@index([addressHash]) // réponses aux invitations et STOP, tous comptes confondus
+}
+
+/// Service choisi pour un proche (Contact.allServices = false).
+model ContactService {
+  contactId String
+  contact   Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  followId  String
+  follow    Follow   @relation(fields: [followId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([contactId, followId])
+  @@index([followId])
+}
+
+/// Réponse d'un proche qui a un compte Kpoda : voit-il les services partagés avec lui ?
+/// Les suivis « viewer » qui en découlent (Follow.shareId) sont calculés par src/core/use-cases/sharing.ts.
+model ServiceShare {
+  id         String   @id @default(cuid())
+  ownerId    String
+  owner      User     @relation("ShareOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  viewerId   String
+  viewer     User     @relation("ShareViewer", fields: [viewerId], references: [id], onDelete: Cascade)
+  contactId  String   @unique // clé du proche (première ligne Contact) : une seule réponse par proche
+  contact    Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  status     String // accepted, declined, left
+  answeredAt DateTime @default(now())
+
+  follows Follow[]
+
+  @@index([ownerId])
+  @@index([viewerId])
 }
 
 enum ContactStatus {
@@ -151,13 +194,24 @@ model Follow {
   serviceAccountId String
   serviceAccount   ServiceAccount @relation(fields: [serviceAccountId], references: [id], onDelete: Cascade)
   label            String? // « Maison Calavi », « Chez maman »
-  role             String         @default("owner") // owner, viewer
+  role             String         @default("owner") // owner, viewer (service d'un autre, en lecture seule)
+  // viewer seulement : le partage, et le suivi de la personne qui partage. L'un ou l'autre disparaît
+  // (proche retiré, service ou compte supprimé) : ce suivi disparaît avec lui.
+  shareId          String?
+  share            ServiceShare?  @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  sourceFollowId   String?
+  source           Follow?        @relation("SharedFollow", fields: [sourceFollowId], references: [id], onDelete: Cascade)
+  copies           Follow[]       @relation("SharedFollow")
   muted            Boolean        @default(false) // tous les messages de ce service coupés
   notifyNew        Boolean        @default(true) // case « Nouvelle facture disponible »
   notifyReminders  Boolean        @default(true) // case « Rappel avant la date » (limite, fin d'abonnement)
   createdAt        DateTime       @default(now())
 
+  sharedWith ContactService[]
+
   @@unique([userId, serviceAccountId])
+  @@index([shareId])
+  @@index([sourceFollowId])
 }
 
 model ManualSchedule {

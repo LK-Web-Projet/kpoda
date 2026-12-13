@@ -55,6 +55,13 @@ export const AUDIT_ACTIONS = {
   "phone.change": { actor: "user", reasonRequired: false },
   "email.change": { actor: "user", reasonRequired: false },
   "contact.add": { actor: "user", reasonRequired: false },
+  "contact.services": { actor: "user", reasonRequired: false },
+  "contact.access": { actor: "user", reasonRequired: false },
+  "contact.remove": { actor: "user", reasonRequired: false },
+  // Partage de services : la personne est le proche qui répond ; la cible est le partage.
+  "share.accept": { actor: "user", reasonRequired: false },
+  "share.decline": { actor: "user", reasonRequired: false },
+  "share.leave": { actor: "user", reasonRequired: false },
   "account.delete": { actor: "user", reasonRequired: false },
   "consent.update": { actor: "user", reasonRequired: false },
   "data.export_self": { actor: "user", reasonRequired: false },

@@ -52,7 +52,7 @@ export function prismaProfileStore(db: Pick<Db, "$transaction" | "user" | "notif
       );
     },
     async countFollows(userId) {
-      return db.follow.count({ where: { userId } });
+      return db.follow.count({ where: { userId, role: "owner" } });
     },
   };
 }

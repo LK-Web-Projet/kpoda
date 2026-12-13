@@ -71,6 +71,10 @@ export const ANALYTICS_EVENTS = {
 
   // Destinataires
   "contact.invited": z.strictObject({ via, channels: z.array(z.enum(["whatsapp", "email"])).min(1).max(2) }),
+  "contact.services_changed": z.strictObject({ via, all: z.boolean(), count: z.number().int().min(0).max(100) }),
+  "contact.access_changed": z.strictObject({ via, open: z.boolean() }),
+  "share.answered": z.strictObject({ via, accepted: z.boolean(), services: z.number().int().min(0).max(100) }),
+  "share.left": z.strictObject({ via }),
   "contact.answered": z.strictObject({ accepted: z.boolean() }),
   "contact.stopped": z.strictObject({}),
   "contact.removed": z.strictObject({ status: z.enum(["PENDING", "ACTIVE", "DECLINED", "STOPPED"]) }),

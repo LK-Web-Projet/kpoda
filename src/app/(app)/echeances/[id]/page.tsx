@@ -13,7 +13,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { NotFoundError } from "@/core/errors";
 import { formatDueHint, formatFullDate, formatSyncStamp } from "@/core/format";
-import { type DueDetail, getDueDetail } from "@/core/use-cases";
+import { type DueDetail, getDueDetail, sharedByLabel } from "@/core/use-cases";
 import { markDuePaidAction } from "@/server/actions/services";
 import { requireMember } from "@/server/auth/session";
 import { serviceDeps } from "@/server/services/deps";
@@ -113,17 +113,23 @@ async function Due({ params }: Pick<PageProps<"/echeances/[id]">, "params">) {
               Payer sur le site officiel
             </a>
           ) : null}
-          <ActionForm action={markDuePaidAction} hidden={{ dueId: due.id }}>
-            {!manual ? (
-              <p className="text-sm text-muted-foreground">
-                Déjà payée ? Elle sera marquée réglée tout de suite ; si le fournisseur la montre encore impayée dans 7 jours, nous vous le dirons.
-              </p>
-            ) : null}
-            <SubmitButton variant={manual ? "default" : "outline"} size={manual ? "lg" : "default"} pendingLabel="Un instant…">
-              J&apos;ai payé
-            </SubmitButton>
-          </ActionForm>
-          {!manual ? <SharePaymentLink followId={service.followId} dueId={due.id} serviceName={service.providerLabel} /> : null}
+          {service.shared ? (
+            <p className="text-sm text-muted-foreground">
+              {sharedByLabel(service.shared.ownerName)} : seule cette personne peut indiquer que c&apos;est payé.
+            </p>
+          ) : (
+            <ActionForm action={markDuePaidAction} hidden={{ dueId: due.id }}>
+              {!manual ? (
+                <p className="text-sm text-muted-foreground">
+                  Déjà payée ? Elle sera marquée réglée tout de suite ; si le fournisseur la montre encore impayée dans 7 jours, nous vous le dirons.
+                </p>
+              ) : null}
+              <SubmitButton variant={manual ? "default" : "outline"} size={manual ? "lg" : "default"} pendingLabel="Un instant…">
+                J&apos;ai payé
+              </SubmitButton>
+            </ActionForm>
+          )}
+          {!manual && !service.shared ? <SharePaymentLink followId={service.followId} dueId={due.id} serviceName={service.providerLabel} /> : null}
         </section>
       ) : null}
 

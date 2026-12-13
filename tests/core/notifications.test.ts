@@ -54,7 +54,9 @@ import {
   inviteContact,
   markDuePaid,
   type ServiceDeps,
+  setContactServices,
   syncAccount,
+  unfollowService,
   unsubscribeContact,
   updateFollow,
 } from "@/core/use-cases";
@@ -788,6 +790,120 @@ describe("rappels par email (WhatsApp en pause, ou personne sans numéro)", () =
       t.at("2026-12-07T07:00:00Z");
       expect(await sendContactInvitations({ ...t.notificationDeps, emailSender: null })).toEqual({ sent: 0, failed: 0 });
       expect(t.emails).toEqual([]);
+    });
+  });
+
+  describe("services choisis pour chaque proche", () => {
+    const MAMAN = "maman@exemple.bj";
+    const KOFFI = "koffi@exemple.bj";
+
+    /** u1 suit SONEB et son loyer, tous deux à payer avant le 10/12 (rappel le 7 à 8 h). */
+    async function twoServices(user: Parameters<typeof soneb>[0] = { email: U1_EMAIL, displayName: "Awa" }) {
+      const t = await soneb(user);
+      const soneb1 = (await t.services.listFollows("u1"))[0]!.id;
+      const loyer = (
+        await addService(t.deps, {
+          userId: "u1",
+          providerCode: "LOYER",
+          fields: { name: "Loyer" },
+          via: "web",
+          schedule: { amount: 50_000, frequency: "monthly", firstDueDate: "2026-12-10" },
+        })
+      ).followId;
+      return { t, soneb1, loyer };
+    }
+    const lastTo = (t: Awaited<ReturnType<typeof soneb>>, to: string) => t.emails.filter((m) => m.to === to && m.subject.startsWith("Rappel des factures"));
+
+    it("chacun reçoit un seul message, avec ses services et eux seuls ; la personne reçoit tout", async () => {
+      const { t, soneb1 } = await twoServices();
+      await inviteContact(t.deps, { userId: "u1", email: MAMAN, label: "Maman", services: [soneb1], via: "web" });
+      await inviteContact(t.deps, { userId: "u1", email: KOFFI, label: "Koffi", via: "web" });
+      await dueSoonAt8(t);
+
+      const [maman, ...more] = lastTo(t, MAMAN);
+      expect(more).toEqual([]);
+      expect(maman!.text).toContain("*SONEB*");
+      expect(maman!.text).not.toMatch(/Loyer|50.000/u);
+      for (const all of [lastTo(t, KOFFI), t.emails.filter((m) => m.to === U1_EMAIL)]) {
+        expect(all).toHaveLength(1);
+        expect(all[0]!.text).toContain("*SONEB*");
+        expect(all[0]!.text).toContain("*Loyer*");
+      }
+      // Le message du proche n'est relié qu'à ses échéances.
+      const toMaman = t.notifications.notifications.find((n) => n.messageText === maman!.text)!;
+      expect(toMaman.payload.dueIds).toHaveLength(1);
+    });
+
+    it("rien à dire sur ses services : aucun message", async () => {
+      const t = await soneb({ email: U1_EMAIL, displayName: "Awa" });
+      const { followId } = await addService(t.deps, {
+        userId: "u1",
+        providerCode: "LOYER",
+        fields: { name: "Loyer" },
+        via: "web",
+        schedule: { amount: 50_000, frequency: "monthly", firstDueDate: "2027-01-28" },
+      });
+      await inviteContact(t.deps, { userId: "u1", email: MAMAN, services: [followId], via: "web" });
+      await dueSoonAt8(t);
+      expect(t.emails.filter((m) => m.to === U1_EMAIL)).toHaveLength(1);
+      expect(lastTo(t, MAMAN)).toEqual([]);
+    });
+
+    it("la personne n'a aucun canal : le proche reçoit ses services ; pour les autres, personne à prévenir", async () => {
+      const { t, soneb1 } = await twoServices({});
+      await inviteContact(t.deps, { userId: "u1", email: MAMAN, services: [soneb1], via: "web" });
+      await dueSoonAt8(t);
+      expect(lastTo(t, MAMAN)).toHaveLength(1);
+      expect(t.emails.some((m) => m.text.includes("*Loyer*"))).toBe(false);
+      const outcomes = new Map(
+        t.services.events.map((e) => [t.services.dues.get(e.dueId)!.type, t.notifications.deliveries.get(`${e.id}:u1`)?.outcome] as const).filter(([, o]) => o),
+      );
+      expect([...outcomes.values()].sort()).toEqual(["no_channel", "sent"]);
+    });
+
+    it("« Tous » comprend un service ajouté plus tard ; avec le choix, non", async () => {
+      const t = await soneb({ email: U1_EMAIL, displayName: "Awa" });
+      const only = (await t.services.listFollows("u1"))[0]!.id;
+      await inviteContact(t.deps, { userId: "u1", email: MAMAN, services: [only], via: "web" });
+      await inviteContact(t.deps, { userId: "u1", email: KOFFI, services: "all", via: "web" });
+      await addService(t.deps, {
+        userId: "u1",
+        providerCode: "LOYER",
+        fields: { name: "Loyer" },
+        via: "web",
+        schedule: { amount: 50_000, frequency: "monthly", firstDueDate: "2026-12-10" },
+      });
+      await dueSoonAt8(t);
+      expect(lastTo(t, MAMAN)[0]!.text).not.toContain("*Loyer*");
+      expect(lastTo(t, KOFFI)[0]!.text).toContain("*Loyer*");
+    });
+
+    it("service retiré du choix après un envoi en échec : le message n'est pas renvoyé au proche", async () => {
+      for (const withdrawn of [true, false]) {
+        const { t, soneb1, loyer } = await twoServices({});
+        const person = await inviteContact(t.deps, { userId: "u1", email: MAMAN, services: [loyer, soneb1], via: "web" });
+        t.at("2026-12-07T06:30:00Z");
+        await produceDailyReminders(t.automation);
+        t.at("2026-12-07T07:00:00Z");
+        await sendContactInvitations(t.notificationDeps);
+        t.failEmails(1);
+        await dispatchNotifications(t.notificationDeps);
+        expect(lastTo(t, MAMAN)).toEqual([]);
+        if (withdrawn) await setContactServices(t.deps, { userId: "u1", personId: person.id, services: [soneb1], via: "web" });
+        t.advance(QUARTER);
+        await dispatchNotifications(t.notificationDeps);
+        expect(lastTo(t, MAMAN)).toHaveLength(withdrawn ? 0 : 1);
+      }
+    });
+
+    it("service supprimé : il disparaît du choix du proche, qui ne repasse pas à « tous »", async () => {
+      const { t, soneb1, loyer } = await twoServices();
+      await inviteContact(t.deps, { userId: "u1", email: MAMAN, services: [loyer], via: "web" });
+      await unfollowService(t.deps, { userId: "u1", followId: loyer, via: "web" });
+      expect(soneb1).toBeTruthy();
+      expect((await t.services.listContacts("u1"))[0]).toMatchObject({ allServices: false, followIds: [] });
+      await dueSoonAt8(t);
+      expect(lastTo(t, MAMAN)).toEqual([]);
     });
   });
 

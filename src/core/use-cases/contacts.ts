@@ -14,14 +14,35 @@
  * Un refus reste enregistré (pas de réinvitation par la même personne, même après l'avoir
  * retirée de sa liste) ; un STOP vaut pour TOUT le monde : plus rien vers ce numéro ou
  * cette adresse. C'est au destinataire de revenir s'il change d'avis.
+ *
+ * Services (étape 9 bis, partie 1) : un proche reçoit les rappels de TOUS les services, ceux
+ * ajoutés plus tard compris, ou seulement de ceux que la personne a choisis. Le choix vaut pour
+ * tous ses moyens (email et WhatsApp), et s'applique aussi aux messages pas encore partis.
+ *
+ * Accès dans l'app (partie 2, sharing.ts) : si la personne l'ouvre, un proche qui a un compte Kpoda
+ * peut voir ces MÊMES services, en lecture seule, après son accord. Il est alors prévenu par son
+ * compte, plus par la liste des proches : jamais deux fois le même rappel.
  */
 import { track } from "../analytics";
 import { maskEmail, normalizeEmail } from "../auth/identity";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { isAllowedPhoneCountry, maskPhone, normalizePhone } from "../format/phone";
 import { enforce, recordAudit } from "../security";
-import { cleanLabel } from "./services";
-import { type ContactChannel, type ContactRecord, type ContactStatus, DEFAULT_LIMITS, type ServiceDeps, type Via } from "./types";
+import { cleanLabel, serviceName } from "./services";
+import { muteSharedServices, reconcileViewer } from "./sharing";
+import { loadAccount } from "./sync";
+import {
+  type ContactChannel,
+  type ContactRecord,
+  type ContactServices,
+  type ContactStatus,
+  DEFAULT_LIMITS,
+  personKey,
+  type ServiceDeps,
+  type ShareRecord,
+  type ShareStatus,
+  type Via,
+} from "./types";
 
 export type ContactWay = {
   /** Identifiant de la ligne (réponse à l'invitation WhatsApp, lien « Ne plus recevoir »). */
@@ -37,10 +58,14 @@ export type ContactView = {
   readonly label: string | null;
   readonly email: ContactWay | null;
   readonly whatsapp: ContactWay | null;
-};
+  /** Peut voir ces services dans son propre compte Kpoda. */
+  readonly appAccess: boolean;
+  /** Sa réponse ; null : il n'a pas encore répondu (ou n'a pas de compte). */
+  readonly share: ShareStatus | null;
+} & ContactServices;
 
-/** Clé du proche auquel appartient une ligne. */
-export const personKey = (c: Pick<ContactRecord, "id" | "personId">) => c.personId ?? c.id;
+/** Choix des services d'un proche : tous, ou ces suivis (Follow.id). */
+export type ServiceChoice = "all" | readonly string[];
 
 const way = (c: ContactRecord): ContactWay => ({
   id: c.id,
@@ -48,11 +73,20 @@ const way = (c: ContactRecord): ContactWay => ({
   status: c.status,
 });
 
-function group(rows: readonly ContactRecord[]): ContactView[] {
+function group(rows: readonly ContactRecord[], shares: readonly ShareRecord[]): ContactView[] {
   const people = new Map<string, ContactView>();
   for (const row of rows) {
     const key = personKey(row);
-    const current = people.get(key) ?? { id: key, label: row.label, email: null, whatsapp: null };
+    const current = people.get(key) ?? {
+      id: key,
+      label: row.label,
+      email: null,
+      whatsapp: null,
+      allServices: row.allServices,
+      followIds: row.followIds,
+      appAccess: row.appAccess,
+      share: shares.find((s) => s.contactId === key)?.status ?? null,
+    };
     const label = current.label ?? row.label;
     people.set(key, row.channel === "email" ? { ...current, label, email: way(row) } : { ...current, label, whatsapp: way(row) });
   }
@@ -74,7 +108,45 @@ function emailOf(deps: ServiceDeps, input: string) {
 }
 
 export async function listContacts(deps: ServiceDeps, input: { userId: string }): Promise<ContactView[]> {
-  return group(await deps.store.listContacts(input.userId));
+  return group(await deps.store.listContacts(input.userId), await deps.store.listSharesGiven(input.userId));
+}
+
+/** Toutes les lignes d'un proche de cette personne. */
+async function requirePerson(deps: ServiceDeps, userId: string, personId: string): Promise<ContactRecord[]> {
+  const rows = (await deps.store.listContacts(userId)).filter((c) => personKey(c) === personId);
+  if (rows.length === 0) throw new NotFoundError(`destinataire ${personId}`);
+  return rows;
+}
+
+/** Services de la personne, à cocher pour un proche. */
+export type ShareableService = { readonly followId: string; readonly name: string; readonly providerCode: string; readonly icon: string };
+
+export async function listShareableServices(deps: ServiceDeps, input: { userId: string }): Promise<ShareableService[]> {
+  const services: ShareableService[] = [];
+  for (const follow of await deps.store.listFollows(input.userId)) {
+    const { account, provider } = await loadAccount(deps, follow.serviceAccountId);
+    services.push({ followId: follow.id, name: serviceName(follow, account, provider), providerCode: provider.code, icon: provider.icon });
+  }
+  return services;
+}
+
+/** Les services que reçoit un proche, en mots : « tous vos services », « Maison, Chez maman ». */
+export function sharedServicesLabel(contact: ContactServices, services: ReadonlyArray<Pick<ShareableService, "followId" | "name">>): string {
+  if (contact.allServices) return "tous vos services";
+  const names = services.filter((s) => contact.followIds.includes(s.followId)).map((s) => s.name);
+  return names.length > 0 ? names.join(", ") : "aucun service pour le moment";
+}
+
+/** Choix vérifié : seulement des services que la personne suit, et au moins un. */
+async function parseServices(deps: ServiceDeps, userId: string, choice: ServiceChoice): Promise<ContactServices> {
+  if (choice === "all") return { allServices: true, followIds: [] };
+  const followIds = [...new Set(choice)];
+  if (followIds.length === 0) throw new ValidationError("Cochez au moins un service, ou choisissez « Tous mes services ».", "services");
+  const own = new Set((await deps.store.listFollows(userId)).map((f) => f.id));
+  const foreign = followIds.find((id) => !own.has(id));
+  // Suivi d'un autre compte, ou supprimé entre-temps : même réponse.
+  if (foreign) throw new NotFoundError(`suivi ${foreign}`);
+  return { allServices: false, followIds };
 }
 
 const REFUSED_MESSAGE = {
@@ -93,7 +165,17 @@ const DUPLICATE_MESSAGE = {
  */
 export async function inviteContact(
   deps: ServiceDeps,
-  input: { userId: string; email?: string | null; phone?: string | null; label?: string | null; via: Via },
+  input: {
+    userId: string;
+    email?: string | null;
+    phone?: string | null;
+    label?: string | null;
+    /** Par défaut : tous les services. */
+    services?: ServiceChoice;
+    /** Peut aussi les voir dans son compte Kpoda (lecture seule). Par défaut : non. */
+    appAccess?: boolean;
+    via: Via;
+  },
 ): Promise<ContactView> {
   const ways = [
     input.email?.trim() ? emailOf(deps, input.email) : null,
@@ -101,6 +183,7 @@ export async function inviteContact(
   ].filter((w) => w !== null);
   if (ways.length === 0) throw new ValidationError("Indiquez son email ou son numéro WhatsApp.", "email");
   const label = cleanLabel(input.label);
+  const services = await parseServices(deps, input.userId, input.services ?? "all");
   const now = deps.now();
 
   for (const w of ways) {
@@ -123,7 +206,7 @@ export async function inviteContact(
   for (const w of ways) {
     const personId = created[0]?.id ?? null;
     created.push(
-      await deps.store.createContact({ userId: input.userId, channel: w.channel, personId, address: w.address, addressHash: w.hash, label }, now),
+      await deps.store.createContact({ userId: input.userId, channel: w.channel, personId, address: w.address, addressHash: w.hash, label, appAccess: input.appAccess === true, ...services }, now),
     );
   }
   const key = personKey(created[0]!);
@@ -140,7 +223,96 @@ export async function inviteContact(
     { via: input.via, channels: created.map((c) => c.channel) },
     { source: input.via, userId: input.userId, now },
   );
-  return group(created)[0]!;
+  return group(created, [])[0]!;
+}
+
+/**
+ * Change les services d'un proche (tous ses moyens à la fois) : ceux de ses rappels, et ceux qu'il
+ * voit dans son compte s'il a accepté le partage.
+ */
+export async function setContactServices(
+  deps: ServiceDeps,
+  input: {
+    userId: string;
+    personId: string;
+    services: ServiceChoice;
+    /** Absent : inchangé. */
+    appAccess?: boolean;
+    via: Via;
+  },
+): Promise<ContactView> {
+  const rows = await requirePerson(deps, input.userId, input.personId);
+  const services = await parseServices(deps, input.userId, input.services);
+  await deps.store.setContactServices(rows.map((r) => r.id), services);
+  const before = rows[0]!.appAccess;
+  const appAccess = input.appAccess ?? before;
+  if (appAccess !== before) await changeAccess(deps, { ...input, appAccess }, rows);
+  else {
+    const share = await shareOf(deps, input.userId, input.personId);
+    if (share?.status === "accepted") await reconcileViewer(deps, share.viewerId);
+  }
+  await recordAudit(deps.audit, {
+    action: "contact.services",
+    actorType: "user",
+    actorId: input.userId,
+    targetType: "contact",
+    targetId: input.personId,
+  });
+  await track(
+    deps.analytics,
+    "contact.services_changed",
+    { via: input.via, all: services.allServices, count: services.followIds.length },
+    { source: input.via, userId: input.userId, now: deps.now() },
+  );
+  return group(
+    rows.map((r) => ({ ...r, ...services, appAccess })),
+    await deps.store.listSharesGiven(input.userId),
+  )[0]!;
+}
+
+async function shareOf(deps: ServiceDeps, userId: string, personId: string): Promise<ShareRecord | null> {
+  return (await deps.store.listSharesGiven(userId)).find((s) => s.contactId === personId) ?? null;
+}
+
+/** Termine un partage : les suivis du proche disparaissent avec lui. */
+async function endShare(deps: ServiceDeps, share: ShareRecord): Promise<void> {
+  await deps.store.deleteShare(share.id);
+  await reconcileViewer(deps, share.viewerId); // un autre proche partage peut-être le même compteur
+}
+
+async function changeAccess(
+  deps: ServiceDeps,
+  input: { userId: string; personId: string; appAccess: boolean; via: Via },
+  rows: readonly ContactRecord[],
+): Promise<void> {
+  await deps.store.setContactAccess(rows.map((r) => r.id), input.appAccess);
+  const share = await shareOf(deps, input.userId, input.personId);
+  // Fermé : perdu tout de suite ; rouvert plus tard, son accord sera redemandé.
+  // Un refus ou un départ reste enregistré : fermer puis rouvrir ne le sollicite pas à nouveau.
+  if (!input.appAccess && share?.status === "accepted") await endShare(deps, share);
+  await recordAudit(deps.audit, {
+    action: "contact.access",
+    actorType: "user",
+    actorId: input.userId,
+    targetType: "contact",
+    targetId: input.personId,
+    metadata: { open: input.appAccess },
+  });
+  await track(
+    deps.analytics,
+    "contact.access_changed",
+    { via: input.via, open: input.appAccess },
+    { source: input.via, userId: input.userId, now: deps.now() },
+  );
+}
+
+/** Ouvre ou ferme l'accès d'un proche dans l'app. */
+export async function setContactAccess(
+  deps: ServiceDeps,
+  input: { userId: string; personId: string; appAccess: boolean; via: Via },
+): Promise<void> {
+  const rows = await requirePerson(deps, input.userId, input.personId);
+  if (rows[0]!.appAccess !== input.appAccess) await changeAccess(deps, input, rows);
 }
 
 /**
@@ -170,20 +342,23 @@ export async function stopContact(deps: ServiceDeps, input: { senderPhone: strin
 }
 
 async function stopAddress(deps: ServiceDeps, hash: string, source: "whatsapp" | "web"): Promise<{ stopped: number }> {
-  const ids = (await deps.store.listContactsByAddress(hash))
-    .filter((c) => c.status === "PENDING" || c.status === "ACTIVE")
-    .map((c) => c.id);
+  const rows = (await deps.store.listContactsByAddress(hash)).filter((c) => c.status === "PENDING" || c.status === "ACTIVE");
+  const ids = rows.map((c) => c.id);
   if (ids.length === 0) return { stopped: 0 };
   const now = deps.now();
   await deps.store.setContactStatus(ids, "STOPPED", null);
+  // Ce proche a un compte et voit ces services : ils ne l'alertent plus non plus par son compte.
+  await muteSharedServices(deps, rows);
   await track(deps.analytics, "contact.stopped", {}, { source, now });
   return { stopped: ids.length };
 }
 
 /** Retire un proche (tous ses moyens). Un refus reste affiché : sinon, retirer puis réinviter le contournerait. */
 export async function removeContact(deps: ServiceDeps, input: { userId: string; personId: string; via: Via }): Promise<void> {
-  const rows = (await deps.store.listContacts(input.userId)).filter((c) => personKey(c) === input.personId);
-  if (rows.length === 0) throw new NotFoundError(`destinataire ${input.personId}`);
+  const rows = await requirePerson(deps, input.userId, input.personId);
+  // Son accès dans l'app s'arrête d'abord, même si un refus doit rester affiché ensuite.
+  const share = await shareOf(deps, input.userId, input.personId);
+  if (share) await endShare(deps, share);
   const removable = rows.filter((c) => c.status === "PENDING" || c.status === "ACTIVE");
   if (removable.length === 0) {
     throw new ConflictError(
@@ -192,6 +367,15 @@ export async function removeContact(deps: ServiceDeps, input: { userId: string; 
     );
   }
   for (const row of removable) await deps.store.deleteContact(row.id);
+  const refused = rows.filter((c) => !removable.includes(c)).map((c) => c.id);
+  if (refused.length > 0) await deps.store.setContactAccess(refused, false);
+  await recordAudit(deps.audit, {
+    action: "contact.remove",
+    actorType: "user",
+    actorId: input.userId,
+    targetType: "contact",
+    targetId: input.personId,
+  });
   await track(deps.analytics, "contact.removed", { status: removable[0]!.status }, { source: input.via, userId: input.userId, now: deps.now() });
 }
 

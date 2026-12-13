@@ -48,7 +48,8 @@ Matrice détaillée des permissions : `src/core/security/permissions.ts`, testé
 - **Fiche client** :
   - profil et consentements ;
   - services suivis et état des synchronisations ;
-  - destinataires ;
+  - destinataires, les services qu'ils reçoivent (tous, ou combien) et leur réponse au partage (accepté, refusé, quitté) ;
+  - partages reçus d'autres clients ; un service reçu est marqué « lecture seule, partagé par … » ;
   - notifications envoyées et leurs statuts ;
   - conversation WhatsApp ;
   - tickets ;

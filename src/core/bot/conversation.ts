@@ -39,8 +39,9 @@ import {
   refreshStaleAccounts,
   serviceView,
   type ServiceView,
+  sharedByLabel,
 } from "../use-cases";
-import { ACCOUNT_FREE_TEXT_STATES, accountChoice, accountFlow, accountMain, type AccountStep } from "./account-flows";
+import { ACCOUNT_FREE_TEXT_STATES, accountChoice, accountFlow, accountMain, type AccountStep, shareOfferReplies } from "./account-flows";
 import { BACK_BUTTONS, done, list, menuReply, type Step, text, type Turn, withButtons } from "./replies";
 import { isCancel, MAIN_IDS, type MainIntent, mainIntentOf, normalizeText } from "./router";
 import { BOT_COPY, FREQUENCY_LABELS } from "./texts";
@@ -225,9 +226,9 @@ async function nameStep(t: Turn, userId: string): Promise<Step> {
 async function runMain(t: Turn, userId: string, intent: MainIntent): Promise<AccountStep> {
   switch (intent) {
     case "menu":
-      return done([menuReply(BOT_COPY.greeting(t.user?.displayName ?? null))]);
+      return done([menuReply(BOT_COPY.greeting(t.user?.displayName ?? null)), ...(await shareOfferReplies(t, userId))]);
     case "bills":
-      return done(await billsReplies(t, userId, { refresh: true }));
+      return done([...(await billsReplies(t, userId, { refresh: true })), ...(await shareOfferReplies(t, userId))]);
     case "refresh":
       return done(await refreshReplies(t, userId));
     case "add":
@@ -262,11 +263,15 @@ async function choiceStep(t: Turn, userId: string): Promise<Step | null> {
 
 // ───────────────────────────── Mes factures ─────────────────────────────
 
-/** Services du compte, sans compter une consultation (statistiques) : pour Payer et « J'ai payé ». */
-async function loadServices(t: Turn, userId: string): Promise<ServiceView[]> {
+/**
+ * Services du compte, sans compter une consultation (statistiques) : pour Payer et « J'ai payé ».
+ * `shared` : aussi ceux partagés par des proches (on peut les payer, jamais les déclarer payés).
+ */
+async function loadServices(t: Turn, userId: string, options: { shared?: boolean } = {}): Promise<ServiceView[]> {
   const deps = t.deps.services;
   const views: ServiceView[] = [];
-  for (const follow of await deps.store.listFollows(userId)) {
+  const follows = [...(await deps.store.listFollows(userId)), ...(options.shared ? await deps.store.listSharedFollows(userId) : [])];
+  for (const follow of follows) {
     const { account, provider } = await loadAccount(deps, follow.serviceAccountId);
     views.push(serviceView(follow, account, provider, await deps.store.listDues(account.id), t.now));
   }
@@ -288,11 +293,22 @@ function serviceLine(s: ServiceView, now: Date): string {
   return s.providerUnavailable ? `${line} (vérification en attente)` : line;
 }
 
+/** « Partagé par Awa (lecture seule) », puis ses services. */
+function sharedBlocks(shared: readonly ServiceView[], now: Date): string[] {
+  const groups = new Map<string, ServiceView[]>();
+  for (const s of shared) {
+    const key = s.shared?.shareId ?? "";
+    groups.set(key, [...(groups.get(key) ?? []), s]);
+  }
+  return [...groups.values()].map((views) => [BOT_COPY.sharedTitle(views[0]!.shared?.ownerName ?? null), ...views.map((s) => serviceLine(s, now))].join("\n"));
+}
+
 async function billsReplies(t: Turn, userId: string, options: { refresh?: boolean } = {}): Promise<BotReply[]> {
   // « Mes factures » : ce qui date de plus d'une heure est revérifié d'abord (comme à l'ouverture du site).
   if (options.refresh) await refreshStaleAccounts(t.deps.services, { userId, via: "whatsapp" });
   const summary = await getSummary(t.deps.services, { userId, via: "whatsapp" });
-  if (summary.services.length === 0) {
+  const shared = sharedBlocks(summary.shared, t.now);
+  if (summary.services.length === 0 && shared.length === 0) {
     return withButtons(BOT_COPY.noServices, [
       { id: MAIN_IDS.add, title: "➕ Ajouter" },
       { id: MAIN_IDS.menu, title: BOT_COPY.menu },
@@ -300,10 +316,15 @@ async function billsReplies(t: Turn, userId: string, options: { refresh?: boolea
   }
   const lines = summary.services.map((s) => serviceLine(s, t.now));
   const footer = summary.amountDue > 0 ? BOT_COPY.total(formatFcfa(summary.amountDue)) : BOT_COPY.allPaid;
-  const body = `${BOT_COPY.billsTitle(t.user?.displayName ?? null)}\n\n${lines.join("\n")}\n─────────\n${footer}`;
+  const body = [
+    BOT_COPY.billsTitle(t.user?.displayName ?? null),
+    // Le total ne compte que ses propres services.
+    ...(lines.length > 0 ? [`${lines.join("\n")}\n─────────\n${footer}`] : []),
+    ...shared,
+  ].join("\n\n");
   return withButtons(
     body,
-    summary.amountDue > 0
+    summary.amountDue > 0 || summary.shared.some((s) => s.amountDue > 0 && s.paymentUrl)
       ? [
           { id: MAIN_IDS.pay, title: "💳 Payer" },
           { id: MAIN_IDS.refresh, title: "🔄 Actualiser" },
@@ -323,7 +344,7 @@ async function refreshReplies(t: Turn, userId: string): Promise<BotReply[]> {
   const deps = t.deps.services;
   const problems: string[] = [];
   let checked = 0;
-  for (const follow of await deps.store.listFollows(userId)) {
+  for (const follow of [...(await deps.store.listFollows(userId)), ...(await deps.store.listSharedFollows(userId))]) {
     const { provider } = await loadAccount(deps, follow.serviceAccountId);
     if (!isAutomatic(provider)) continue;
     checked += 1;
@@ -590,10 +611,10 @@ export function parseDueDate(input: string, now: Date): string | null {
 // ───────────────────────────── Payer ─────────────────────────────
 
 async function payReplies(t: Turn, userId: string): Promise<BotReply[]> {
-  const services = await loadServices(t, userId);
+  const services = await loadServices(t, userId, { shared: true });
   const payable = services.filter((s) => s.amountDue > 0 && s.paymentUrl);
   if (payable.length === 0) {
-    const manualOpen = services.some((s) => s.openDues.length > 0);
+    const manualOpen = services.some((s) => !s.shared && s.openDues.length > 0);
     return manualOpen
       ? withButtons(BOT_COPY.payManual, [
           { id: MAIN_IDS.paid, title: "✅ J'ai payé" },
@@ -606,18 +627,23 @@ async function payReplies(t: Turn, userId: string): Promise<BotReply[]> {
     list(
       BOT_COPY.choosePay,
       BOT_COPY.chooseButton,
-      payable.map((s) => ({ id: CHOICE.pay(s.followId), title: `${s.icon} ${s.name}`, description: formatFcfa(s.amountDue) })),
+      payable.slice(0, 10).map((s) => ({
+        id: CHOICE.pay(s.followId),
+        title: `${s.icon} ${s.name}`,
+        description: s.shared ? `${formatFcfa(s.amountDue)} · ${sharedByLabel(s.shared.ownerName).toLowerCase()}` : formatFcfa(s.amountDue),
+      })),
     ),
   ];
 }
 
 async function payLinkReplies(t: Turn, userId: string, followId: string, loaded?: ServiceView[]): Promise<BotReply[]> {
-  const service = (loaded ?? (await loadServices(t, userId))).find((s) => s.followId === followId);
+  const service = (loaded ?? (await loadServices(t, userId, { shared: true }))).find((s) => s.followId === followId);
   if (!service) throw new NotFoundError(`service ${followId}`);
   const { token } = await createPaymentLink(t.deps.services, { userId, followId });
   const url = `${t.deps.appUrl}/p/${token}`;
-  return withButtons(`${BOT_COPY.payLink(service.name, formatFcfa(service.amountDue), url)}\n\n${BOT_COPY.afterPay}`, [
-    { id: MAIN_IDS.paid, title: "✅ J'ai payé" },
+  // Service partagé : la personne à qui il est dira elle-même qu'il est payé.
+  return withButtons(`${BOT_COPY.payLink(service.name, formatFcfa(service.amountDue), url)}\n\n${service.shared ? BOT_COPY.afterPayShared : BOT_COPY.afterPay}`, [
+    ...(service.shared ? [] : [{ id: MAIN_IDS.paid, title: "✅ J'ai payé" }]),
     ...BACK_BUTTONS,
   ]);
 }
