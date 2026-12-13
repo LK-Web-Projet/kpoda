@@ -40,6 +40,7 @@ export async function exportUserData(userId: string, now: Date) {
       signupChannel: true,
       createdAt: true,
       onboardedAt: true,
+      inboxSeenAt: true,
     },
   });
   if (!user) throw new Error("Compte introuvable");
@@ -206,6 +207,7 @@ export async function deleteUserAccount(userId: string, now: Date): Promise<{ se
         householdType: null,
         acquisitionSource: null,
         referralCode: null,
+        inboxSeenAt: null,
         status: "deleted",
         deletedAt: now,
       },

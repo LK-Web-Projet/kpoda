@@ -7,29 +7,12 @@
  * - `sender` : WhatsApp Cloud API, ou la boîte d'envoi du simulateur en développement ;
  * - `emailSender` : Brevo, quand WhatsApp n'est pas possible pour la personne.
  */
-import type { DueEventType, DueStatus, EventSnapshot, SettledBy } from "../engines/types";
-import type { DueType } from "../providers/contract";
-import type { ContactServices, FollowRecord, ServiceDeps } from "../use-cases/types";
+import type { ContactServices, DueNews, FollowRecord, ServiceDeps } from "../use-cases/types";
 import type { SummaryReport } from "./summary-report";
 import type { TemplateMessage } from "./templates";
 
 /** Événement d'échéance pas encore traité pour tous ses suiveurs (DueEvent.notifiedAt vide). */
-export type PendingEvent = {
-  readonly id: string;
-  readonly type: DueEventType;
-  readonly occurredAt: Date;
-  readonly after: EventSnapshot | null;
-  readonly due: {
-    readonly id: string;
-    readonly serviceAccountId: string;
-    readonly type: DueType;
-    readonly status: DueStatus;
-    readonly title: string | null;
-    readonly amount: number | null;
-    readonly balance: number | null;
-    readonly dueDate: Date | null;
-    readonly settledBy: SettledBy | null;
-  };
+export type PendingEvent = DueNews & {
   /** Personnes déjà traitées pour cet événement (EventDelivery). */
   readonly deliveredTo: readonly string[];
 };

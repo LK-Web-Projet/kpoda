@@ -14,7 +14,7 @@
  * Étape 8 : ces textes deviendront les modèles soumis à Meta (nouvelle_facture,
  * echeance_proche, facture_reglee, resume_pret…), obligatoires pour écrire en premier.
  */
-import type { DueEventType } from "../engines/types";
+import { type DueEventType, type DueStatus, isOpen } from "../engines/types";
 import { calendarDaysFrom, DEFAULT_TIMEZONE, DUE_DATE_PENDING, formatFcfa, formatFullDate, formatMonthYear } from "../format";
 import type { NotificationType } from "../profile";
 import type { DueType } from "../providers/contract";
@@ -78,6 +78,21 @@ export const ACTION_EVENTS: ReadonlySet<DueEventType> = new Set([
   "reopened",
   "partially_paid",
 ]);
+
+/** L'événement dit-il encore vrai, vu l'état actuel de l'échéance ? (facture réglée, abonnement renouvelé entre-temps : non) */
+export function isStillTrue(type: DueEventType, status: DueStatus): boolean {
+  if (ACTION_EVENTS.has(type)) return isOpen(status);
+  if (type === "settled") return !isOpen(status);
+  return type !== "expired" || status === "EXPIRED";
+}
+
+/**
+ * À l'ajout d'un service, ses factures déjà là ne sont pas des nouvelles : la personne vient de les voir.
+ * Seul compte ce qui arrive ensuite.
+ */
+export const FOLLOW_GRACE_MS = 2 * 60_000;
+export const isNewsFor = (event: { readonly occurredAt: Date }, follow: { readonly createdAt: Date }) =>
+  event.occurredAt.getTime() >= follow.createdAt.getTime() + FOLLOW_GRACE_MS;
 
 /** Ordre d'affichage : le plus urgent d'abord. */
 const PRIORITY: Record<DueEventType, number> = {

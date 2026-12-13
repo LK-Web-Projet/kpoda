@@ -2,6 +2,7 @@ import { Info } from "lucide-react";
 import type { ReactNode } from "react";
 import { Suspense } from "react";
 import { BottomNav, TopNav } from "@/components/kpoda/app-nav";
+import { NotificationBell } from "@/components/kpoda/notification-bell";
 import { OpenRefresh } from "@/components/kpoda/open-refresh";
 import { SkipLink } from "@/components/kpoda/skip-link";
 import { Wordmark } from "@/components/kpoda/wordmark";
@@ -16,6 +17,7 @@ import { currentSettings } from "@/server/ops/settings";
  * Le contenu n'est rendu qu'une fois la session vérifiée (et les conditions acceptées).
  * Ce contrôle s'ajoute à celui de chaque page et de chaque action : il ne le remplace pas.
  *
+ * À droite de l'en-tête, la cloche : ses nouvelles, sur toutes les pages (/notifications).
  * En haut, le message de l'équipe s'il y en a un (back-office, Réglages).
  * Au chargement, <OpenRefresh /> revérifie les factures qui datent de plus d'une heure.
  */
@@ -26,7 +28,10 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/80">
         <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between gap-4 px-4 md:h-16 md:max-w-5xl">
           <Wordmark href="/accueil" />
-          <TopNav className="hidden md:block" />
+          <div className="flex items-center gap-1">
+            <TopNav className="hidden md:block" />
+            <NotificationBell />
+          </div>
         </div>
       </header>
       <main id="contenu" className="mx-auto w-full max-w-3xl flex-1 px-4 pt-4 pb-28 md:pb-10">

@@ -13,8 +13,8 @@
 import type { Tracker } from "../analytics";
 import type { SyncCycleStats } from "../engines/circuit-breaker";
 import type { ManualScheduleInput } from "../engines/manual";
-import type { DueEventType, EngineResult, EventSnapshot, LocalDue } from "../engines/types";
-import type { Identifiers, ProviderContext, ProviderDefinition } from "../providers/contract";
+import type { DueEventType, DueStatus, EngineResult, EventSnapshot, LocalDue, SettledBy } from "../engines/types";
+import type { DueType, Identifiers, ProviderContext, ProviderDefinition } from "../providers/contract";
 import type { AuditStore, RateLimitStore } from "../security";
 
 export type Via = "web" | "whatsapp";
@@ -158,6 +158,25 @@ export type DueEventRecord = {
   readonly occurredAt: Date;
 };
 
+/** Événement avec l'état ACTUEL de son échéance (cloche, messages). */
+export type DueNews = {
+  readonly id: string;
+  readonly type: DueEventType;
+  readonly occurredAt: Date;
+  readonly after: EventSnapshot | null;
+  readonly due: {
+    readonly id: string;
+    readonly serviceAccountId: string;
+    readonly type: DueType;
+    readonly status: DueStatus;
+    readonly title: string | null;
+    readonly amount: number | null;
+    readonly balance: number | null;
+    readonly dueDate: Date | null;
+    readonly settledBy: SettledBy | null;
+  };
+};
+
 export type PaymentLinkRecord = {
   /** Empreinte du jeton : le jeton lui-même n'est jamais stocké. */
   readonly tokenHash: string;
@@ -228,6 +247,14 @@ export interface ServiceStore {
   getDue(id: string): Promise<(LocalDue & { readonly serviceAccountId: string; readonly periodEnd: Date | null }) | null>;
   /** Chronologie d'une échéance, de la plus ancienne à la plus récente. */
   listDueEvents(dueId: string): Promise<DueEventRecord[]>;
+  /** Événements de ces comptes depuis `since`, du plus récent au plus ancien. */
+  listNews(accountIds: readonly string[], since: Date, limit: number): Promise<DueNews[]>;
+
+  // ── Cloche ──
+  /** Dernière ouverture des notifications ; null : jamais. */
+  inboxSeenAt(userId: string): Promise<Date | null>;
+  /** N'avance que vers l'avant. */
+  markInboxSeen(userId: string, at: Date): Promise<void>;
   /**
    * Applique un résultat de moteur EN UNE TRANSACTION : créations, mises à jour, événements
    * (un événement dont la dedupeKey existe déjà est ignoré), et en même temps la mise à jour

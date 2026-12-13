@@ -67,6 +67,8 @@ export const RATE_LIMITS = {
   manualRefreshPerAccount: { limit: 1, windowMs: 10 * MINUTE },
   // Actualisation à l'ouverture de l'app : des rechargements répétés n'appellent pas le fournisseur.
   openRefreshPerAccount: { limit: 1, windowMs: 10 * MINUTE },
+  // Échéances et rappels du jour préparés à l'ouverture de l'app (cloche), en plus du travail planifié.
+  openRemindersPerUser: { limit: 1, windowMs: HOUR },
   botMessagesPerPhoneMinute: { limit: 30, windowMs: MINUTE },
   serverActionsPerSessionMinute: { limit: 60, windowMs: MINUTE },
   // Alertes à l'équipe (worker) : une par heure et par sujet, pas de rafale.

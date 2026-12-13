@@ -10,6 +10,7 @@ import {
   DuplicateFollowError,
   DuplicateShareError,
   type DueEventRecord,
+  type DueNews,
   type FollowRecord,
   type PaymentLinkRecord,
   type ScheduleRecord,
@@ -40,6 +41,8 @@ export type MemoryServiceStore = ServiceStore & {
   readonly follows: Map<string, FollowRecord>;
   readonly dues: Map<string, MemoryDue>;
   readonly events: MemoryDueEvent[];
+  /** L'événement avec l'état actuel de son échéance ; vide si elle n'existe plus. */
+  newsOf(event: MemoryDueEvent): DueNews[];
   readonly schedules: Map<string, ScheduleRecord>;
   readonly syncRuns: Array<SyncRunInput & { serviceAccountId: string }>;
   readonly contacts: Map<string, ContactRecord>;
@@ -66,6 +69,8 @@ export function createMemoryServiceStore(): MemoryServiceStore {
   const closedProviders = new Set<string>();
   const shares = new Map<string, Omit<ShareRecord, "ownerName">>();
   const people = new Map<string, { displayName: string | null; email: string | null; phone: string | null }>();
+
+  const inboxSeen = new Map<string, Date>();
 
   const nameOf = (userId: string) => people.get(userId)?.displayName ?? null;
   /** Comme en base : le nom d'un service partagé est celui que lui donne la personne qui partage, relu à chaque fois. */
@@ -116,11 +121,19 @@ export function createMemoryServiceStore(): MemoryServiceStore {
     };
   }
 
+  const newsOf = (e: MemoryDueEvent): DueNews[] => {
+    const due = dues.get(e.dueId);
+    if (!due) return [];
+    const { id, serviceAccountId, type, status, title, amount, balance, dueDate, settledBy } = due;
+    return [{ id: e.id, type: e.type, occurredAt: e.occurredAt, after: e.after, due: { id, serviceAccountId, type, status, title, amount, balance, dueDate, settledBy } }];
+  };
+
   return {
     accounts,
     follows,
     dues,
     events,
+    newsOf,
     schedules,
     syncRuns,
     contacts,
@@ -251,6 +264,21 @@ export function createMemoryServiceStore(): MemoryServiceStore {
       return events
         .filter((e) => e.dueId === dueId)
         .map(({ id, type, before, after, occurredAt }) => ({ id, type, before, after, occurredAt }));
+    },
+    async listNews(accountIds, since, limit) {
+      return events
+        .filter((e) => e.occurredAt >= since && accountIds.includes(dues.get(e.dueId)?.serviceAccountId ?? ""))
+        .reverse() // ajoutés dans l'ordre : le plus récent d'abord, même à la même seconde
+        .sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime())
+        .slice(0, limit)
+        .flatMap(newsOf);
+    },
+    async inboxSeenAt(userId) {
+      return inboxSeen.get(userId) ?? null;
+    },
+    async markInboxSeen(userId, at) {
+      const seen = inboxSeen.get(userId);
+      if (!seen || seen < at) inboxSeen.set(userId, at);
     },
     async applyChanges(accountId, result: EngineResult, extra, now) {
       // En mémoire, « une transaction » = tout appliquer d'un bloc, sans await intermédiaire.

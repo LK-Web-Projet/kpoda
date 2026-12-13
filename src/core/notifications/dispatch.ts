@@ -37,6 +37,8 @@ import {
   contactMessage,
   emailSubject,
   followSwitchFor,
+  isNewsFor,
+  isStillTrue,
   type MessageLine,
   preferenceFor,
   sortLines,
@@ -58,8 +60,6 @@ import {
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
-/** Un événement créé moins de 2 minutes après le début du suivi est connu de la personne. */
-export const FOLLOW_GRACE_MS = 2 * MINUTE_MS;
 /** Au-delà de 3 jours, un événement n'est plus envoyé (pas de message périmé après une panne). */
 export const STALE_AFTER_MS = 3 * DAY_MS;
 export const MAX_SEND_ATTEMPTS = 3;
@@ -76,9 +76,6 @@ export type DispatchReport = {
 
 /** Ce proche reçoit-il ce service ? Jamais un service que la personne reçoit elle-même en partage. */
 const contactGets = (contact: ContactServices, follow: FollowRecord) => follow.role === "owner" && contactReceives(contact, follow.id);
-
-const isEligible = (event: PendingEvent, follow: FollowRecord) =>
-  event.occurredAt.getTime() >= follow.createdAt.getTime() + FOLLOW_GRACE_MS;
 
 /** Type principal d'un message : celui de sa ligne la plus importante ; null s'il n'a rien à dire. */
 function mainTypeOf(lines: readonly MessageLine[]): string | null {
@@ -163,9 +160,8 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
     if (!recipient?.active || !resolved) return { outcome: "no_channel" };
     const preference = preferenceFor(event.type, event.due.type);
     if (now.getTime() - event.occurredAt.getTime() > STALE_AFTER_MS) return { outcome: "stale" };
-    if (ACTION_EVENTS.has(event.type) && !isOpen(event.due.status)) return { outcome: "stale" };
-    // Renouvelé entre-temps : « expiré » n'est plus vrai.
-    if (event.type === "expired" && event.due.status !== "EXPIRED") return { outcome: "stale" };
+    // Réglée, rouverte ou renouvelée entre-temps : ce n'est plus vrai.
+    if (!isStillTrue(event.type, event.due.status)) return { outcome: "stale" };
     if (event.type === "settled" && event.due.settledBy === "user") return { outcome: "self" };
     if (event.type === "settled" && (await settledHeld(resolved.account.providerCode))) return { outcome: "wait" };
     if (follow.muted) return { outcome: "muted" };
@@ -187,7 +183,7 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
   const eventsByUser = new Map<string, Array<{ event: PendingEvent; follow: FollowRecord }>>();
   for (const event of events) {
     for (const follow of followsByAccount.get(event.due.serviceAccountId) ?? []) {
-      if (!isEligible(event, follow) || event.deliveredTo.includes(follow.userId)) continue;
+      if (!isNewsFor(event, follow) || event.deliveredTo.includes(follow.userId)) continue;
       const list = eventsByUser.get(follow.userId) ?? [];
       list.push({ event, follow });
       eventsByUser.set(follow.userId, list);
@@ -339,7 +335,7 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
   const completed = events
     .filter((event) =>
       (followsByAccount.get(event.due.serviceAccountId) ?? [])
-        .filter((f) => isEligible(event, f))
+        .filter((f) => isNewsFor(event, f))
         .every((f) => handled.has(`${event.id}:${f.userId}`)),
     )
     .map((e) => e.id);

@@ -37,9 +37,39 @@
 
 ## Journal
 
+### 2026-12-13 · Étape 9 quater, partie 1 : la cloche des notifications
+**Type** : Fonctionnalité · Données · Documentation
+**Commit** : non commité
+
+**Quoi** : une cloche en haut à droite, sur toutes les pages, avec le nombre de nouvelles.
+- Page « Notifications » : nouvelle facture, date limite proche, retard, facture réglée, abonnement, partages avec les proches, sur 30 jours. Un clic ouvre la facture (`src/core/use-cases/inbox.ts`, `src/app/(app)/notifications/page.tsx`).
+- Une facture = une seule ligne, écrite d'après son état du jour. Réglée, ses rappels disparaissent.
+- Mêmes choix que pour les messages : Réglages, cases du service, sourdine.
+- La pastille s'efface à l'ouverture de la liste. Un partage proposé reste compté jusqu'à la réponse.
+- À l'ouverture de l'application, les échéances et rappels du jour sont préparés (une fois par heure au plus) : la cloche marche sans le worker.
+- Réglages, « Mes rappels » : la liste des types vaut aussi pour la cloche. Question ajoutée à l'aide.
+- Plan des trois parties ajouté à `documentation/pipeline.md` (étape 9 quater), décision D17 dans `documentation/idéé.md`.
+
+**Pourquoi** : voir ce qui arrive directement dans Kpoda, sans dépendre de l'email, de WhatsApp ni du worker.
+
+**Choix retenus** :
+- Rien n'est recopié : la cloche lit les événements déjà enregistrés des factures. Seule la date de la dernière ouverture est gardée (`User.inboxSeenAt`).
+- Les factures déjà là quand on ajoute un service ne sont pas des nouvelles.
+- « J'ai payé » par la personne elle-même ne lui est pas signalé ; ses proches voient « marquée comme payée ».
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Deux nouvelles de la même vérification : la facture réglée passait avant celle à payer | Même heure, ordre laissé au hasard | À heure égale, ce qui reste à payer passe d'abord |
+| Un message « facture réglée » pouvait partir alors que la facture était de nouveau à payer | L'envoi ne revérifiait pas ce cas | Règle commune à la cloche et aux messages (`isStillTrue`) |
+
+**Vérifié** : 498 tests (dont 12 nouveaux), types, lint, build de production ; migration sur une base jetable, sans écart avec le schéma ; dans Chrome, sur téléphone, tablette et ordinateur : pastille, liste, ouverture d'une facture, pastille effacée. Deux comptes servis en même temps : aucun mélange entre leurs listes.
+**Migration** : `20261213220000_cloche` (une colonne ajoutée), à appliquer à la base hébergée **avant** le déploiement.
+**Reste à faire** : partie 2 (réveil automatique sans worker), partie 3 (notifications sur le téléphone).
+
 ### 2026-12-13 · Kpoda s'installe comme une application (PWA)
 **Type** : Fonctionnalité · Design
-**Commit** : non commité
+**Commit** : `4cefb03` – add: Kpoda installable (PWA), et tables réservées à l'application
 
 **Quoi** : Kpoda s'installe depuis Chrome, Edge ou Safari, sur téléphone et ordinateur, et s'ouvre depuis son icône, sans barre de navigateur.
 - Manifeste `src/app/manifest.ts` : nom, icônes, écran d'ouverture, raccourcis (appui long).
@@ -66,7 +96,7 @@
 
 ### 2026-12-13 · Base de données : tables réservées à l'application
 **Type** : Sécurité · Données
-**Commit** : non commité
+**Commit** : `4cefb03` – add: Kpoda installable (PWA), et tables réservées à l'application
 
 **Quoi** : migration `20261213200000_tables_reservees_a_application` : protection par ligne sur toutes les tables, et aucun droit pour les rôles de l'API automatique de l'hébergeur. Les tables des prochaines migrations sont fermées d'office. Nouveau contrôle dans `pnpm db:check-security`.
 **Pourquoi** : seule l'application doit pouvoir lire et écrire. Elle utilise le rôle propriétaire : rien ne change pour elle.

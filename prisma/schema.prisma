@@ -48,6 +48,7 @@ model User {
   role              String    @default("user") // user, tester (l'équipe a ses propres comptes : StaffUser)
   signupChannel     String    @default("web") // web, whatsapp
   onboardedAt       DateTime?
+  inboxSeenAt       DateTime? // dernière ouverture de la cloche : ce qui est arrivé depuis est « nouveau »
   createdAt         DateTime  @default(now())
   deletedAt         DateTime?
 

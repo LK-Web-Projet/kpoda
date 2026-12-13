@@ -8,13 +8,11 @@
  *   et l'unicité de Notification.dedupeKey empêchent tout envoi en double.
  */
 import "server-only";
-import type { DueEventType, DueStatus } from "@/core/engines/types";
 import { DuplicateDeliveryError, type NotificationStore, type PendingEvent, type RecipientRecord } from "@/core/notifications";
-import type { DueType } from "@/core/providers/contract";
 import { contactReceives, personKey } from "@/core/use-cases/types";
 import { Prisma } from "@/generated/prisma/client";
 import type { Db } from "@/lib/db";
-import { DUE_EVENT_TYPES, FOLLOW_SELECT, oneOf, toFollow, toSnapshot } from "./services";
+import { FOLLOW_SELECT, NEWS_SELECT, toFollow, toNews } from "./services";
 
 const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
@@ -109,45 +107,11 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
         where: { notifiedAt: null },
         orderBy: { occurredAt: "asc" },
         take: limit,
-        select: {
-          id: true,
-          type: true,
-          occurredAt: true,
-          after: true,
-          deliveries: { select: { userId: true } },
-          due: {
-            select: {
-              id: true,
-              serviceAccountId: true,
-              type: true,
-              status: true,
-              title: true,
-              amount: true,
-              balance: true,
-              dueDate: true,
-              settledBy: true,
-            },
-          },
-        },
+        select: { ...NEWS_SELECT, deliveries: { select: { userId: true } } },
       });
-      return rows.flatMap((row): PendingEvent[] => {
-        if (!(DUE_EVENT_TYPES as readonly string[]).includes(row.type)) return [];
-        return [
-          {
-            id: row.id,
-            type: row.type as DueEventType,
-            occurredAt: row.occurredAt,
-            after: toSnapshot(row.after),
-            due: {
-              ...row.due,
-              type: row.due.type as DueType,
-              status: row.due.status as DueStatus,
-              settledBy: row.due.settledBy === null ? null : oneOf(row.due.settledBy, ["api", "user"] as const, "api"),
-            },
-            deliveredTo: row.deliveries.map((d) => d.userId),
-          },
-        ];
-      });
+      return rows.flatMap(({ deliveries, ...row }): PendingEvent[] =>
+        toNews(row).map((news) => ({ ...news, deliveredTo: deliveries.map((d) => d.userId) })),
+      );
     },
 
     async listFollowers(accountIds) {

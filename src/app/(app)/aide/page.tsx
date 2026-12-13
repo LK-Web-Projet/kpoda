@@ -48,6 +48,10 @@ const FAQ: ReadonlyArray<{ q: string; a: string }> = [
     a: "Oui, gratuitement : dans Réglages, rubrique « Application Kpoda ». Son icône arrive sur votre écran d'accueil. Il faut internet pour voir vos factures ; vos rappels, eux, arrivent toujours par WhatsApp ou par email.",
   },
   {
+    q: "À quoi sert la cloche en haut à droite ?",
+    a: "Elle montre les nouvelles de vos services : nouvelle facture, date limite qui approche, retard, facture réglée. Le nombre en rouge indique ce que vous n'avez pas encore vu. Pour choisir ce qui s'y affiche : Réglages, puis « Mes rappels ».",
+  },
+  {
     q: "Comment arrêter les messages WhatsApp ?",
     a: "Dans Réglages, décochez les messages que vous ne voulez plus, ou coupez les rappels d'un seul service sur sa page. Un destinataire peut écrire STOP à tout moment.",
   },

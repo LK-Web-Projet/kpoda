@@ -132,30 +132,12 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
         .filter((e) => !notified.has(e.id))
         .sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime())
         .slice(0, limit)
-        .flatMap((e) => {
-          const due = services.dues.get(e.dueId);
-          if (!due) return [];
-          return [
-            {
-              id: e.id,
-              type: e.type,
-              occurredAt: e.occurredAt,
-              after: e.after,
-              due: {
-                id: due.id,
-                serviceAccountId: due.serviceAccountId,
-                type: due.type,
-                status: due.status,
-                title: due.title,
-                amount: due.amount,
-                balance: due.balance,
-                dueDate: due.dueDate,
-                settledBy: due.settledBy,
-              },
-              deliveredTo: [...deliveries.keys()].filter((k) => k.startsWith(`${e.id}:`)).map((k) => k.slice(e.id.length + 1)),
-            },
-          ];
-        });
+        .flatMap((e) =>
+          services.newsOf(e).map((news) => ({
+            ...news,
+            deliveredTo: [...deliveries.keys()].filter((k) => k.startsWith(`${e.id}:`)).map((k) => k.slice(e.id.length + 1)),
+          })),
+        );
     },
 
     async listFollowers(accountIds) {
