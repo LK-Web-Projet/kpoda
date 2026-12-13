@@ -37,9 +37,32 @@
 
 ## Journal
 
-### 2026-12-13 · Étape 9, partie 4 : exploitation
+### 2026-12-13 · Double authentification : QR code
 **Type** : Fonctionnalité · Sécurité
 **Commit** : non commité
+
+**Quoi** : à la première connexion d'un membre de l'équipe, l'ordinateur affiche un QR code à scanner. Sur téléphone, un bouton ouvre directement l'application. La clé à recopier reste disponible sous « Ça ne marche pas ? ».
+- Code : `src/lib/qr.ts`, `src/components/kpoda/admin/qr-code.tsx`, `totp-enrollment.tsx`.
+- Dépendance ajoutée : `uqr` 0.1.3.
+
+**Pourquoi** : recopier 32 caractères à la main est long et source d'erreurs.
+
+**Choix retenus** :
+- `uqr` plutôt que `qrcode` : aucune dépendance indirecte.
+- Le dessin est fait par notre serveur : la clé ne passe par aucun service extérieur.
+- Toujours noir sur blanc, même en mode sombre : beaucoup d'applications ne lisent pas un code inversé.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Nom du compte encodé « Kpoda+Admin » | `URLSearchParams` écrit « + » pour un espace ; certaines applications l'affichent tel quel | « %20 » dans `totpUri` (`src/lib/crypto/totp.ts`) |
+
+**Vérifié** : QR code relu par un décodeur sur la capture de la page, code à 6 chiffres calculé à partir de ce QR code, connexion réussie (base jetable) ; affichage ordinateur et 390 px.
+**Non vérifié** : scan avec un vrai téléphone.
+
+### 2026-12-13 · Étape 9, partie 4 : exploitation
+**Type** : Fonctionnalité · Sécurité
+**Commit** : `409f16a`
 
 **Quoi** :
 - **Vue d'ensemble** : liste « À regarder » (worker arrêté, fournisseur en panne, messages retenus, échecs d'envoi, demandes en retard, pauses en cours), puis clients, factures, rappels et santé.
@@ -65,6 +88,7 @@
 | « Lancer » une tâche échoue : `P2010`, type `regclass` | L'adaptateur Prisma de pg-boss ne démarre pas avec Prisma 7 | pg-boss ouvre sa propre connexion, le temps de l'action |
 | Worker arrêté affiché « En marche », dates avancées d'une heure | L'adaptateur Prisma ignore le fuseau des dates de pg-boss ; visible seulement si la base n'est pas en UTC | Lectures en `AT TIME ZONE 'UTC'` (`job-queue.ts`) |
 | Messages « réglée » retenus sans que personne soit prévenu | Le disjoncteur n'émettait aucune alerte | Alerte `breaker:CODE` |
+| Vercel : page d'accueil de l'administration en erreur, `P2022`, colonne `SupportTicket.waitingSince` absente | Code déployé avant la migration de la partie 3 (`20261212120000_service_client`) | Appliquer la migration sur la base hébergée (port 5432). À l'avenir : toujours la migration **avant** le déploiement |
 | `Connection terminated unexpectedly` pendant les essais | PGlite ne supporte pas plusieurs programmes à la fois | PostgreSQL 18 jetable, sur un autre port |
 
 **Vérifié** : 446 tests, types et lint sans erreur, build de production ; vrai worker sur une base jetable (lancement, relance, annulation, alerte) ; pages et actions dans Chrome (ordinateur et 390 px).

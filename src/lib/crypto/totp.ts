@@ -89,5 +89,6 @@ export function verifyTotp(secret: string, code: string, now: Date): number | nu
 export function totpUri(secret: string, account: string, issuer = "Kpoda Admin"): string {
   const label = encodeURIComponent(`${issuer}:${account}`);
   const params = new URLSearchParams({ secret, issuer, algorithm: "SHA1", digits: String(TOTP_DIGITS), period: String(TOTP_PERIOD_S) });
-  return `otpauth://totp/${label}?${params.toString()}`;
+  // « %20 » et non « + » pour les espaces : certaines applications afficheraient « Kpoda+Admin ».
+  return `otpauth://totp/${label}?${params.toString().replaceAll("+", "%20")}`;
 }

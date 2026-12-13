@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { QrCode } from "@/components/kpoda/admin/qr-code";
 import { StaffMfaForm } from "@/components/kpoda/admin/staff-login-forms";
 import { TotpEnrollment } from "@/components/kpoda/admin/totp-enrollment";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -42,7 +43,13 @@ async function MfaStep() {
             : `Bonjour ${challenge.name}. Entrez le code à 6 chiffres affiché dans votre application d'authentification.`}
         </p>
       </header>
-      {challenge.enrollment ? <TotpEnrollment secret={challenge.enrollment.secret} uri={challenge.enrollment.uri} /> : null}
+      {challenge.enrollment ? (
+        <TotpEnrollment
+          secret={challenge.enrollment.secret}
+          uri={challenge.enrollment.uri}
+          qr={<QrCode value={challenge.enrollment.uri} label="QR code à scanner avec votre application d'authentification" />}
+        />
+      ) : null}
       <StaffMfaForm enrolling={challenge.enrollment !== null} />
       <Link
         href="/admin/connexion"

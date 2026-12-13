@@ -200,7 +200,7 @@ Découpée en trois parties (décision du 2026-12-07) :
 - [x] Rôles et permissions (matrice testée) ; menu filtré par rôle, chaque page et action revérifie
 - [x] Gestion de l'équipe (ajout, rôle, accès, réinitialisation de la double authentification ; motif obligatoire ; toujours un super-administrateur actif) ; premier membre par la console (`pnpm kpoda equipe-ajout`)
 - [x] Journal d'audit consultable (filtres, pages, prénoms des membres)
-- [ ] QR code d'inscription à la double authentification (bibliothèque `qrcode` à installer ; la clé à saisir suffit en attendant)
+- [x] QR code d'inscription à la double authentification, dessiné par le serveur (2026-12-13) ; clé à saisir en secours
 
 **Partie 2 – Fiche client** (2026-12-11)
 - [x] Recherche par numéro, adresse email (empreintes), référence de compteur ou d'abonné, prénom, identifiant ; recherche journalisée sans son contenu
