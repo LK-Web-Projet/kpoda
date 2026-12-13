@@ -12,6 +12,7 @@ import {
   EVENT_TYPES,
   labelOf,
   NOTIFICATION_STATUS,
+  SEND_CHANNELS,
   SHARE_STATUS,
   SYNC_STATUS,
   statusLabel,
@@ -108,7 +109,13 @@ export default async function Page({ params }: PageProps<"/admin/utilisateurs/[i
               ["Connexion", record.authMethods.map((m) => labelOf(AUTH_METHODS, m)).join(", ") || "—"],
               [
                 "Rappels",
-                [record.notifyByWhatsapp ? "WhatsApp" : null, record.notifyByEmail ? "email" : null].filter(Boolean).join(" + ") || "aucun canal",
+                [
+                  record.notifyByWhatsapp ? "WhatsApp" : null,
+                  record.notifyByEmail ? "email" : null,
+                  record.pushDevices > 0 ? `téléphone (${record.pushDevices} appareil${record.pushDevices > 1 ? "s" : ""})` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" + ") || "aucun canal",
               ],
               ["Résumé mensuel", `le ${record.reminderDay} à ${record.reminderHour} h`],
               ["Commune", record.commune ?? "—"],
@@ -298,7 +305,7 @@ export default async function Page({ params }: PageProps<"/admin/utilisateurs/[i
                   <span>
                     {labelOf(EVENT_TYPES, notification.eventType)}{" "}
                     <span className="text-sm text-muted-foreground">
-                      {notification.channel === "email" ? "email" : "WhatsApp"} · {formatAdminDateTime(notification.createdAt)}
+                      {labelOf(SEND_CHANNELS, notification.channel)} · {formatAdminDateTime(notification.createdAt)}
                     </span>
                     {notification.error ? <span className="block font-mono text-xs text-late">{notification.error}</span> : null}
                   </span>

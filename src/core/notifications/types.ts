@@ -7,38 +7,23 @@
  * - `sender` : WhatsApp Cloud API, ou la boîte d'envoi du simulateur en développement ;
  * - `emailSender` : Brevo, quand WhatsApp n'est pas possible pour la personne.
  */
-import type { DueEventType, DueStatus, EventSnapshot, SettledBy } from "../engines/types";
-import type { DueType } from "../providers/contract";
-import type { ContactServices, FollowRecord, ServiceDeps } from "../use-cases/types";
+import type { PushDelivery, PushMessage } from "../push";
+import type { ContactChannel, ContactServices, DueNews, FollowRecord, ServiceDeps } from "../use-cases/types";
 import type { SummaryReport } from "./summary-report";
 import type { TemplateMessage } from "./templates";
 
 /** Événement d'échéance pas encore traité pour tous ses suiveurs (DueEvent.notifiedAt vide). */
-export type PendingEvent = {
-  readonly id: string;
-  readonly type: DueEventType;
-  readonly occurredAt: Date;
-  readonly after: EventSnapshot | null;
-  readonly due: {
-    readonly id: string;
-    readonly serviceAccountId: string;
-    readonly type: DueType;
-    readonly status: DueStatus;
-    readonly title: string | null;
-    readonly amount: number | null;
-    readonly balance: number | null;
-    readonly dueDate: Date | null;
-    readonly settledBy: SettledBy | null;
-  };
+export type PendingEvent = DueNews & {
   /** Personnes déjà traitées pour cet événement (EventDelivery). */
   readonly deliveredTo: readonly string[];
 };
 
 /**
  * Canal d'un message : WhatsApp ou email (la personne coche l'un, l'autre ou les deux ;
- * un proche a un numéro, une adresse, ou les deux).
+ * un proche a un numéro, une adresse, ou les deux). « push » : notification sur les appareils où
+ * la personne l'a activée, en plus des deux autres ; jamais pour un proche.
  */
-export type Channel = "whatsapp" | "email";
+export type Channel = ContactChannel | "push";
 
 /** Destinataire : la personne qui suit le service, et ses proches (destinataires acceptés). */
 export type RecipientRecord = {
@@ -53,6 +38,10 @@ export type RecipientRecord = {
   /** Cases « Recevoir mes rappels par » (Mon profil). */
   readonly notifyByEmail: boolean;
   readonly notifyByWhatsapp: boolean;
+  /** Appareils où les notifications sont activées. */
+  readonly pushDevices: number;
+  /** Détails lisibles écran verrouillé ; false : texte discret. */
+  readonly pushDetails: boolean;
   readonly reminderDay: number;
   readonly reminderHour: number;
   readonly timezone: string;
@@ -62,7 +51,7 @@ export type RecipientRecord = {
    * Proches joignables (Contact ACTIVE) : invitation WhatsApp acceptée, ou premier email envoyé ; et les
    * services qu'ils reçoivent. SANS ceux qui ont accepté le partage (prévenus par leur compte) ou l'ont quitté.
    */
-  readonly contacts: readonly ({ readonly id: string; readonly channel: Channel; readonly address: string } & ContactServices)[];
+  readonly contacts: readonly ({ readonly id: string; readonly channel: ContactChannel; readonly address: string } & ContactServices)[];
 };
 
 /**
@@ -112,12 +101,14 @@ export type UnsentNotification = {
   readonly eventType: string;
   readonly template: string | null;
   /**
-   * Numéro (WhatsApp) ou adresse (email) ; null s'il n'est plus joignable (compte supprimé, STOP…),
+   * Numéro (WhatsApp), adresse (email) ou identifiant de la personne (push) ; null s'il n'est plus joignable (compte supprimé, STOP…),
    * ou si le message parle d'un service que ce destinataire ne suit ou ne reçoit plus.
    */
   readonly to: string | null;
   /** Prénom de la personne : objet de l'email envoyé à un proche (« Rappel des factures de … »). */
   readonly ownerName: string | null;
+  /** Choix ACTUEL de la personne pour l'écran verrouillé (push). */
+  readonly pushDetails: boolean;
   readonly messageText: string;
   readonly attempts: number;
   readonly createdAt: Date;
@@ -126,7 +117,7 @@ export type UnsentNotification = {
 export type InvitationToSend = {
   readonly contactId: string;
   /** WhatsApp : message [Accepter] [Refuser] ; email : premier email (qui vous a ajouté, lien « Ne plus recevoir »). */
-  readonly channel: Channel;
+  readonly channel: ContactChannel;
   readonly address: string;
   readonly inviterName: string | null;
 };
@@ -183,7 +174,7 @@ export interface NotificationStore {
    * Destinataires invités (PENDING) depuis `createdAfter`, à qui l'invitation n'a pas encore été envoyée.
    * Sans ceux qui ont déjà accepté ou quitté le partage depuis leur compte.
    */
-  listInvitationsToSend(input: { limit: number; createdAfter: Date; channels: readonly Channel[] }): Promise<InvitationToSend[]>;
+  listInvitationsToSend(input: { limit: number; createdAfter: Date; channels: readonly ContactChannel[] }): Promise<InvitationToSend[]>;
   /** Invitation envoyée. `activate` (email) : le proche est joignable dès ce premier email. */
   markInvited(contactId: string, now: Date, options?: { activate?: boolean }): Promise<void>;
 }
@@ -233,6 +224,8 @@ export type NotificationDeps = {
   readonly whatsappWindowOpen?: (phone: string, now: Date) => Promise<boolean>;
   /** Email (personne et proches). Absent : pas d'email. */
   readonly emailSender?: EmailNotificationSender | null;
+  /** Notifications sur les appareils de la personne (src/core/push). Absent : aucune. */
+  readonly push?: (userId: string, message: PushMessage, now: Date) => Promise<PushDelivery>;
   /** Adresse du site, sans « / » final (liens dans les messages). */
   readonly appUrl: string;
 };

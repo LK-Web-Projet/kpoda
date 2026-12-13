@@ -111,6 +111,7 @@ export type QueueRow = {
     readonly startedAt: Date | null;
     readonly completedAt: Date | null;
     readonly result: Readonly<Record<string, unknown>> | null;
+    readonly error?: string | null;
   } | null;
 };
 
@@ -127,8 +128,11 @@ export type QueuedJob = {
 };
 
 export interface JobQueue {
-  /** Null : le worker n'a encore jamais tourné sur cette base (ses tables n'existent pas). */
-  overview(failedSince: Date): Promise<{ queues: QueueRow[]; lastActivityAt: Date | null } | null>;
+  /**
+   * Null : le worker n'a encore jamais tourné sur cette base (ses tables n'existent pas).
+   * `by: "alarm"` : c'est le réveil automatique qui travaille (src/core/ops/alarm-queue.ts).
+   */
+  overview(failedSince: Date): Promise<{ queues: QueueRow[]; lastActivityAt: Date | null; by?: "alarm" } | null>;
   failures(since: Date, limit: number): Promise<QueuedJob[]>;
   waiting(limit: number): Promise<QueuedJob[]>;
   /** false : la même tâche attend déjà. */

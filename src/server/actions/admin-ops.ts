@@ -99,7 +99,7 @@ export async function resendNotificationAction(_prev: ActionState, formData: For
     const { actor, context } = await staffActor("notifications.read");
     await resendNotification(opsDeps(), actor, { id }, context);
     revalidatePath("/admin/notifications");
-    return { ok: "Repartira au prochain envoi (15 min au plus, si le worker tourne)." };
+    return { ok: "Repartira au prochain envoi (15 min au plus)." };
   } catch (error) {
     return toActionState(error, "rappels : renvoi");
   }
@@ -110,8 +110,9 @@ export async function resendNotificationAction(_prev: ActionState, formData: For
 export async function runJobAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   try {
     const { actor, context } = await staffActor("jobs.manage");
-    const { worker } = await runJobNow(opsDeps(), actor, { name: text(formData, "name", 60) ?? "" }, context);
+    const { worker, by } = await runJobNow(opsDeps(), actor, { name: text(formData, "name", 60) ?? "" }, context);
     revalidatePath("/admin/taches");
+    if (by === "alarm") return { ok: "C'est noté : elle partira au prochain réveil (15 minutes au plus)." };
     return { ok: worker === "running" ? "Lancée : résultat dans quelques secondes." : "En file : elle partira quand le worker sera relancé." };
   } catch (error) {
     return toActionState(error, "tâches : lancement");

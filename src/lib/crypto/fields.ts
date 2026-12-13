@@ -32,6 +32,8 @@ export const ENCRYPTED_FIELDS = {
   Notification: ["messageText"],
   StaffUser: ["mfaSecret"],
   BotSession: ["draft"],
+  PushDevice: ["pushEndpoint", "pushAuth"],
+  PushKey: ["vapidSecret"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type EncryptedModel = keyof typeof ENCRYPTED_FIELDS;

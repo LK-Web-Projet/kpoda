@@ -41,7 +41,7 @@ export function attentionItems(input: {
   const add = (level: AttentionItem["level"], text: string, href: string, permission: Permission) => items.push({ level, text, href, permission });
 
   if (input.jobs.worker.status !== "running") {
-    add("urgent", "Le worker ne tourne pas : aucune vérification automatique, aucun rappel envoyé.", "/admin/taches", "jobs.manage");
+    add("urgent", "Ni le worker ni le réveil automatique ne tournent : aucune vérification automatique, aucun rappel envoyé.", "/admin/taches", "jobs.manage");
   }
   for (const provider of input.providers) {
     if (provider.status === "DISABLED") continue;

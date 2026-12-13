@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Chip, EVENT_TYPES, labelOf, NOTIFICATION_STATUS, statusLabel } from "@/components/kpoda/admin/customer-bits";
+import { Chip, EVENT_TYPES, labelOf, NOTIFICATION_STATUS, SEND_CHANNELS, statusLabel } from "@/components/kpoda/admin/customer-bits";
 import { adminSelect, formatAdminDateTime } from "@/components/kpoda/admin/format";
 import { Metric, metricGrid } from "@/components/kpoda/admin/metric";
 import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
@@ -15,7 +15,6 @@ import { requireStaff } from "@/server/staff/session";
 
 export const metadata: Metadata = { title: "Back-office · Rappels envoyés" };
 
-const CHANNELS = { email: "Email", whatsapp: "WhatsApp" } as const;
 const one = (value: string | string[] | undefined) => (typeof value === "string" ? value : "");
 
 /** Historique des envois : combien, lesquels ont échoué, et pourquoi. Jamais le texte du message. */
@@ -30,7 +29,7 @@ export default async function Page({ searchParams }: PageProps<"/admin/notificat
     { status: filters.statut, channel: filters.canal, eventType: filters.type, before: before ? new Date(before) : null },
   );
   const filtered = Object.values(filters).some(Boolean) || Boolean(before);
-  const { email, whatsapp, templates } = board;
+  const { email, whatsapp, push, templates } = board;
   const query = (extra: Record<string, string>) =>
     `/admin/notifications?${new URLSearchParams(Object.entries({ ...filters, ...extra }).filter(([, value]) => value !== ""))}`;
 
@@ -38,13 +37,14 @@ export default async function Page({ searchParams }: PageProps<"/admin/notificat
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-1">
         <h1 className="font-heading text-3xl font-extrabold">Rappels envoyés</h1>
-        <p className="text-base text-muted-foreground">Emails et messages WhatsApp partis vers les clients et leurs proches. Chiffres sur 30 jours.</p>
+        <p className="text-base text-muted-foreground">Emails, messages WhatsApp et notifications du téléphone partis vers les clients et leurs proches. Chiffres sur 30 jours.</p>
       </header>
 
       <dl className={metricGrid}>
         <Metric label="Emails envoyés" value={email.sent} />
         <Metric label="WhatsApp envoyés" value={whatsapp.sent} detail={whatsapp.sent > 0 ? `${whatsapp.delivered} délivrés · ${whatsapp.read} lus` : undefined} />
-        <Metric label="Échecs" value={email.failed + whatsapp.failed} />
+        <Metric label="Notifications du téléphone" value={push.sent} />
+        <Metric label="Échecs" value={email.failed + whatsapp.failed + push.failed} />
         <Metric
           label="Modèles WhatsApp payants"
           value={templates.count}
@@ -54,7 +54,7 @@ export default async function Page({ searchParams }: PageProps<"/admin/notificat
 
       <form method="get" className="grid gap-3 rounded-card border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
         <Filter id="statut" label="Résultat" value={filters.statut} options={Object.entries(NOTIFICATION_STATUS).map(([value, { label }]) => [value, label])} />
-        <Filter id="canal" label="Canal" value={filters.canal} options={Object.entries(CHANNELS)} />
+        <Filter id="canal" label="Canal" value={filters.canal} options={Object.entries(SEND_CHANNELS)} />
         <Filter id="type" label="Sujet" value={filters.type} options={Object.entries(EVENT_TYPES)} />
         <div className="flex items-end gap-2">
           <button type="submit" className={buttonVariants({ size: "sm" })}>
@@ -129,7 +129,7 @@ function NotificationLine({ row }: { row: NotificationBoard["rows"][number] }) {
           <Chip tone={NOTIFICATION_STATUS[row.status]?.tone}>{statusLabel(NOTIFICATION_STATUS, row.status)}</Chip>
         </p>
         <p className="text-sm text-muted-foreground">
-          {labelOf(CHANNELS, row.channel)}
+          {labelOf(SEND_CHANNELS, row.channel)}
           {row.template ? ` (modèle ${row.template})` : ""} ·{" "}
           <Link href={`/admin/utilisateurs/${row.userId}`} prefetch={false} className="font-medium text-foreground underline-offset-4 hover:underline">
             {row.customerName ?? "Sans prénom"}

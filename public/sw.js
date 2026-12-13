@@ -5,6 +5,9 @@
  * le téléphone peut être prêté ou perdu, et un montant ancien tromperait.
  * Il ne touche qu'à l'ouverture des pages ; le reste (données, formulaires, images) passe sans lui.
  *
+ * Il affiche aussi les notifications, même Kpoda fermé : le texte arrive déjà prêt du serveur
+ * (src/core/push), discret par défaut, et n'est pas gardé ici.
+ *
  * Après une modification de hors-ligne.html : changer le numéro de version ci-dessous.
  */
 const CACHE = "kpoda-hors-ligne-1";
@@ -41,6 +44,44 @@ self.addEventListener("fetch", (event) => {
       } catch {
         return (await caches.match(OFFLINE_PAGE)) || Response.error();
       }
+    })(),
+  );
+});
+
+self.addEventListener("push", (event) => {
+  let message = {};
+  try {
+    message = event.data?.json() ?? {};
+  } catch {
+    // Message illisible : le texte discret ci-dessous.
+  }
+  // Toujours afficher quelque chose : un navigateur coupe les notifications d'un site qui reste muet.
+  event.waitUntil(
+    self.registration.showNotification(message.title || "Kpoda", {
+      body: message.body || "Du nouveau dans vos factures.",
+      icon: "/icones/icone-192.png",
+      badge: "/icones/badge-96.png",
+      lang: "fr",
+      tag: message.tag || "kpoda",
+      data: { path: message.path },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  // Seulement une page de Kpoda, jamais une autre adresse.
+  const url = new URL(event.notification.data?.path || "/notifications", self.location.origin);
+  const target = url.origin === self.location.origin ? url.href : `${self.location.origin}/notifications`;
+  event.waitUntil(
+    (async () => {
+      const open = (await self.clients.matchAll({ type: "window" })).find((client) => !new URL(client.url).pathname.startsWith("/admin"));
+      try {
+        if (open) return await (await open.focus()).navigate(target);
+      } catch {
+        // Fenêtre fermée entre-temps : on en ouvre une autre.
+      }
+      return self.clients.openWindow(target);
     })(),
   );
 });

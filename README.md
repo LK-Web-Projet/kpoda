@@ -69,6 +69,7 @@ Branches, messages de commit et vérifications avant une pull request : [CONTRIB
 | `pnpm dev` / `build` / `start` | Application Next.js seule |
 | `pnpm lint` · `pnpm typecheck` · `pnpm test` | Qualité |
 | `pnpm worker` · `pnpm worker:start` | Worker pg-boss : synchronisations, rappels WhatsApp, résumé du mois, invitations, reprise des messages WhatsApp non traités, purge, surveillance (`worker` se relance à chaque modification) |
+| `pnpm reveil activer <adresse>` · `couper` · `etat` | Sans worker : la base hébergée (Supabase) réveille le site toutes les 15 minutes pour faire le même travail. **Les rappels partent pour de vrai** |
 | `pnpm db:dev` | Base PostgreSQL locale |
 | `pnpm db:migrate` · `db:deploy` · `db:generate` · `db:seed` · `db:studio` | Prisma |
 | `pnpm secrets:init` | Génère les clés manquantes dans `.env` (ne remplace jamais une clé existante) |

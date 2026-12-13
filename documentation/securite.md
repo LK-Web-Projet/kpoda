@@ -161,6 +161,8 @@ En plus du chiffrement du disque et de TLS, les champs les plus sensibles sont *
 | `ServiceAccount.holderName` | chiffré | — |
 | `Message.body` (conversations, réponses du service client) | chiffré | — |
 | `TicketNote.noteText` (notes internes du service client) | chiffré | — |
+| `PushDevice.pushEndpoint`, `PushDevice.pushAuth` (appareil abonné aux notifications) | chiffré | `endpointHash` |
+| `PushKey.vapidSecret` (clé qui signe les notifications) | chiffré | — |
 
 - Le chiffrement et le déchiffrement sont faits dans une **extension du client Prisma** (`src/lib/crypto/prisma-encryption.ts`) : le reste du code manipule des valeurs en clair, sans y penser.
 - Les clés de chiffrement sont versionnées (`ENCRYPTION_KEY_V1`, `ENCRYPTION_KEY_V2`… ; format stocké `enc:v1:…`) pour permettre une **rotation** sans tout casser : la plus haute version chiffre, toutes déchiffrent. Le nom du champ est lié au chiffré (donnée associée de GCM) : un chiffré recopié dans un autre champ ne se déchiffre pas.
@@ -185,6 +187,8 @@ Table `AuditLog` **en ajout seul** : un déclencheur SQL refuse toute modificati
 
 ## 6. WhatsApp
 
+- **Réveil automatique** (`/api/reveil`) : secret aléatoire de 256 bits, gardé dans le coffre de la base et changé à chaque activation ; Kpoda n'en connaît que l'empreinte, comparée à temps constant. Sans le bon secret : 404. Un appel en double ne fait rien de plus (verrou).
+- **Notifications du téléphone** : message chiffré pour l'appareil (le service du navigateur ne peut pas le lire) et signé par Kpoda. Les adresses d'envoi ne sont acceptées que chez Google, Mozilla, Apple et Microsoft, pour que personne ne fasse appeler une autre adresse par le serveur. L'appareil est lié à sa connexion : la couper, même à distance, coupe ses notifications. Texte discret par défaut, car l'écran verrouillé peut être lu par quelqu'un d'autre.
 - **Signature du webhook** `X-Hub-Signature-256` vérifiée avec `WA_APP_SECRET`, en comparaison à temps constant, **avant toute lecture du contenu**. Si la signature est invalide : 401 et entrée dans le journal d'audit.
 - **Idempotence** sur l'identifiant du message (Meta peut renvoyer un message plusieurs fois) ; un message enregistré n'est traité qu'une fois (ligne réservée avant traitement), même si le worker le reprend.
 - **Contenu des messages** chiffré (`Message.body`) ; celui des messages techniques (codes de connexion, numéro, invitation, STOP) est effacé une fois traité ; rien n'est gardé pour un numéro sans compte.

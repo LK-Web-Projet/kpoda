@@ -1,5 +1,6 @@
 export * from "./contacts";
 export * from "./dues";
+export * from "./inbox";
 export * from "./services";
 export * from "./sharing";
 export * from "./sync";

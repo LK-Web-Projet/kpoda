@@ -119,7 +119,7 @@ export async function updateChannelsAction(_prev: ActionState, formData: FormDat
     await saveChannels(session.userId, formData);
     refresh();
     const profile = await getProfile(profileDeps(), session.userId);
-    const none = !profile.notifyByEmail && !profile.notifyByWhatsapp;
+    const none = !profile.notifyByEmail && !profile.notifyByWhatsapp && profile.pushDevices === 0;
     return none ? { error: "Enregistré, mais vous ne recevrez plus aucun rappel. Cochez au moins une case." } : { ok: "Choix enregistrés." };
   } catch (error) {
     return toActionState(error, "canaux de réception");

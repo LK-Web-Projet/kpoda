@@ -40,6 +40,8 @@ export async function exportUserData(userId: string, now: Date) {
       signupChannel: true,
       createdAt: true,
       onboardedAt: true,
+      inboxSeenAt: true,
+      pushDetails: true,
     },
   });
   if (!user) throw new Error("Compte introuvable");
@@ -87,7 +89,7 @@ export async function exportUserData(userId: string, now: Date) {
     }),
     db.notificationPreference.findMany({ where: { userId }, select: { eventType: true, enabled: true } }),
     db.consentRecord.findMany({ where: { userId }, select: { purpose: true, version: true, granted: true, channel: true, createdAt: true }, orderBy: { createdAt: "asc" } }),
-    db.session.findMany({ where: { userId, expiresAt: { gt: now } }, select: { method: true, device: true, lastSeenAt: true, createdAt: true } }),
+    db.session.findMany({ where: { userId, expiresAt: { gt: now } }, select: { method: true, device: true, lastSeenAt: true, createdAt: true, push: { select: { createdAt: true, lastSentAt: true } } } }),
     db.supportTicket.findMany({ where: { userId }, select: { id: true, subject: true, firstMessage: true, status: true, createdAt: true } }),
   ]);
 
@@ -130,7 +132,8 @@ export async function exportUserData(userId: string, now: Date) {
     })),
     notificationPreferences: preferences,
     consents,
-    activeSessions: sessions,
+    // « phoneNotifications » : activées sur cet appareil, depuis quand, dernier envoi (jamais l'adresse technique).
+    activeSessions: sessions.map(({ push, ...session }) => ({ ...session, phoneNotifications: push })),
     supportRequests: tickets.map(({ id, ...ticket }) => ({
       ...ticket,
       exchanges: exchanges.filter((m) => m.ticketId === id).map((m) => ({ from: m.author === "user" ? "me" : "kpoda", text: readableMessage(m.kind, m.body).text, createdAt: m.createdAt })),
@@ -176,6 +179,7 @@ export async function deleteUserAccount(userId: string, now: Date): Promise<{ se
     }
     await tx.contact.deleteMany({ where: { userId } });
     await tx.notificationPreference.deleteMany({ where: { userId } });
+    // Les appareils abonnés aux notifications partent avec leur connexion (PushDevice, en cascade).
     await tx.session.deleteMany({ where: { userId } });
     await tx.authIdentity.deleteMany({ where: { userId } });
     await tx.authToken.deleteMany({ where: { userId } });
@@ -206,6 +210,8 @@ export async function deleteUserAccount(userId: string, now: Date): Promise<{ se
         householdType: null,
         acquisitionSource: null,
         referralCode: null,
+        inboxSeenAt: null,
+        pushDetails: false,
         status: "deleted",
         deletedAt: now,
       },

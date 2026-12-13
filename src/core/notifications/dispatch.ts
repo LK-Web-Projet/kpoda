@@ -37,8 +37,12 @@ import {
   contactMessage,
   emailSubject,
   followSwitchFor,
+  isNewsFor,
+  isStillTrue,
   type MessageLine,
   preferenceFor,
+  PUSH_DISCREET,
+  pushText,
   sortLines,
   type SummaryBlock,
   userMessage,
@@ -58,8 +62,6 @@ import {
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
-/** Un événement créé moins de 2 minutes après le début du suivi est connu de la personne. */
-export const FOLLOW_GRACE_MS = 2 * MINUTE_MS;
 /** Au-delà de 3 jours, un événement n'est plus envoyé (pas de message périmé après une panne). */
 export const STALE_AFTER_MS = 3 * DAY_MS;
 export const MAX_SEND_ATTEMPTS = 3;
@@ -77,9 +79,6 @@ export type DispatchReport = {
 /** Ce proche reçoit-il ce service ? Jamais un service que la personne reçoit elle-même en partage. */
 const contactGets = (contact: ContactServices, follow: FollowRecord) => follow.role === "owner" && contactReceives(contact, follow.id);
 
-const isEligible = (event: PendingEvent, follow: FollowRecord) =>
-  event.occurredAt.getTime() >= follow.createdAt.getTime() + FOLLOW_GRACE_MS;
-
 /** Type principal d'un message : celui de sa ligne la plus importante ; null s'il n'a rien à dire. */
 function mainTypeOf(lines: readonly MessageLine[]): string | null {
   const first = sortLines(lines)[0];
@@ -91,14 +90,16 @@ type Decision = { readonly outcome: DeliveryOutcome } | { readonly outcome: "wai
 /**
  * Où écrire à la personne : chaque moyen qu'elle a coché (« Recevoir mes rappels par »),
  * s'il est vérifié et disponible. WhatsApp et email cochés : le même rappel part des deux côtés.
+ * Les notifications du téléphone s'y ajoutent, en dernier : ce sont des signaux courts, pas le message.
  */
 export function userChannelsFor(
-  recipient: Pick<RecipientRecord, "phone" | "email" | "notifyByEmail" | "notifyByWhatsapp">,
-  deps: Pick<NotificationDeps, "whatsappEnabled" | "emailSender">,
+  recipient: Pick<RecipientRecord, "userId" | "phone" | "email" | "notifyByEmail" | "notifyByWhatsapp" | "pushDevices">,
+  deps: Pick<NotificationDeps, "whatsappEnabled" | "emailSender" | "push">,
 ): ReadonlyArray<{ readonly channel: Channel; readonly to: string }> {
   const channels: Array<{ channel: Channel; to: string }> = [];
   if (deps.whatsappEnabled !== false && recipient.notifyByWhatsapp && recipient.phone) channels.push({ channel: "whatsapp", to: recipient.phone });
   if (deps.emailSender && recipient.notifyByEmail && recipient.email) channels.push({ channel: "email", to: recipient.email });
+  if (deps.push && recipient.pushDevices > 0) channels.push({ channel: "push", to: recipient.userId });
   return channels;
 }
 
@@ -163,9 +164,8 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
     if (!recipient?.active || !resolved) return { outcome: "no_channel" };
     const preference = preferenceFor(event.type, event.due.type);
     if (now.getTime() - event.occurredAt.getTime() > STALE_AFTER_MS) return { outcome: "stale" };
-    if (ACTION_EVENTS.has(event.type) && !isOpen(event.due.status)) return { outcome: "stale" };
-    // Renouvelé entre-temps : « expiré » n'est plus vrai.
-    if (event.type === "expired" && event.due.status !== "EXPIRED") return { outcome: "stale" };
+    // Réglée, rouverte ou renouvelée entre-temps : ce n'est plus vrai.
+    if (!isStillTrue(event.type, event.due.status)) return { outcome: "stale" };
     if (event.type === "settled" && event.due.settledBy === "user") return { outcome: "self" };
     if (event.type === "settled" && (await settledHeld(resolved.account.providerCode))) return { outcome: "wait" };
     if (follow.muted) return { outcome: "muted" };
@@ -187,7 +187,7 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
   const eventsByUser = new Map<string, Array<{ event: PendingEvent; follow: FollowRecord }>>();
   for (const event of events) {
     for (const follow of followsByAccount.get(event.due.serviceAccountId) ?? []) {
-      if (!isEligible(event, follow) || event.deliveredTo.includes(follow.userId)) continue;
+      if (!isNewsFor(event, follow) || event.deliveredTo.includes(follow.userId)) continue;
       const list = eventsByUser.get(follow.userId) ?? [];
       list.push({ event, follow });
       eventsByUser.set(follow.userId, list);
@@ -248,6 +248,7 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
       const tz = recipient.timezone;
 
       const text = userMessage({ displayName: recipient.displayName, summary: summary?.block ?? null, lines, now, timeZone: tz, appUrl: deps.appUrl });
+      const short = pushText({ details: recipient.pushDetails, summary: summary?.block ?? null, lines, now, timeZone: tz });
       for (const { channel } of userChannels) {
         notifications.push({
           key: `user:${userId}:${channel}`,
@@ -258,7 +259,7 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
           kind: "freeform",
           template: null,
           payload: { eventIds, dueIds },
-          messageText: text,
+          messageText: channel === "push" ? short : text,
           // Un résumé par personne, par canal et par mois (le mois reste à la fin : listSummaryCandidates).
           dedupeKey: summary ? `monthly_summary:${userId}:${channel}:${monthKey(now, tz)}` : null,
         });
@@ -339,7 +340,7 @@ export async function dispatchNotifications(deps: NotificationDeps): Promise<Dis
   const completed = events
     .filter((event) =>
       (followsByAccount.get(event.due.serviceAccountId) ?? [])
-        .filter((f) => isEligible(event, f))
+        .filter((f) => isNewsFor(event, f))
         .every((f) => handled.has(`${event.id}:${f.userId}`)),
     )
     .map((e) => e.id);
@@ -390,7 +391,12 @@ async function sendOne(
   let providerMessageId: string | null = null;
   let template: string | null = null;
   try {
-    if (n.channel === "email") {
+    if (n.channel === "push") {
+      if (!deps.push) throw new Error("notifications du téléphone non branchées");
+      // La marque est celle du message : un réessai remplace, sans s'ajouter.
+      const { delivered, error } = await deps.push(n.to, { title: "Kpoda", body: n.messageText, path: "/notifications", tag: n.id }, now);
+      if (delivered === 0) throw new Error(error ?? "aucun appareil joignable");
+    } else if (n.channel === "email") {
       if (!deps.emailSender) throw new Error("envoi d'emails non configuré");
       await deps.emailSender.sendNotification(
         n.to,
@@ -444,7 +450,9 @@ async function retryUnsent(deps: NotificationDeps, now: Date): Promise<{ sent: n
   let sent = 0;
   let failed = 0;
   for (const n of unsent) {
-    if (await sendOne(deps, n, now)) sent += 1;
+    // Détails refusés depuis le premier essai : le réessai ne dit plus rien de précis.
+    const messageText = n.channel === "push" && !n.pushDetails ? PUSH_DISCREET : n.messageText;
+    if (await sendOne(deps, { ...n, messageText }, now)) sent += 1;
     else failed += 1;
   }
   return { sent, failed };

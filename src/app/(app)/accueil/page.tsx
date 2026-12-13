@@ -4,7 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
-import { InstallInvite } from "@/components/kpoda/install-app";
+import { HomeInvites } from "@/components/kpoda/push-notices";
 import { ServiceSummaryCard } from "@/components/kpoda/services/service-summary-card";
 import { ShareOffers } from "@/components/kpoda/services/share-offers";
 import { SharedServices } from "@/components/kpoda/services/shared-services";
@@ -18,6 +18,7 @@ import { getSummary, listShareOffers } from "@/core/use-cases";
 import { isWhatsAppEnabled } from "@/lib/whatsapp-pause";
 import { sendSummaryEmailAction } from "@/server/actions/services";
 import { requireMember } from "@/server/auth/session";
+import { pushStateOf } from "@/server/push/state";
 import { profileDeps, serviceDeps } from "@/server/services/deps";
 import { whatsAppLink } from "@/server/whatsapp-link";
 
@@ -43,6 +44,8 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
     listShareOffers(serviceDeps(), { userId: session.userId }),
     searchParams,
   ]);
+  // Proposé une fois un service ajouté, jamais avant : on sait alors de quoi on sera prévenu.
+  const push = summary.services.length + summary.shared.length > 0 ? await pushStateOf(session.sessionId) : null;
   const now = new Date();
   const lateCount = summary.services.reduce((n, s) => n + serviceStatus(s, now).lateCount, 0);
   const lastSync = [...summary.services, ...summary.shared]
@@ -136,7 +139,7 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
 
       <SharedServices services={summary.shared} now={now} />
 
-      <InstallInvite />
+      <HomeInvites push={push} />
 
       {summary.services.length > 0 ? <SpendingLink /> : null}
 

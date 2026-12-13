@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { ChannelChoices } from "@/components/kpoda/channel-choices";
 import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
 import { InstallSettings } from "@/components/kpoda/install-app";
+import { PushSettings } from "@/components/kpoda/push-notices";
 import { CommuneSelect, HouseholdSelect, ReminderFields } from "@/components/kpoda/settings-fields";
 import { ThemeSwitcher } from "@/components/kpoda/theme-switcher";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -13,11 +14,12 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { maskEmail } from "@/core/auth";
 import { maskPhone } from "@/core/format";
-import { effectiveChannels, getProfile } from "@/core/profile";
+import { channelsSentence, effectiveChannels, getProfile } from "@/core/profile";
 import { isWhatsAppEnabled } from "@/lib/whatsapp-pause";
 import { updateChannelsAction, updateProfileAction, updateRemindersAction } from "@/server/actions/account";
 import { logoutAction } from "@/server/actions/auth";
 import { requireMember } from "@/server/auth/session";
+import { pushStateOf } from "@/server/push/state";
 import { profileDeps } from "@/server/services/deps";
 
 export const metadata: Metadata = { title: "Réglages" };
@@ -74,7 +76,7 @@ export default function Page() {
 
 async function Settings() {
   const session = await requireMember();
-  const profile = await getProfile(profileDeps(), session.userId);
+  const [profile, push] = await Promise.all([getProfile(profileDeps(), session.userId), pushStateOf(session.sessionId)]);
   const whatsappOn = isWhatsAppEnabled();
   const channels = effectiveChannels(profile, whatsappOn);
   const phoneMasked = profile.phoneVerified && profile.phone ? maskPhone(profile.phone) : null;
@@ -113,13 +115,9 @@ async function Settings() {
           Où recevoir vos rappels
         </h2>
         <p className={channels.length > 0 ? "text-base" : "rounded-control bg-soon-bg px-3.5 py-3 text-base font-medium text-soon"}>
-          {channels.length === 2 ? (
+          {channels.length > 0 ? (
             <>
-              Vos rappels arrivent <strong className="font-semibold">par email et sur WhatsApp</strong>.
-            </>
-          ) : channels.length === 1 ? (
-            <>
-              Vos rappels arrivent <strong className="font-semibold">{channels[0] === "email" ? "par email" : "sur WhatsApp"}</strong>.
+              Vos rappels arrivent <strong className="font-semibold">{channelsSentence(channels)}</strong>.
             </>
           ) : (
             "Vous ne recevez aucun rappel pour le moment : cochez une case ci-dessous, et ajoutez votre email si besoin."
@@ -174,6 +172,8 @@ async function Settings() {
           </div>
         ) : null}
       </section>
+
+      {push ? <PushSettings push={push} details={profile.pushDetails} devices={profile.pushDevices} /> : null}
 
       <section aria-labelledby="rappels" className="flex flex-col gap-4 rounded-card bg-card p-4 ring-1 ring-border">
         <h2 id="rappels" className="font-heading text-lg font-bold">

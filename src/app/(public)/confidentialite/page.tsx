@@ -18,6 +18,10 @@ export default function Page() {
           Si vous le choisissez, un proche voit dans son propre compte les services que vous partagez et leurs factures, en lecture seule et
           jamais le nom du titulaire. Vous pouvez l&apos;arrêter à tout moment.
         </li>
+        <li>
+          Si vous activez les notifications sur un appareil : l&apos;adresse technique donnée par son navigateur, chiffrée, jusqu&apos;à ce que
+          vous les coupiez ou vous déconnectiez.
+        </li>
         <li>Des mesures d&apos;usage sous pseudonyme (jamais votre nom ni votre numéro).</li>
       </ul>
       <h2>2. Pourquoi</h2>
@@ -50,7 +54,8 @@ export default function Page() {
       <h2>6. Sous-traitants</h2>
       <p>
         Meta (WhatsApp Business), Google (connexion), Brevo (emails), Cloudflare (sécurité du site) et notre hébergeur, chacun pour la
-        seule part nécessaire au service.
+        seule part nécessaire au service. Les notifications passent par le service de votre navigateur (Google, Apple, Mozilla ou
+        Microsoft), qui transmet un message chiffré sans pouvoir le lire.
       </p>
     </LegalPage>
   );

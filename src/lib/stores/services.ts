@@ -17,6 +17,7 @@ import {
   type AccountStatus,
   type ContactRecord,
   type ContactStatus,
+  type DueNews,
   DuplicateFollowError,
   DuplicateShareError,
   type FollowRecord,
@@ -154,6 +155,34 @@ function toDue(row: DueRow): LocalDue & { serviceAccountId: string; periodEnd: D
     settledBy: row.settledBy === null ? null : oneOf<SettledBy>(row.settledBy, ["api", "user"], "api"),
   };
 }
+
+/** Événement avec l'état actuel de son échéance (cloche, messages). */
+export const NEWS_SELECT = {
+  id: true,
+  type: true,
+  occurredAt: true,
+  after: true,
+  due: {
+    select: { id: true, serviceAccountId: true, type: true, status: true, title: true, amount: true, balance: true, dueDate: true, settledBy: true },
+  },
+} as const;
+type NewsRow = Omit<DueNews, "type" | "after" | "due"> & {
+  type: string;
+  after: Prisma.JsonValue;
+  due: Omit<DueNews["due"], "settledBy"> & { settledBy: string | null };
+};
+/** Liste vide : type d'événement inconnu de cette version. */
+export const toNews = (row: NewsRow): DueNews[] =>
+  DUE_EVENT_TYPES.includes(row.type as DueEventType)
+    ? [
+        {
+          ...row,
+          type: row.type as DueEventType,
+          after: toSnapshot(row.after),
+          due: { ...row.due, settledBy: row.due.settledBy === null ? null : oneOf<SettledBy>(row.due.settledBy, ["api", "user"], "api") },
+        },
+      ]
+    : [];
 
 export const FOLLOW_SELECT = {
   id: true,
@@ -403,6 +432,24 @@ export function prismaServiceStore(db: ServicesDb): ServiceStore {
           ? [{ ...row, type: row.type as DueEventType, before: toSnapshot(row.before), after: toSnapshot(row.after) }]
           : [],
       );
+    },
+    async listNews(accountIds, since, limit) {
+      if (accountIds.length === 0) return [];
+      const rows = await db.dueEvent.findMany({
+        where: { occurredAt: { gte: since }, due: { serviceAccountId: { in: [...accountIds] } } },
+        select: NEWS_SELECT,
+        orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
+        take: limit,
+      });
+      return rows.flatMap(toNews);
+    },
+
+    // ── Cloche ──
+    async inboxSeenAt(userId) {
+      return (await db.user.findUnique({ where: { id: userId }, select: { inboxSeenAt: true } }))?.inboxSeenAt ?? null;
+    },
+    async markInboxSeen(userId, at) {
+      await db.user.updateMany({ where: { id: userId, OR: [{ inboxSeenAt: null }, { inboxSeenAt: { lt: at } }] }, data: { inboxSeenAt: at } });
     },
     async applyChanges(accountId, result, extra, now) {
       return db.$transaction(async (tx) => {

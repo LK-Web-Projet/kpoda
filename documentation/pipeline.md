@@ -25,6 +25,7 @@
 | 9 | **Back-office** | Administration, service client | 8 |
 | 9 bis | **Partage avec les proches** | Services choisis pour chaque proche, puis lecture dans son propre compte | 7, 8, 9 ; worker en ligne pour les envois |
 | 9 ter | **Application installable** | Kpoda s'installe depuis le navigateur (PWA) | 6 |
+| 9 quater | **Notifications dans l'application** | Cloche, réveil automatique sans worker, notifications sur le téléphone | 7, 9 ter |
 | 10 | **Données** | Consentements, analytics, Metabase, droits des personnes | 6, 8 |
 | 11 | **Mise en production** | Serveur durci, sauvegardes, supervision, test d'intrusion | toutes |
 | 12 | **Bêta puis lancement** | Premiers utilisateurs réels | 11 |
@@ -278,9 +279,46 @@ Demandée le 2026-12-13. `src/app/manifest.ts` · `src/lib/install.ts` · `src/c
 - [x] Sans réseau : page « Pas de connexion » ; aucune facture gardée sur l'appareil
 - [ ] Icône définitive, avec le logo
 - [ ] Essai sur un vrai Android et un vrai iPhone, une fois le site en HTTPS
-- [ ] Plus tard, si utile : notifications du navigateur (en plus de WhatsApp et de l'email)
+- Notifications sur le téléphone : étape 9 quater, partie 3
 
 **Fini quand** : une personne installe Kpoda depuis Chrome sur son téléphone, l'ouvre depuis son icône et reste connectée.
+
+### Étape 9 quater – Notifications dans l'application
+Décidée le 2026-12-13 (décision D17 de [idéé.md](idéé.md)). À réaliser dans cet ordre.
+
+**Partie 1 – La cloche** (2026-12-13)
+`src/core/use-cases/inbox.ts` · `src/app/(app)/notifications/page.tsx` · `src/components/kpoda/notification-bell.tsx`
+- [x] Cloche en haut à droite, sur toutes les pages, avec le nombre de nouvelles ; pour tout le monde, sans autorisation à donner
+- [x] Nouvelle facture, date limite proche, retard, paiement, abonnement, partages avec les proches ; un clic ouvre la facture
+- [x] Une facture = une seule ligne, toujours d'après son état du jour ; réglée, ses rappels disparaissent
+- [x] Mêmes choix que les messages : types cochés dans Réglages, cases et sourdine de chaque service
+- [x] Rappels du jour préparés aussi à l'ouverture de l'application (une fois par heure au plus) : la cloche n'attend pas le worker
+- [x] Migration `20261213220000_cloche` appliquée à la base hébergée (2026-12-13)
+
+**Partie 2 – Réveil automatique sans worker** (2026-12-13)
+`src/core/automation/alarm.ts` · `src/app/api/reveil/route.ts` · `scripts/reveil.ts`
+- [x] La base hébergée (`pg_cron` et `pg_net`) appelle Kpoda toutes les 15 minutes, par une adresse protégée par un secret gardé dans le coffre de la base (rien à ajouter chez l'hébergeur du site)
+- [x] Mêmes tâches que le worker (`src/jobs/handlers`) : vérification des factures, échéances manuelles, rappels, envois, surveillance, purge
+- [x] Un seul passage à la fois ; une tâche manquée ou en échec est rattrapée au passage suivant ; jamais deux envois
+- [x] Passages de moins d'une minute : les vérifications qui ne tiennent pas attendent le passage suivant
+- [x] Le worker tourne : le réveil ne fait rien, sans rien couper à la main ; le worker s'arrête : le réveil reprend
+- [x] Visible dans le back-office (« Tâches » et tableau de bord), avec « Lancer » au prochain réveil
+- [x] Migration `20261213230000_reveil` appliquée à la base hébergée (2026-12-13)
+- [ ] Activé en ligne, après le déploiement : `pnpm reveil activer https://adresse-du-site` (la même que `APP_URL`)
+
+**Partie 3 – Notifications sur le téléphone** (web push, 2026-12-13)
+`src/core/push` · `src/lib/push` · `src/components/kpoda/push-notices.tsx` · `public/sw.js`
+- [x] Reçues même quand Kpoda est fermé ; activées ou coupées dans Réglages, appareil par appareil, avec « M'envoyer un essai »
+- [x] En plus de l'email et de WhatsApp, pas à leur place ; mêmes choix, et rien la nuit
+- [x] Texte discret sur l'écran verrouillé ; détaillé seulement pour qui le choisit dans Réglages
+- [x] Autorisation proposée après le premier service ajouté, jamais à la connexion ; la fenêtre du navigateur ne s'ouvre qu'après « Oui »
+- [x] iPhone : possible seulement si Kpoda est installé sur l'écran d'accueil ; les étapes d'installation sont montrées d'abord
+- [x] Se déconnecter, ici ou depuis « Mes appareils », coupe les notifications de l'appareil ; une autre personne qui s'y connecte ne reçoit rien à la place de la première
+- [x] Clés de signature créées toutes seules et gardées chiffrées en base : rien à ajouter chez l'hébergeur
+- [x] Migration `20261214000000_notifications_telephone` appliquée à la base hébergée (2026-12-13)
+- [ ] Essai sur de vrais téléphones (Android, iPhone installé), une fois le site en ligne
+
+**Fini quand** : une facture qui arrive à échéance apparaît dans la cloche et sur le téléphone, application fermée, sans worker, une seule fois.
 
 ### Étape 10 – Données
 - [ ] Consentements par finalité, événements pseudonymisés, schéma `analytics`

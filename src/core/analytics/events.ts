@@ -27,7 +27,7 @@ export const ANALYTICS_EVENTS = {
     reminderHour: z.number().int().min(0).max(23),
     profileAnswers: z.number().int().min(0).max(3),
   }),
-  "settings.updated": z.strictObject({ section: z.enum(["reminders", "profile", "consents", "channels", "email"]), via }),
+  "settings.updated": z.strictObject({ section: z.enum(["reminders", "profile", "consents", "channels", "email", "push"]), via }),
   "support.contacted": z.strictObject({ category: z.string().max(40), via }),
   "support.ticket_closed": z.strictObject({ category: z.string().max(40), minutesToResolve: z.number().int().min(0) }),
   "support.rated": z.strictObject({ satisfied: z.boolean(), via }),
@@ -80,7 +80,7 @@ export const ANALYTICS_EVENTS = {
   "contact.removed": z.strictObject({ status: z.enum(["PENDING", "ACTIVE", "DECLINED", "STOPPED"]) }),
 
   // Rappels et bot (étapes 7 et 8)
-  "reminder.sent": z.strictObject({ type: z.string().max(40), channel: z.enum(["whatsapp", "email"]).optional(), template: z.string().max(60).optional() }),
+  "reminder.sent": z.strictObject({ type: z.string().max(40), channel: z.enum(["whatsapp", "email", "push"]).optional(), template: z.string().max(60).optional() }),
   "reminder.read": z.strictObject({ type: z.string().max(40), minutesToRead: z.number().int().min(0) }),
   "pay_link.clicked": z.strictObject({ provider, from: via }),
   "bot.intent": z.strictObject({ intent: z.string().max(40), via: z.enum(["button", "keyword", "fallback"]) }),

@@ -185,10 +185,22 @@ function devSender(): WhatsAppSender {
   };
 }
 
+/**
+ * WhatsApp en pause et sans clés, en production : l'envoi échoue au moment d'écrire, pas avant.
+ * Les tâches qui envoient aussi des emails (rappels, invitations) continuent donc leur travail.
+ */
+function pausedSender(): WhatsAppSender {
+  const refuse = async (): Promise<never> => {
+    throw new Error("WhatsApp en pause");
+  };
+  return { sendText: refuse, sendButtons: refuse, sendList: refuse, sendTemplate: refuse, sendAuthCode: refuse };
+}
+
 export function getWhatsAppSender(): WhatsAppSender {
   const config = getConfig();
   if (config.whatsapp.cloudApi) return cloudApiSender(config.whatsapp.cloudApi, config.whatsapp.authTemplate);
-  if (config.production) throw new Error("WhatsApp Cloud API non configurée en production.");
+  // WhatsApp ouvert sans ses clés : la configuration est déjà refusée (src/lib/config.ts).
+  if (config.production) return pausedSender();
   return devSender();
 }
 

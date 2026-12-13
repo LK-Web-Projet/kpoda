@@ -25,6 +25,9 @@ export type MemoryUser = {
   email: string | null;
   notifyByEmail: boolean;
   notifyByWhatsapp: boolean;
+  /** Appareils abonnés aux notifications. */
+  pushDevices: number;
+  pushDetails: boolean;
   reminderDay: number;
   reminderHour: number;
   timezone: string;
@@ -74,6 +77,8 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
     email: user.email,
     notifyByEmail: user.notifyByEmail,
     notifyByWhatsapp: user.notifyByWhatsapp,
+    pushDevices: user.pushDevices,
+    pushDetails: user.pushDetails,
     reminderDay: user.reminderDay,
     reminderHour: user.reminderHour,
     timezone: user.timezone,
@@ -116,6 +121,8 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
         email: null,
         notifyByEmail: true,
         notifyByWhatsapp: true,
+        pushDevices: 0,
+        pushDetails: false,
         reminderDay: DEFAULT_REMINDER_DAY,
         reminderHour: DEFAULT_REMINDER_HOUR,
         timezone: DEFAULT_TIMEZONE,
@@ -132,30 +139,12 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
         .filter((e) => !notified.has(e.id))
         .sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime())
         .slice(0, limit)
-        .flatMap((e) => {
-          const due = services.dues.get(e.dueId);
-          if (!due) return [];
-          return [
-            {
-              id: e.id,
-              type: e.type,
-              occurredAt: e.occurredAt,
-              after: e.after,
-              due: {
-                id: due.id,
-                serviceAccountId: due.serviceAccountId,
-                type: due.type,
-                status: due.status,
-                title: due.title,
-                amount: due.amount,
-                balance: due.balance,
-                dueDate: due.dueDate,
-                settledBy: due.settledBy,
-              },
-              deliveredTo: [...deliveries.keys()].filter((k) => k.startsWith(`${e.id}:`)).map((k) => k.slice(e.id.length + 1)),
-            },
-          ];
-        });
+        .flatMap((e) =>
+          services.newsOf(e).map((news) => ({
+            ...news,
+            deliveredTo: [...deliveries.keys()].filter((k) => k.startsWith(`${e.id}:`)).map((k) => k.slice(e.id.length + 1)),
+          })),
+        );
     },
 
     async listFollowers(accountIds) {
@@ -205,7 +194,7 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
         .filter((n) => n.status === "failed" || (n.status === "queued" && n.createdAt < createdBefore))
         .map((n) => {
           const user = users.get(n.userId);
-          const own = n.channel === "email" ? user?.email : user?.phone;
+          const own = n.channel === "push" ? (user?.pushDevices ? n.userId : null) : n.channel === "email" ? user?.email : user?.phone;
           const to = !user?.active ? null : n.contactId ? contactAddress(n) : stillFollowed(n) ? (own ?? null) : null;
           return {
             id: n.id,
@@ -216,6 +205,7 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
             template: n.template,
             to,
             ownerName: user?.displayName ?? null,
+            pushDetails: user?.pushDetails ?? false,
             messageText: n.messageText,
             attempts: n.attempts,
             createdAt: n.createdAt,

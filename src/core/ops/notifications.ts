@@ -40,6 +40,7 @@ export function templateCost(stats: readonly NotificationStat[], price: number):
 export type NotificationBoard = {
   readonly email: ChannelSummary;
   readonly whatsapp: ChannelSummary;
+  readonly push: ChannelSummary;
   readonly templates: { readonly count: number; readonly amount: number | null };
   readonly rows: ReadonlyArray<NotificationRow & { readonly resendable: boolean }>;
   readonly nextBefore: Date | null;
@@ -68,6 +69,7 @@ export async function getNotificationBoard(
   return {
     email: channelSummary(stats, "email"),
     whatsapp: channelSummary(stats, "whatsapp"),
+    push: channelSummary(stats, "push"),
     templates: templateCost(stats, parseSettings(values)["whatsapp.template_price"]),
     rows: rows.map((row) => ({ ...row, resendable: canResend(row, now) })),
     nextBefore: found.length > NOTIFICATIONS_PAGE ? (rows.at(-1)?.createdAt ?? null) : null,

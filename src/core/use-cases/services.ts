@@ -22,7 +22,7 @@ import { maskName } from "../format/name";
 import { type FetchResult, isAutomatic, parseIdentifiers, type ProviderCategory, type ProviderDefinition } from "../providers/contract";
 import { consume, enforce } from "../security";
 import { reconcileViewer, reconcileViewersOf } from "./sharing";
-import { FRESH_SYNC_MS, loadAccount, runManualSchedule, type SyncOutcome, syncAccount } from "./sync";
+import { FRESH_SYNC_MS, loadAccount, runManualSchedule, scanReminders, type SyncOutcome, syncAccount } from "./sync";
 import {
   type AccountRecord,
   DEFAULT_LIMITS,
@@ -334,16 +334,23 @@ export async function refreshStaleAccounts(
   // Rattrapage : les services partagés par des proches sont remis d'accord avec leur choix actuel.
   let { changed } = await reconcileViewer(deps, input.userId);
   const follows = [...(await deps.store.listFollows(input.userId)), ...(await deps.store.listSharedFollows(input.userId))];
+  // Une fois par heure, les échéances et rappels du jour sont préparés ici aussi (mêmes tâches que le travail
+  // planifié, dédupliquées en base) : la cloche est à jour même si celui-ci est en retard ou arrêté.
+  const prepare = (await consume(deps.rateLimits, "openRemindersPerUser", input.userId, now)).allowed;
   for (const follow of follows) {
     if (seen.has(follow.serviceAccountId)) continue;
     seen.add(follow.serviceAccountId);
     try {
       const { account, provider } = await loadAccount(deps, follow.serviceAccountId);
-      if (!isAutomatic(provider) || !needsOpenRefresh(account, now)) continue;
-      if (!(await consume(deps.rateLimits, "openRefreshPerAccount", account.id, now)).allowed) continue;
-      const outcome = await syncAccount(deps, { accountId: account.id, trigger: input.via === "web" ? "open_web" : "open_whatsapp" });
-      checked += 1;
-      if (outcome.eventsCreated > 0 || outcome.status !== account.lastSyncStatus) changed = true;
+      if (isAutomatic(provider) && needsOpenRefresh(account, now) && (await consume(deps.rateLimits, "openRefreshPerAccount", account.id, now)).allowed) {
+        const outcome = await syncAccount(deps, { accountId: account.id, trigger: input.via === "web" ? "open_web" : "open_whatsapp" });
+        checked += 1;
+        if (outcome.eventsCreated > 0 || outcome.status !== account.lastSyncStatus) changed = true;
+      }
+      if (prepare) {
+        const created = isAutomatic(provider) ? 0 : (await runManualSchedule(deps, account.id)).created;
+        if (created + (await scanReminders(deps, account.id)).eventsCreated > 0) changed = true;
+      }
     } catch (error) {
       errors.push(error);
     }

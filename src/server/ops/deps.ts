@@ -2,8 +2,9 @@
  * Assemblage de l'exploitation (src/core/ops) : PostgreSQL, file pg-boss, réglages, fournisseurs.
  */
 import "server-only";
-import type { OpsDeps, SettingsDeps } from "@/core/ops";
+import { type OpsDeps, type SettingsDeps, withAlarm } from "@/core/ops";
 import { db } from "@/lib/db";
+import { prismaAlarmStore } from "@/lib/stores/alarm";
 import { pgBossQueue } from "@/lib/stores/job-queue";
 import { prismaOpsStore, prismaSettingsStore } from "@/lib/stores/ops";
 import { isWhatsAppEnabled } from "@/lib/whatsapp-pause";
@@ -14,7 +15,7 @@ let cached: OpsDeps | undefined;
 export function opsDeps(): OpsDeps {
   cached ??= {
     store: prismaOpsStore(db),
-    queue: pgBossQueue(db),
+    queue: withAlarm(pgBossQueue(db), prismaAlarmStore(db), () => new Date()),
     settings: prismaSettingsStore(db),
     services: serviceDeps(),
     whatsappEnabled: isWhatsAppEnabled(),
