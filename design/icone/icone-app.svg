@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Icône de l'application : le « K » et le point du nom Kpoda (charte graphique, section 10), en attendant le logo.
+       Le dessin tient dans le cercle central (80 %) : Android peut découper l'icône en rond sans le couper. -->
+  <rect width="512" height="512" fill="#312E81"/>
+  <g fill="#FBF8F3" transform="translate(-28)">
+    <path d="M148 148h58v216h-58z"/>
+    <path d="M196 262 284 148h70L244 290h-48z"/>
+    <path d="M222 254l42-38 92 148h-69z"/>
+  </g>
+  <circle cx="366" cy="335" r="29" fill="#A5B4FC"/>
+</svg>

@@ -45,6 +45,7 @@
   - conteneurs lancés avec un utilisateur non root et système de fichiers en lecture seule quand c'est possible ;
   - **PostgreSQL jamais exposé** hors du réseau Docker interne ;
   - images de base mises à jour chaque mois et scannées (Trivy).
+- **Base réservée à l'application** : protection par ligne activée sur toutes les tables et aucun droit pour les rôles de l'API automatique d'un hébergeur de base (migration `20261213200000_tables_reservees_a_application`, contrôlée par `pnpm db:check-security`). Cette API reste désactivée.
 - **Secrets** : uniquement dans des variables d'environnement (fichier `.env` en `chmod 600`, ou Docker secrets ; Infisical ou SOPS plus tard). Ils ne vont jamais dans Git, les logs, Sentry ou le client. Chaque secret a son propre usage (clé de chiffrement ≠ clé HMAC ≠ secret de session).
 - **Sauvegardes** :
   - `pg_dump` quotidien **chiffré** (restic ou age) et copié hors du serveur (stockage objet d'un autre fournisseur) ;
@@ -75,6 +76,9 @@
 - `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`.
 - `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`.
 - `Permissions-Policy` : caméra, micro et géolocalisation désactivés.
+- À prévoir dans la CSP pour l'application installable : `manifest-src 'self'`, `worker-src 'self'`, un nonce pour `InstallScript` (comme `ThemeScript`), et le style intégré de `/hors-ligne.html`.
+
+**Application installable (2026-12-13).** Le service worker (`public/sw.js`) ne garde qu'une page publique, « Pas de connexion » : jamais une facture ni une page du compte (un test le vérifie). Il n'est ni enregistré ni servi sur l'hôte du back-office.
 
 ### 3.3 Limitation de débit et anti-abus
 | Action | Limite (départ, ajustable) |

@@ -1640,6 +1640,7 @@ L'ordre de réalisation complet, étape par étape, avec le critère « **Fini q
 | 8 | WhatsApp (bot complet) | À faire |
 | 9 | Back-office et service client | À faire |
 | 9 bis | Partage des services avec les proches | Code fait (2026-12-13) ; envois en attente du worker en ligne |
+| 9 ter | Application installable (PWA) | Code fait (2026-12-13) ; essai sur de vrais téléphones et logo à faire |
 | 10 | Données (consentements, analytics, Metabase) | À faire |
 | 11 | Mise en production | À faire |
 | 12 | Bêta puis lancement | À faire |

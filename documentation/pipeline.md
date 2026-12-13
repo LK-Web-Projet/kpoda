@@ -24,6 +24,7 @@
 | 8 | **WhatsApp** | Bot au même niveau que le web, rappels envoyés | 6, 7, vérification Meta |
 | 9 | **Back-office** | Administration, service client | 8 |
 | 9 bis | **Partage avec les proches** | Services choisis pour chaque proche, puis lecture dans son propre compte | 7, 8, 9 ; worker en ligne pour les envois |
+| 9 ter | **Application installable** | Kpoda s'installe depuis le navigateur (PWA) | 6 |
 | 10 | **Données** | Consentements, analytics, Metabase, droits des personnes | 6, 8 |
 | 11 | **Mise en production** | Serveur durci, sauvegardes, supervision, test d'intrusion | toutes |
 | 12 | **Bêta puis lancement** | Premiers utilisateurs réels | 11 |
@@ -269,6 +270,17 @@ Décidée le 2026-12-13 (décision D16 de [idéé.md](idéé.md)). À réaliser 
 Au plus **2 proches** par compte, comme aujourd'hui.
 
 **Fini quand** : un proche qui a 2 services choisis sur 3 ne reçoit que ces 2-là, une seule fois ; connecté avec son email ou son numéro, il les voit en lecture après son accord ; toute action interdite est refusée par le serveur ; après le retrait, il ne voit plus rien.
+
+### Étape 9 ter – Application installable (PWA)
+Demandée le 2026-12-13. `src/app/manifest.ts` · `src/lib/install.ts` · `src/components/kpoda/install-app.tsx` · `public/sw.js`
+- [x] Manifeste, icônes (192, 512, versions à découper pour Android, iPhone), raccourcis
+- [x] « Installer » sur l'accueil et dans Réglages ; étapes expliquées sur iPhone et dans les autres navigateurs
+- [x] Sans réseau : page « Pas de connexion » ; aucune facture gardée sur l'appareil
+- [ ] Icône définitive, avec le logo
+- [ ] Essai sur un vrai Android et un vrai iPhone, une fois le site en HTTPS
+- [ ] Plus tard, si utile : notifications du navigateur (en plus de WhatsApp et de l'email)
+
+**Fini quand** : une personne installe Kpoda depuis Chrome sur son téléphone, l'ouvre depuis son icône et reste connectée.
 
 ### Étape 10 – Données
 - [ ] Consentements par finalité, événements pseudonymisés, schéma `analytics`
