@@ -306,12 +306,17 @@ Décidée le 2026-12-13 (décision D17 de [idéé.md](idéé.md)). À réaliser 
 - [x] Migration `20261213230000_reveil` appliquée à la base hébergée (2026-12-13)
 - [ ] Activé en ligne, après le déploiement : `pnpm reveil activer https://adresse-du-site` (la même que `APP_URL`)
 
-**Partie 3 – Notifications sur le téléphone** (web push)
-- [ ] Reçues même quand Kpoda est fermé ; activées ou coupées dans Réglages, appareil par appareil, avec « M'envoyer un essai »
-- [ ] En plus de l'email et de WhatsApp, pas à leur place ; mêmes choix, et rien la nuit
-- [ ] Texte discret sur l'écran verrouillé ; détaillé seulement pour qui le choisit dans Réglages
-- [ ] Autorisation proposée après le premier service ajouté, jamais à la connexion ; la fenêtre du navigateur ne s'ouvre qu'après « Oui »
-- [ ] iPhone : possible seulement si Kpoda est installé sur l'écran d'accueil ; les étapes d'installation sont montrées d'abord
+**Partie 3 – Notifications sur le téléphone** (web push, 2026-12-13)
+`src/core/push` · `src/lib/push` · `src/components/kpoda/push-notices.tsx` · `public/sw.js`
+- [x] Reçues même quand Kpoda est fermé ; activées ou coupées dans Réglages, appareil par appareil, avec « M'envoyer un essai »
+- [x] En plus de l'email et de WhatsApp, pas à leur place ; mêmes choix, et rien la nuit
+- [x] Texte discret sur l'écran verrouillé ; détaillé seulement pour qui le choisit dans Réglages
+- [x] Autorisation proposée après le premier service ajouté, jamais à la connexion ; la fenêtre du navigateur ne s'ouvre qu'après « Oui »
+- [x] iPhone : possible seulement si Kpoda est installé sur l'écran d'accueil ; les étapes d'installation sont montrées d'abord
+- [x] Se déconnecter, ici ou depuis « Mes appareils », coupe les notifications de l'appareil ; une autre personne qui s'y connecte ne reçoit rien à la place de la première
+- [x] Clés de signature créées toutes seules et gardées chiffrées en base : rien à ajouter chez l'hébergeur
+- [x] Migration `20261214000000_notifications_telephone` appliquée à la base hébergée (2026-12-13)
+- [ ] Essai sur de vrais téléphones (Android, iPhone installé), une fois le site en ligne
 
 **Fini quand** : une facture qui arrive à échéance apparaît dans la cloche et sur le téléphone, application fermée, sans worker, une seule fois.
 

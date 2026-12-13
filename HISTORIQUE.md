@@ -37,9 +37,38 @@
 
 ## Journal
 
+### 2026-12-13 · Étape 9 quater, partie 3 : les notifications sur le téléphone
+**Type** : Fonctionnalité · Données · Sécurité · Dépendances · Documentation
+**Commit** : non commité
+
+**Quoi** : Kpoda prévient sur le téléphone ou l'ordinateur, même fermé, en plus de l'email et de WhatsApp.
+- Accueil, une fois un service ajouté : « Voulez-vous être prévenu avant la date limite ? » [Oui] [Plus tard, 30 jours]. La fenêtre du navigateur ne s'ouvre qu'après « Oui ». Une seule invitation à la fois (prévenir, puis installer).
+- Réglages, « Notifications sur cet appareil » : activer, « M'envoyer un essai », couper, et choisir d'afficher le service, le montant et la date. Étapes montrées si c'est bloqué, ou sur iPhone non installé.
+- Envoi : troisième canal de la tâche existante (`src/core/notifications/dispatch.ts`), avec les mêmes choix, les mêmes heures et les mêmes réessais. Règles dans `src/core/push`, affichage dans `public/sw.js`.
+- Back-office : nombre de notifications du téléphone envoyées, canal « Téléphone » dans les filtres et sur la fiche client.
+- Aide, politique de confidentialité et export des données complétés.
+
+**Pourquoi** : être prévenu à temps sans ouvrir Kpoda ni ses emails (décision D17).
+
+**Choix retenus** :
+- Texte discret par défaut (« 1 facture à regarder. ») : l'écran verrouillé peut être lu par quelqu'un d'autre.
+- Un appareil est lié à sa connexion : se déconnecter, même à distance, coupe ses notifications. Si la même personne se reconnecte, elles reprennent ; si c'est une autre, elles s'arrêtent.
+- Clés de signature créées au premier usage et gardées chiffrées en base : le site, le worker et le réveil ont les mêmes, sans rien ajouter chez l'hébergeur.
+- Bibliothèque `web-push` pour le chiffrement et la signature ; l'envoi passe par `fetch`, avec un délai court. `pnpm audit` : aucune faille connue.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Première activation sans fin, sans explication | Sur un navigateur neuf, l'inscription chez le service de Google peut traîner | « Activation… » affiché, puis « L'activation prend trop de temps » après 45 s ; un nouvel essai suffit |
+| L'essai disait « ne reçoit plus », mais l'écran restait sur « Activées » | La page n'était pas relue après un essai refusé | Elle l'est : « Activer » est proposé à nouveau |
+
+**Vérifié** : 536 tests (dont 24 nouveaux ; le message est déchiffré et sa signature contrôlée comme le ferait un navigateur), types, lint, build de production ; migration sur une base jetable, sans écart avec le schéma. Dans Chrome, avec un vrai envoi par le service de Google : activation, essai, rappel reçu page fermée, coupure, refus, changement de personne, déconnexion. Non vérifié : un vrai téléphone, et le toucher d'une notification (impossible à simuler).
+**Migration** : `20261214000000_notifications_telephone` (deux tables et une colonne ajoutées), appliquée à la base hébergée le 2026-12-13 ; garde-fous relus ensuite, tous au vert.
+**Reste à faire** : activer le réveil après le déploiement (sans lui ni worker, aucun rappel ne part) ; essayer sur un Android et sur un iPhone.
+
 ### 2026-12-13 · Étape 9 quater, partie 2 : le réveil automatique sans worker
 **Type** : Fonctionnalité · Données · Sécurité · Documentation
-**Commit** : non commité
+**Commit** : `396f3c8` – add:Étape 9 quater, partie 2 : le réveil automatique sans worker
 
 **Quoi** : toutes les 15 minutes, la base hébergée appelle Kpoda, qui fait le travail du worker : vérifier les factures, créer les échéances manuelles, préparer et envoyer les rappels, surveiller, effacer les données anciennes.
 - Décision et ordre des tâches : `src/core/automation/alarm.ts`. Ce sont celles du worker, sans copie (`src/jobs/handlers`).

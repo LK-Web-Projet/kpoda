@@ -1350,7 +1350,7 @@ Un message part seulement si le type est activé dans les Réglages **et** la ca
 | **Échéance** | Montant, solde, période, dates, chronologie des événements, [J'ai payé] pour une échéance manuelle |
 | **Notifications** (`/notifications`, cloche en haut à droite) | 30 derniers jours, par jour : une ligne par facture selon son état du jour, partages avec les proches ; la pastille s'efface à l'ouverture |
 | **Destinataires** | Ajouter (invitation WhatsApp), services reçus (tous, ou choisis), statut (en attente / actif / refusé), retirer |
-| **Paramètres** | Jour et heure du rappel, préférences, profil (commune, foyer) |
+| **Paramètres** | Jour et heure du rappel, préférences, notifications sur cet appareil (activer, essayer, couper, détails sur l'écran verrouillé), profil (commune, foyer) |
 | **Mes appareils** | Sessions actives, déconnexion à distance |
 | **Mes données** | Consentements par finalité, export de mes données, suppression du compte |
 | **Aide** | FAQ illustrée, statut des fournisseurs, « Nous contacter » (ticket) |
@@ -1645,7 +1645,7 @@ L'ordre de réalisation complet, étape par étape, avec le critère « **Fini q
 | 9 | Back-office et service client | À faire |
 | 9 bis | Partage des services avec les proches | Code fait (2026-12-13) ; envois en attente du worker en ligne |
 | 9 ter | Application installable (PWA) | Code fait (2026-12-13) ; essai sur de vrais téléphones et logo à faire |
-| 9 quater | Notifications dans l'application | Parties 1 (cloche) et 2 (réveil automatique) : code fait (2026-12-13) ; téléphone à faire |
+| 9 quater | Notifications dans l'application | Cloche, réveil automatique et téléphone : code fait (2026-12-13) ; réveil à activer en ligne, essai sur de vrais téléphones |
 | 10 | Données (consentements, analytics, Metabase) | À faire |
 | 11 | Mise en production | À faire |
 | 12 | Bêta puis lancement | À faire |
