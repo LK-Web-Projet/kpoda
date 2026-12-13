@@ -16,7 +16,14 @@ export type ProviderRow = {
   readonly accounts: number;
 };
 
-export type RunStat = { readonly providerCode: string; readonly status: string; readonly count: number; readonly averageMs: number | null };
+export type RunStat = {
+  readonly providerCode: string;
+  readonly status: string;
+  readonly count: number;
+  readonly averageMs: number | null;
+  /** Vérifications de ce groupe qui portent un texte : pour « ok », des avertissements. */
+  readonly withNote: number;
+};
 
 export type SyncRunRow = {
   readonly id: string;

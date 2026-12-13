@@ -9,8 +9,10 @@
  * - 400 { code: "INVALID_SUBSCRIBER" }                      → référence refusée (format)
  * SONEB renvoie des clés en minuscules et des nombres ; SBEE des clés en MAJUSCULES et du texte.
  *
- * Toute autre forme est une ProviderFormatError : on ne touche à rien et l'équipe est alertée,
- * plutôt que de conclure à tort qu'une facture est réglée.
+ * Ce qui ne se devine pas (n° de facture, référence, montants, forme de la réponse) : ProviderFormatError,
+ * on ne touche à rien plutôt que de conclure à tort qu'une facture est réglée.
+ * Ce qui est secondaire (date limite, période) : la facture est gardée sans cette information, et un
+ * avertissement est noté pour l'équipe (FetchResult.warnings).
  */
 import { InvalidReferenceError, ProviderFormatError, ProviderUnavailableError } from "@/core/errors";
 import type {
@@ -66,7 +68,7 @@ export function servicePublicBJ(opts: ServicePublicBJOptions): ProviderDefinitio
     icon: opts.icon,
     category: opts.category,
     kind: "BILLS",
-    version: "1.0.0",
+    version: "1.1.0",
     defaultSortOrder: opts.defaultSortOrder,
     fields: [
       {
@@ -133,18 +135,24 @@ export function interpretResponse(opts: Labels, reference: string, res: HttpResu
 
   const seen = new Set<string>();
   const dues: NormalizedDue[] = [];
+  const warnings = new Set<string>();
   let holderName: string | undefined;
   for (const item of body.result) {
-    const { due, holder } = normalizeItem(code, reference, item);
+    const { due, holder } = normalizeItem(code, reference, item, warnings);
     holderName ??= holder;
     if (seen.has(due.externalId)) continue; // même facture répétée : on la garde une fois
     seen.add(due.externalId);
     if ((due.balance ?? 0) > 0) dues.push(due);
   }
-  return { holderName, dues };
+  return { holderName, dues, ...(warnings.size > 0 ? { warnings: [...warnings] } : {}) };
 }
 
-function normalizeItem(code: string, reference: string, item: unknown): { due: NormalizedDue; holder?: string } {
+function normalizeItem(
+  code: string,
+  reference: string,
+  item: unknown,
+  warnings: Set<string>,
+): { due: NormalizedDue; holder?: string } {
   if (!isObject(item)) throw new ProviderFormatError(code, "facture qui n'est pas un objet");
   const f = new Map(Object.entries(item).map(([k, v]) => [k.toLowerCase(), v]));
 
@@ -158,26 +166,18 @@ function normalizeItem(code: string, reference: string, item: unknown): { due: N
     throw new ProviderFormatError(code, "facture d'une autre référence");
   }
 
+  // Période AAAAMM : sert seulement au titre. Illisible, la facture porte son numéro.
   const period = parseDigits(f.get("periab"), 6);
-  if (!period) throw new ProviderFormatError(code, "période (periab) invalide");
-  const year = Number(period.slice(0, 4));
-  const month = Number(period.slice(4, 6));
-  if (month < 1 || month > 12) throw new ProviderFormatError(code, "mois de la période invalide");
+  const year = Number(period?.slice(0, 4));
+  const month = Number(period?.slice(4, 6));
+  const periodStart = period ? utcDate(year, month, 1) : undefined;
+  if (!periodStart) warnings.add(`période (periab) illisible : « ${String(f.get("periab") ?? "").slice(0, 20)} »`);
 
   const amount = parseAmount(f.get("montab"));
   const balance = parseAmount(f.get("soldab"));
   if (amount === null || balance === null) throw new ProviderFormatError(code, "montant (montab/soldab) invalide");
 
-  let dueDate: Date | undefined;
-  const rawLimit = f.get("dtliab");
-  if (rawLimit !== undefined && rawLimit !== null && String(rawLimit).trim() !== "") {
-    const limit = parseDigits(rawLimit, 8);
-    dueDate = limit ? utcDate(Number(limit.slice(0, 4)), Number(limit.slice(4, 6)), Number(limit.slice(6, 8))) : undefined;
-    if (!dueDate) throw new ProviderFormatError(code, "date limite (dtliab) invalide");
-  }
-
-  const periodStart = utcDate(year, month, 1);
-  if (!periodStart) throw new ProviderFormatError(code, "période invalide");
+  const dueDate = parseDueDate(f.get("dtliab"), warnings);
 
   const raw = Object.fromEntries(Object.entries(item).filter(([k]) => !PERSONAL_KEYS.has(k.toLowerCase())));
 
@@ -185,7 +185,7 @@ function normalizeItem(code: string, reference: string, item: unknown): { due: N
     due: {
       externalId,
       type: "BILL",
-      title: billTitle(year, month),
+      title: periodStart ? billTitle(year, month) : `Facture n° ${externalId}`,
       periodStart,
       amount,
       balance,
@@ -226,6 +226,20 @@ function parseDigits(value: unknown, length: number): string | null {
   if (typeof text !== "string") return null;
   const trimmed = text.trim();
   return trimmed.length === length && /^\d+$/.test(trimmed) ? trimmed : null;
+}
+
+/**
+ * Date limite AAAAMMJJ. La facture du mois paraît souvent AVANT sa date limite (vide ou 0, constaté sur
+ * SONEB le 2026-12-13) : elle s'affiche alors sans date, qui sera complétée à une prochaine vérification.
+ * Une date écrite autrement ne bloque pas non plus la facture, mais l'équipe en est avertie.
+ */
+function parseDueDate(value: unknown, warnings: Set<string>): Date | undefined {
+  const text = value === undefined || value === null ? "" : String(value).trim();
+  if (/^(0*|9{8})$/.test(text)) return undefined;
+  const digits = parseDigits(value, 8);
+  const date = digits ? utcDate(Number(digits.slice(0, 4)), Number(digits.slice(4, 6)), Number(digits.slice(6, 8))) : undefined;
+  if (!date) warnings.add(`date limite (dtliab) illisible : « ${text.slice(0, 20)} »`);
+  return date;
 }
 
 /** Date UTC à minuit, ou undefined si elle n'existe pas (ex. 31 février). */

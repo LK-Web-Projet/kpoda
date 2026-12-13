@@ -15,7 +15,7 @@
  * echeance_proche, facture_reglee, resume_pret…), obligatoires pour écrire en premier.
  */
 import type { DueEventType } from "../engines/types";
-import { calendarDaysFrom, DEFAULT_TIMEZONE, formatFcfa, formatFullDate, formatMonthYear } from "../format";
+import { calendarDaysFrom, DEFAULT_TIMEZONE, DUE_DATE_PENDING, formatFcfa, formatFullDate, formatMonthYear } from "../format";
 import type { NotificationType } from "../profile";
 import type { DueType } from "../providers/contract";
 
@@ -123,7 +123,7 @@ export function eventLine(line: MessageLine, now: Date, timeZone = DEFAULT_TIMEZ
   const renewal = line.dueType === "RENEWAL";
   switch (line.type) {
     case "appeared":
-      return `🧾 ${name} : nouvelle facture${amount ? ` de ${amount}` : ""}${date ? `, à payer avant le ${date}` : ""}.`;
+      return `🧾 ${name} : nouvelle facture${amount ? ` de ${amount}` : ""}${date ? `, à payer avant le ${date}.` : `. ${DUE_DATE_PENDING} : nous la vérifions chaque jour.`}`;
     case "created":
       return `📅 ${name} : prochaine échéance${amount ? ` de ${amount}` : ""}${date ? ` le ${date}` : ""}.`;
     case "due_soon": {

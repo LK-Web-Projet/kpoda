@@ -100,14 +100,15 @@ export async function providerRunStats(db: Pick<Db, "syncRun">, since: Date): Pr
   const rows = await db.syncRun.groupBy({
     by: ["providerCode", "status"],
     where: { startedAt: { gte: since } },
-    _count: { _all: true },
+    _count: { _all: true, error: true },
   });
-  const stats = new Map<string, { total: number; failed: number }>();
+  const stats = new Map<string, { total: number; failed: number; warned: number }>();
   for (const row of rows) {
-    const s = stats.get(row.providerCode) ?? { total: 0, failed: 0 };
+    const s = stats.get(row.providerCode) ?? { total: 0, failed: 0, warned: 0 };
     s.total += row._count._all;
     // « invalid » = référence refusée : ce n'est pas une panne du fournisseur.
     if (row.status === "unavailable" || row.status === "format_error") s.failed += row._count._all;
+    if (row.status === "ok") s.warned += row._count.error;
     stats.set(row.providerCode, s);
   }
   return [...stats.entries()].map(([providerCode, s]) => ({ providerCode, ...s }));

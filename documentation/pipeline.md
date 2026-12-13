@@ -200,7 +200,7 @@ Découpée en trois parties (décision du 2026-12-07) :
 - [x] Rôles et permissions (matrice testée) ; menu filtré par rôle, chaque page et action revérifie
 - [x] Gestion de l'équipe (ajout, rôle, accès, réinitialisation de la double authentification ; motif obligatoire ; toujours un super-administrateur actif) ; premier membre par la console (`pnpm kpoda equipe-ajout`)
 - [x] Journal d'audit consultable (filtres, pages, prénoms des membres)
-- [ ] QR code d'inscription à la double authentification (bibliothèque `qrcode` à installer ; la clé à saisir suffit en attendant)
+- [x] QR code d'inscription à la double authentification, dessiné par le serveur (2026-12-13) ; clé à saisir en secours
 
 **Partie 2 – Fiche client** (2026-12-11)
 - [x] Recherche par numéro, adresse email (empreintes), référence de compteur ou d'abonné, prénom, identifiant ; recherche journalisée sans son contenu
@@ -218,7 +218,7 @@ Découpée en trois parties (décision du 2026-12-07) :
 - [x] Page Aide : « Mes demandes » (réponses, suite de la conversation, satisfaction)
 - [x] Réponses types (modèles de départ ajoutés en un clic)
 - [x] Équipe prévenue par email : client en attente (1 par heure au plus), puis alerte à 4 h sans réponse (`support-sla`, de 8 h à 20 h)
-- [ ] Migration `20261212120000_service_client` appliquée à la base hébergée, **avant** de déployer le code
+- [x] Migration `20261212120000_service_client` appliquée à la base hébergée (2026-12-13)
 - [ ] Modèle `reponse_support` validé par Meta ([whatsapp-meta.md](whatsapp-meta.md), section 4)
 - [ ] Emails reçus à une adresse de support et rattachés à une demande
 

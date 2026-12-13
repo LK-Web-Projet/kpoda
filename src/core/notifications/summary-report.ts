@@ -7,7 +7,7 @@
  * seulement le nom du service choisi par la personne, le fournisseur, les montants et les dates.
  */
 import { type DueDisplayStatus, DUE_STATUS_EMOJI } from "../due-display";
-import { DEFAULT_TIMEZONE, formatDueHint, formatFcfa, formatFullDate, formatMonthYear, formatSyncStamp, formatTime } from "../format";
+import { DEFAULT_TIMEZONE, DUE_DATE_PENDING, formatDueHint, formatFcfa, formatFullDate, formatMonthYear, formatSyncStamp, formatTime } from "../format";
 import { loadAccount } from "../use-cases/sync";
 import { serviceView } from "../use-cases/services";
 import type { ServiceDeps } from "../use-cases/types";
@@ -157,7 +157,7 @@ export function summaryReportText(report: SummaryReport): string {
     for (const service of report.toPay) {
       const lines = [`${service.icon} *${service.name}* (${service.providerLabel}) – ${formatFcfa(service.amountDue)}`];
       for (const bill of service.bills) {
-        const date = bill.dueDate ? ` · avant le ${bill.dueDate}${bill.hint ? ` (${bill.hint})` : ""}` : "";
+        const date = bill.dueDate ? ` · avant le ${bill.dueDate}${bill.hint ? ` (${bill.hint})` : ""}` : ` · ${DUE_DATE_PENDING.toLowerCase()}`;
         const partial = bill.paidPartOf !== null ? ` (payée en partie, sur un total de ${formatFcfa(bill.paidPartOf)})` : "";
         lines.push(`   ${bill.emoji} ${bill.title} : ${formatFcfa(bill.toPay)}${partial}${date} – ${bill.statusLabel}`);
       }

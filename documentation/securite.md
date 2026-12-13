@@ -79,7 +79,7 @@
 | Saisie de code | 5 essais, puis code invalidé ; 30 saisies / heure / IP |
 | Codes faux (tous codes confondus) | 10 / heure par adresse ou numéro, 20 / heure par IP, puis **blocage 1 heure** (`BlockedIdentity`) |
 | Démarrage d'une connexion WhatsApp / Google | 10 / heure / IP · 20 / heure / IP |
-| Vérification de référence (aperçu du titulaire) | 10 / jour / utilisateur |
+| Vérification de référence (aperçu du titulaire) | 30 / jour / utilisateur |
 | Actualisation manuelle d'un compte | 1 / 10 min |
 | Actualisation à l'ouverture de l'app (comptes vérifiés il y a plus d'1 h) | 1 / 10 min / compte, rechargements compris |
 | Messages entrants au bot | 30 / min / numéro, puis réponse « doucement 🙂 » |

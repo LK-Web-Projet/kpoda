@@ -37,9 +37,55 @@
 
 ## Journal
 
-### 2026-12-13 · Étape 9, partie 4 : exploitation
+### 2026-12-13 · Factures sans date limite (SBEE et SONEB), et « Trop d'essais » à l'ajout
+**Type** : Correction · Fiabilité
+**Commit** : non commité
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Une référence SONEB échoue à chaque fois : « date limite (dtliab) invalide » | Le fournisseur publie la facture du mois avant sa date limite ; notre code refusait alors tout le compte | Facture gardée sans date, complétée à une prochaine vérification |
+| « Trop d'essais. Réessayez un peu plus tard. » en ajoutant une référence | 10 vérifications par jour et par compte, échecs compris | 30 par jour ; le message donne le nombre d'heures à attendre |
+
+**Ce que voit le client** : « Date limite pas encore communiquée » à l'ajout, sur la page du service, sur la facture, dans le message « nouvelle facture » et dans le résumé.
+
+**Garde-fous** (SBEE et SONEB partagent le même code, `src/core/providers/_service-public-bj`) :
+- Information secondaire illisible (date limite, période) : la facture passe toujours, et un avertissement est noté dans le journal des vérifications.
+- Plus de 20 % d'avertissements en 1 heure : alerte `format:CODE` à l'équipe (le fournisseur a peut-être changé son format).
+- Vue d'ensemble : une seule réponse refusée en 24 h apparaît dans « À regarder ». Avant, il fallait 20 % d'échecs, donc un client bloqué seul passait inaperçu.
+- Une date déjà connue n'est jamais effacée si le fournisseur cesse de la donner.
+- Toujours refusés : montant, numéro de facture ou référence illisibles. Deviner un montant, ou croire une facture réglée, serait pire qu'une erreur.
+
+**Point d'attention** : sans date limite, pas de rappel « bientôt à payer » ni « en retard ». Ils partent dès que la date est connue.
+**Vérifié** : 451 tests, types, lint, build de production.
+**Non vérifié** : les écrans dans un navigateur, et la vraie référence SONEB concernée.
+
+### 2026-12-13 · Double authentification : QR code
 **Type** : Fonctionnalité · Sécurité
 **Commit** : non commité
+
+**Quoi** : à la première connexion d'un membre de l'équipe, l'ordinateur affiche un QR code à scanner. Sur téléphone, un bouton ouvre directement l'application. La clé à recopier reste disponible sous « Ça ne marche pas ? ».
+- Code : `src/lib/qr.ts`, `src/components/kpoda/admin/qr-code.tsx`, `totp-enrollment.tsx`.
+- Dépendance ajoutée : `uqr` 0.1.3.
+
+**Pourquoi** : recopier 32 caractères à la main est long et source d'erreurs.
+
+**Choix retenus** :
+- `uqr` plutôt que `qrcode` : aucune dépendance indirecte.
+- Le dessin est fait par notre serveur : la clé ne passe par aucun service extérieur.
+- Toujours noir sur blanc, même en mode sombre : beaucoup d'applications ne lisent pas un code inversé.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Nom du compte encodé « Kpoda+Admin » | `URLSearchParams` écrit « + » pour un espace ; certaines applications l'affichent tel quel | « %20 » dans `totpUri` (`src/lib/crypto/totp.ts`) |
+
+**Vérifié** : QR code relu par un décodeur sur la capture de la page, code à 6 chiffres calculé à partir de ce QR code, connexion réussie (base jetable) ; affichage ordinateur et 390 px.
+**Non vérifié** : scan avec un vrai téléphone.
+
+### 2026-12-13 · Étape 9, partie 4 : exploitation
+**Type** : Fonctionnalité · Sécurité
+**Commit** : `409f16a`
 
 **Quoi** :
 - **Vue d'ensemble** : liste « À regarder » (worker arrêté, fournisseur en panne, messages retenus, échecs d'envoi, demandes en retard, pauses en cours), puis clients, factures, rappels et santé.
@@ -65,6 +111,7 @@
 | « Lancer » une tâche échoue : `P2010`, type `regclass` | L'adaptateur Prisma de pg-boss ne démarre pas avec Prisma 7 | pg-boss ouvre sa propre connexion, le temps de l'action |
 | Worker arrêté affiché « En marche », dates avancées d'une heure | L'adaptateur Prisma ignore le fuseau des dates de pg-boss ; visible seulement si la base n'est pas en UTC | Lectures en `AT TIME ZONE 'UTC'` (`job-queue.ts`) |
 | Messages « réglée » retenus sans que personne soit prévenu | Le disjoncteur n'émettait aucune alerte | Alerte `breaker:CODE` |
+| Vercel : page d'accueil de l'administration en erreur, `P2022`, colonne `SupportTicket.waitingSince` absente | Code déployé avant la migration de la partie 3 (`20261212120000_service_client`) | Migration appliquée sur la base hébergée le 2026-12-13 (port 5432) ; les 13 migrations y sont. À l'avenir : toujours la migration **avant** le déploiement |
 | `Connection terminated unexpectedly` pendant les essais | PGlite ne supporte pas plusieurs programmes à la fois | PostgreSQL 18 jetable, sur un autre port |
 
 **Vérifié** : 446 tests, types et lint sans erreur, build de production ; vrai worker sur une base jetable (lancement, relance, annulation, alerte) ; pages et actions dans Chrome (ordinateur et 390 px).

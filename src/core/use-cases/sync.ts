@@ -134,7 +134,15 @@ export async function syncAccount(
         lastSyncStatus: "ok",
         nextSyncAt: new Date(now.getTime() + NEXT_SYNC_DELAY_MS.ok),
       },
-      syncRun: { ...runBase, durationMs, status: "ok", duesCount: openDues, openBefore, error: null },
+      // « ok » avec un texte = avertissement : compté par provider-health et affiché dans le back-office.
+      syncRun: {
+        ...runBase,
+        durationMs,
+        status: "ok",
+        duesCount: openDues,
+        openBefore,
+        error: fetched.warnings?.length ? `Avertissement : ${fetched.warnings.join(" ; ")}`.slice(0, 300) : null,
+      },
     },
     now,
   );

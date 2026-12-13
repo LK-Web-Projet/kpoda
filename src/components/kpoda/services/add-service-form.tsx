@@ -16,6 +16,7 @@ import { FieldWithHelp } from "@/components/kpoda/field-with-help";
 import { SubmitButton } from "@/components/kpoda/forms";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { DUE_DATE_PENDING } from "@/core/format/date";
 import { type AddServiceState, addServiceFlowAction } from "@/server/actions/services";
 
 /** Met la saisie en majuscules sans déplacer le curseur (« 123456789012ab » → « 123456789012AB »). */
@@ -157,11 +158,17 @@ export function AddServiceForm({
                     <span className="font-medium">{d.title}</span>
                     <span className="flex flex-col items-end text-right">
                       {d.balance ? <span className="font-heading font-bold tabular-nums">{d.balance}</span> : null}
-                      {d.dueDate ? <span className="text-sm text-muted-foreground">avant le {d.dueDate}</span> : null}
+                      <span className="text-sm text-muted-foreground">{d.dueDate ? `avant le ${d.dueDate}` : DUE_DATE_PENDING}</span>
                     </span>
                   </li>
                 ))}
               </ul>
+              {preview.dues.some((d) => !d.dueDate) ? (
+                <p className="text-base text-muted-foreground">
+                  {provider.shortLabel} n&apos;a pas encore donné toutes les dates limites. Vous pouvez ajouter le service : nous les
+                  compléterons dès qu&apos;elles arrivent.
+                </p>
+              ) : null}
             </div>
           )}
         </section>

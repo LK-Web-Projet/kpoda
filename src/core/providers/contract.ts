@@ -77,6 +77,8 @@ export type FetchResult = {
   readonly state?: Readonly<Record<string, unknown>>;
   /** Pour BILLS : uniquement les factures NON soldées. */
   readonly dues: readonly NormalizedDue[];
+  /** Informations secondaires illisibles (jamais un montant) : rien n'est bloqué, l'équipe est avertie. Sans donnée personnelle. */
+  readonly warnings?: readonly string[];
 };
 
 /** Réponse HTTP déjà lue (taille bornée) : le fournisseur n'a pas à gérer le flux. */

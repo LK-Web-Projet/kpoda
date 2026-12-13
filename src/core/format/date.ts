@@ -113,3 +113,6 @@ export function formatMonthYear(date: Date, timeZone = DEFAULT_TIMEZONE): string
   const p = localParts(date, timeZone);
   return `${MONTHS[p.month - 1]} ${p.year}`;
 }
+
+/** Facture publiée avant sa date limite (fréquent chez SBEE et SONEB). */
+export const DUE_DATE_PENDING = "Date limite pas encore communiquée";

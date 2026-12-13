@@ -350,13 +350,13 @@ describe("ajouter un service", () => {
     ).rejects.toThrow(/1 services/);
   });
 
-  it("vérifier sans enregistrer : nom masqué, rien en base, 10 par jour", async () => {
+  it("vérifier sans enregistrer : nom masqué, rien en base, 30 par jour", async () => {
     const t = setup();
     t.respond(ok(bill("FE800000000001", 202610, 6354, 20261218)));
     const preview = await previewService(t.deps, { userId: "u1", providerCode: "SONEB", fields: { reference: REF }, via: "web" });
     expect(preview).toMatchObject({ holderNameMasked: "T•••••• K••••", total: 6354 });
     expect(t.store.accounts.size).toBe(0);
-    for (let i = 0; i < 9; i += 1) await previewService(t.deps, { userId: "u1", providerCode: "SONEB", fields: { reference: REF }, via: "web" });
+    for (let i = 0; i < 29; i += 1) await previewService(t.deps, { userId: "u1", providerCode: "SONEB", fields: { reference: REF }, via: "web" });
     await expect(previewService(t.deps, { userId: "u1", providerCode: "SONEB", fields: { reference: REF }, via: "web" })).rejects.toBeInstanceOf(
       RateLimitedError,
     );

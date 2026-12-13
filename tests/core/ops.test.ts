@@ -159,8 +159,8 @@ beforeEach(() => {
   ]);
   resets = new Map();
   runStats = [
-    { providerCode: "SONEB", status: "ok", count: 9, averageMs: 1000 },
-    { providerCode: "SONEB", status: "unavailable", count: 1, averageMs: 11_000 },
+    { providerCode: "SONEB", status: "ok", count: 9, averageMs: 1000, withNote: 0 },
+    { providerCode: "SONEB", status: "unavailable", count: 1, averageMs: 11_000, withNote: 1 },
   ];
   sends = [];
   notifications = [];
@@ -416,7 +416,7 @@ describe("vue d'ensemble", () => {
 
   it("signale le worker arrêté, une panne, un disjoncteur, des envois en échec et les pauses", async () => {
     queues = [queueRow({ name: "sync-account", failed: 2, last: { state: "failed", startedAt: minutesAgo(90), completedAt: minutesAgo(90), result: null } })];
-    runStats = [{ providerCode: "SONEB", status: "unavailable", count: 6, averageMs: null }];
+    runStats = [{ providerCode: "SONEB", status: "unavailable", count: 6, averageMs: null, withNote: 6 }];
     cleared = { accountsSynced: 20, accountsCleared: 10 };
     sends = [
       { channel: "email", status: "failed", template: false, count: 3 },
@@ -438,8 +438,28 @@ describe("vue d'ensemble", () => {
     ]);
   });
 
+  it("une réponse illisible ou des dates manquantes : à regarder, sans crier à la panne", async () => {
+    runStats = [
+      { providerCode: "SONEB", status: "ok", count: 20, averageMs: 1000, withNote: 2 },
+      { providerCode: "SONEB", status: "format_error", count: 1, averageMs: 1000, withNote: 1 },
+    ];
+    const items = attentionItems({
+      now,
+      settings: DEFAULT_SETTINGS,
+      whatsappEnabled: true,
+      jobs: { worker: { status: "running", lastActivityAt: now }, queues: [] },
+      providers: await listProviders(deps, ADMIN),
+      sends: [],
+      tickets: { open: 0, oldestWaitingSince: null },
+    });
+    expect(items.map((i) => [i.level, i.text])).toEqual([
+      ["watch", "SONEB – Eau : 1 réponse illisible en 24 h."],
+      ["watch", "SONEB – Eau : 2 vérifications avec une date illisible en 24 h (factures gardées)."],
+    ]);
+  });
+
   it("un fournisseur arrêté n'est plus signalé ; un client qui attend depuis 4 h, si", async () => {
-    runStats = [{ providerCode: "SONEB", status: "unavailable", count: 6, averageMs: null }];
+    runStats = [{ providerCode: "SONEB", status: "unavailable", count: 6, averageMs: null, withNote: 6 }];
     providers.set("SONEB", { ...providers.get("SONEB")!, status: "DISABLED" });
     const board = await listProviders(deps, ADMIN);
     const items = attentionItems({

@@ -252,15 +252,31 @@ describe("service-public.bj : détails de normalisation", () => {
     expect(result.dues[0]?.raw).toEqual({ PIECAB: "FE0001", PERIAB: "202610", MONTAB: "10", SOLDAB: "10", CODRAB: "001" });
   });
 
-  it("date limite absente acceptée ; date impossible refusée", () => {
-    const item = { piecab: "FE12", periab: 202610, montab: 10, soldab: 10 };
-    expect(interpretResponse(labels, "123456789012AB", ok({ result: [item] })).dues[0]?.dueDate).toBeUndefined();
-    expect(() => interpretResponse(labels, "123456789012AB", ok({ result: [{ ...item, dtliab: 20260231 }] }))).toThrow(
-      /date limite/,
-    );
-    expect(() => interpretResponse(labels, "123456789012AB", ok({ result: [{ ...item, periab: 202613 }] }))).toThrow(
-      /mois/,
-    );
+  it("SONEB et SBEE : facture publiée avant sa date limite, gardée sans date ni avertissement", () => {
+    // Cas constaté sur SONEB : la facture du mois n'a pas encore de date, la précédente en a une.
+    for (const empty of [undefined, null, "", "  ", 0, "0", "00000000", 99999999]) {
+      const soneb = { piecab: "FE12", periab: 202611, montab: 1000, soldab: 1000, dtliab: empty };
+      const sbee = { PIECAB: "FE11", PERIAB: "202610", MONTAB: "1500", SOLDAB: "1500", DTLIAB: "20261202" };
+      const result = interpretResponse(labels, "123456789012AB", ok({ result: [soneb, sbee] }));
+      expect(result.dues.map((d) => [d.title, d.balance, d.dueDate?.toISOString().slice(0, 10)])).toEqual([
+        ["Facture de novembre 2026", 1000, undefined],
+        ["Facture d'octobre 2026", 1500, "2026-12-02"],
+      ]);
+      expect(result.warnings).toBeUndefined();
+    }
+  });
+
+  it("date ou période illisible : facture gardée, équipe avertie", () => {
+    const item = { piecab: "FE12", periab: 202610, montab: 10, soldab: 10, dtliab: 20261218 };
+    for (const dtliab of ["18/12/2026", 18122026, 20260231, {}]) {
+      const { dues, warnings } = interpretResponse(labels, "123456789012AB", ok({ result: [{ ...item, dtliab }, { ...item, piecab: "FE13", dtliab }] }));
+      expect(dues).toHaveLength(2);
+      expect(dues[0]).toMatchObject({ balance: 10, dueDate: undefined });
+      expect(warnings).toEqual([expect.stringContaining("date limite (dtliab) illisible")]);
+    }
+    const noPeriod = interpretResponse(labels, "123456789012AB", ok({ result: [{ ...item, periab: 202613 }] }));
+    expect(noPeriod.dues[0]).toMatchObject({ title: "Facture n° FE12", periodStart: undefined, balance: 10 });
+    expect(noPeriod.warnings).toEqual([expect.stringContaining("période (periab) illisible")]);
   });
 
   it("montants négatifs ou décimaux refusés", () => {

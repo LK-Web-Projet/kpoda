@@ -49,7 +49,8 @@ describe("limites de débit", () => {
     for (let i = 0; i < 3; i++) await enforce(store, checks, t0);
     const error = await enforce(store, checks, t0).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(RateLimitedError);
-    expect((error as RateLimitedError).userMessage).toBe("Trop d'essais. Réessayez un peu plus tard.");
+    expect((error as RateLimitedError).userMessage).toBe("Trop d'essais. Réessayez dans 1 h.");
+    expect(new RateLimitedError("essai", 4.3 * 3600).userMessage).toBe("Trop d'essais. Réessayez dans 5 h.");
   });
 });
 

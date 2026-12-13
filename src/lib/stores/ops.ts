@@ -43,10 +43,10 @@ export function prismaOpsStore(db: OpsDb): OpsStore {
       const rows = await db.syncRun.groupBy({
         by: ["providerCode", "status"],
         where: { startedAt: { gte: since } },
-        _count: { _all: true },
+        _count: { _all: true, error: true },
         _avg: { durationMs: true },
       });
-      return rows.map((r) => ({ providerCode: r.providerCode, status: r.status, count: r._count._all, averageMs: r._avg.durationMs }));
+      return rows.map((r) => ({ providerCode: r.providerCode, status: r.status, count: r._count._all, averageMs: r._avg.durationMs, withNote: r._count.error }));
     },
     async lastSuccess() {
       const rows = await db.syncRun.groupBy({ by: ["providerCode"], where: { status: "ok" }, _max: { startedAt: true } });

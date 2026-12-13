@@ -50,6 +50,13 @@ export function attentionItems(input: {
       const failed = provider.checks.unavailable + provider.checks.formatErrors;
       add("urgent", `${provider.label} : ${plural(failed, "vérification")} en échec sur ${provider.checks.total} en 24 h.`, href, "providers.read");
     }
+    // Même une seule : c'est peut-être un client dont le service n'affiche plus rien.
+    if (provider.checks && provider.checks.health !== "degraded" && provider.checks.formatErrors > 0) {
+      add("watch", `${provider.label} : ${plural(provider.checks.formatErrors, "réponse")} illisible${provider.checks.formatErrors > 1 ? "s" : ""} en 24 h.`, `${href}?statut=format_error`, "providers.read");
+    }
+    if (provider.checks && provider.checks.warnings > 0) {
+      add("watch", `${provider.label} : ${plural(provider.checks.warnings, "vérification")} avec une date illisible en 24 h (factures gardées).`, href, "providers.read");
+    }
     if (provider.breaker?.hold) {
       add("urgent", `${provider.label} : messages « réglée » retenus (${provider.breaker.percent} % des comptes soldés d'un coup).`, href, "providers.read");
     }

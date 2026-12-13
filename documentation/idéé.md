@@ -144,7 +144,7 @@ Les deux fournisseurs sont servis par **le même serveur** (développé par l'AS
 | `periab` | Période facturée | AAAAMM | `periodStart` |
 | `montab` | Montant initial | FCFA | `amount` |
 | `soldab` | Reste à payer | FCFA | `balance` |
-| `dtliab` | Date limite | AAAAMMJJ | `dueDate` |
+| `dtliab` | Date limite | AAAAMMJJ ; vide ou 0 tant que le fournisseur ne l'a pas fixée (facture gardée sans date) | `dueDate` |
 | `nomaab` | Nom du titulaire | texte (à nettoyer) | `holderName` |
 | `codrab` | Code interne (SONEB seulement) | texte | `raw` |
 
@@ -1042,6 +1042,7 @@ export function diffBills(local: DueRow[], remote: NormalizedDue[], now: Date): 
 1. **Échec d'appel** → aucune modification (« échec ≠ paiement »).
 2. **Disjoncteur par fournisseur** : si, lors d'un cycle, plus de **30 %** des comptes d'un fournisseur passent d'« au moins une facture » à « zéro facture », les notifications `settled` de ce fournisseur sont suspendues et l'administrateur est alerté.
    Seuils modifiables dans le back-office (Réglages). Après vérification d'une facture sur le site du fournisseur, l'équipe « réarme » le disjoncteur (motif obligatoire) et les messages repartent.
+   *Information secondaire illisible* (date limite, période) : la facture est gardée sans elle et un avertissement est noté (`FetchResult.warnings`) ; alerte `format:CODE` au-delà de 20 % des vérifications en 1 heure. Un montant, un numéro ou une référence illisible reste une erreur : rien ne change en base.
 3. **Formulation prudente** : « Facture **détectée comme réglée** ».
 4. **Double confirmation** (option `PAID_DOUBLE_CHECK`, pas encore codée) : passer en `SETTLED` seulement après 2 synchronisations réussies consécutives sans la facture.
 5. **« J'ai payé » sur une facture** : réglée tout de suite pour la personne ; si le fournisseur la montre encore 7 jours plus tard, elle est rouverte (le temps qu'il enregistre le paiement).

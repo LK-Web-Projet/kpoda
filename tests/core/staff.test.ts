@@ -84,6 +84,7 @@ describe("TOTP", () => {
     expect(base32Decode(secret)).toHaveLength(20);
     const uri = new URL(totpUri(secret, "awa@kpoda.test"));
     expect(uri.protocol).toBe("otpauth:");
+    expect(uri.href).toContain("issuer=Kpoda%20Admin");
     expect(uri.host).toBe("totp");
     expect(decodeURIComponent(uri.pathname)).toBe("/Kpoda Admin:awa@kpoda.test");
     expect(uri.searchParams.get("secret")).toBe(secret);

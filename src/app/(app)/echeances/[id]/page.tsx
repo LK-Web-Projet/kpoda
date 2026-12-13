@@ -53,7 +53,7 @@ async function Due({ params }: Pick<PageProps<"/echeances/[id]">, "params">) {
     ...(due.periodStart && due.periodEnd
       ? ([["Période", `du ${formatFullDate(due.periodStart)} au ${formatFullDate(due.periodEnd)}`]] as Array<[string, string]>)
       : []),
-    ...(due.dueDate ? ([["Date limite", formatFullDate(due.dueDate)]] as Array<[string, string]>) : []),
+    ...(due.dueDate || open ? ([["Date limite", due.dueDate ? formatFullDate(due.dueDate) : "Pas encore communiquée"]] as Array<[string, string]>) : []),
     ...(due.settledAt ? ([["Réglée le", formatFullDate(due.settledAt)]] as Array<[string, string]>) : []),
     [manual ? "Ajoutée le" : "Vue pour la première fois", formatFullDate(due.firstSeenAt)],
   ];
@@ -88,6 +88,13 @@ async function Due({ params }: Pick<PageProps<"/echeances/[id]">, "params">) {
           </div>
         ))}
       </dl>
+
+      {open && !due.dueDate ? (
+        <p role="note" className="rounded-control bg-soon-bg px-3.5 py-3 text-base font-medium text-soon">
+          Le fournisseur n&apos;a pas encore donné la date limite de cette facture. Elle s&apos;affichera ici dès qu&apos;elle sera
+          connue, et vous recevrez un rappel avant.
+        </p>
+      ) : null}
 
       {open ? (
         <section aria-label="Actions" className="flex flex-col gap-3">
