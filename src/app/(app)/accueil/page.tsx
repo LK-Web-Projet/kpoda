@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
+import { InstallInvite } from "@/components/kpoda/install-app";
 import { ServiceSummaryCard } from "@/components/kpoda/services/service-summary-card";
 import { ShareOffers } from "@/components/kpoda/services/share-offers";
 import { SharedServices } from "@/components/kpoda/services/shared-services";
@@ -134,6 +135,8 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
       )}
 
       <SharedServices services={summary.shared} now={now} />
+
+      <InstallInvite />
 
       {summary.services.length > 0 ? <SpendingLink /> : null}
 

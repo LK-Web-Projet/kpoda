@@ -157,6 +157,17 @@ async function main() {
     return outcome;
   });
 
+  await check("Base : les tables sont réservées à l'application", async () => {
+    const open = await db.$queryRaw<{ tablename: string }[]>`
+      SELECT DISTINCT c.relname AS tablename
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
+      CROSS JOIN pg_roles r
+      WHERE c.relkind IN ('r', 'p', 'v', 'm') AND r.rolname IN ('anon', 'authenticated')
+        AND has_table_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE, DELETE')`;
+    if (open.length > 0) throw new Error(`${open.length} table(s) ouverte(s) à un autre rôle`);
+  });
+
   for (const { ok, label, detail } of results) {
     console.log(`${ok ? "✅" : "❌"} ${label}${detail ? ` — ${detail}` : ""}`);
   }

@@ -44,6 +44,10 @@ const FAQ: ReadonlyArray<{ q: string; a: string }> = [
     a: "Oui : ajoutez leur référence comme la vôtre et donnez-lui un nom (« Chez maman »). Vous pouvez aussi ajouter un proche (par email ou WhatsApp) dans « Proches » pour qu'il reçoive un résumé des rappels, de tous vos services ou seulement de ceux que vous choisissez.",
   },
   {
+    q: "Puis-je installer Kpoda comme une application ?",
+    a: "Oui, gratuitement : dans Réglages, rubrique « Application Kpoda ». Son icône arrive sur votre écran d'accueil. Il faut internet pour voir vos factures ; vos rappels, eux, arrivent toujours par WhatsApp ou par email.",
+  },
+  {
     q: "Comment arrêter les messages WhatsApp ?",
     a: "Dans Réglages, décochez les messages que vous ne voulez plus, ou coupez les rappels d'un seul service sur sa page. Un destinataire peut écrire STOP à tout moment.",
   },

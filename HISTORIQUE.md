@@ -37,9 +37,45 @@
 
 ## Journal
 
+### 2026-12-13 · Kpoda s'installe comme une application (PWA)
+**Type** : Fonctionnalité · Design
+**Commit** : non commité
+
+**Quoi** : Kpoda s'installe depuis Chrome, Edge ou Safari, sur téléphone et ordinateur, et s'ouvre depuis son icône, sans barre de navigateur.
+- Manifeste `src/app/manifest.ts` : nom, icônes, écran d'ouverture, raccourcis (appui long).
+- Bouton « Installer » : invitation sur l'accueil (« Plus tard » = 30 jours) et rubrique « Application Kpoda » dans Réglages (`src/components/kpoda/install-app.tsx`, `src/lib/install.ts`). Sur iPhone, les étapes sont expliquées.
+- Sans réseau : page « Pas de connexion » (`public/sw.js`, `public/hors-ligne.html`).
+- Icônes provisoires tirées du nom (« K » et son point) : `design/icone/icone-app.svg`, puis `pnpm icones`. Elles remplacent aussi l'icône de Next.js dans l'onglet.
+
+**Pourquoi** : retrouver Kpoda d'un geste, sans passer par un magasin d'applications.
+
+**Choix retenus** :
+- Aucune facture ni page du compte n'est gardée sur l'appareil : un téléphone se prête ou se perd, et un montant ancien tromperait.
+- L'administration ne s'installe pas.
+- Pas de notifications du navigateur pour l'instant : les rappels restent sur WhatsApp et par email.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Sur un téléphone lent, la proposition d'installation de Chrome peut arriver avant le démarrage de React et être perdue | Chrome ne l'envoie qu'une fois par page | Un petit script en tête de page la retient (`InstallScript`) |
+| iPhone : aucun bouton d'installation possible | Safari n'a pas cet événement | Les trois étapes à suivre sont affichées |
+
+**Vérifié** : 486 tests, types, lint, build de production ; dans Chrome, aucune erreur d'installation et la vraie proposition du navigateur est reçue ; serveur coupé, « Pas de connexion » sur l'accueil, les services et les dépenses, sans aucune facture.
+**Non vérifié** : l'installation sur un vrai téléphone (il faut le site en HTTPS).
+**Reste à faire** : remplacer l'icône quand le logo sera choisi.
+
+### 2026-12-13 · Base de données : tables réservées à l'application
+**Type** : Sécurité · Données
+**Commit** : non commité
+
+**Quoi** : migration `20261213200000_tables_reservees_a_application` : protection par ligne sur toutes les tables, et aucun droit pour les rôles de l'API automatique de l'hébergeur. Les tables des prochaines migrations sont fermées d'office. Nouveau contrôle dans `pnpm db:check-security`.
+**Pourquoi** : seule l'application doit pouvoir lire et écrire. Elle utilise le rôle propriétaire : rien ne change pour elle.
+**Vérifié** : sur une base jetable montée comme la base hébergée (propriétaire non super-administrateur) : lecture et écriture refusées aux autres rôles, les 11 garde-fous de l'application au vert.
+**Migration** : appliquée à la base hébergée le 2026-12-13, avant le déploiement (16 migrations sur 16 en place) ; droits relus ensuite : aucune table ouverte aux autres rôles.
+
 ### 2026-12-13 · Étape 9 bis, partie 2 : le proche voit les services partagés dans son compte
 **Type** : Fonctionnalité · Données · Sécurité
-**Commit** : non commité
+**Commit** : `0abfee0`
 
 **Quoi** : un proche qui se connecte avec l'email ou le numéro WhatsApp donné par la personne voit « Awa partage 2 services avec vous » : [Accepter] [Refuser]. Après son accord, il voit ces services en lecture seule, sur le site et dans le bot.
 - Base : `ServiceShare`, `Contact.appAccess`, `Follow.shareId` et `Follow.sourceFollowId`, migration `20261213180000_partage_services`.

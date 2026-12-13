@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { InstallScript } from "@/components/kpoda/install-script";
+import { ServiceWorker } from "@/components/kpoda/service-worker";
 import { ThemeWatcher } from "@/components/kpoda/theme";
 import { ThemeScript } from "@/components/kpoda/theme-script";
 import { Toaster } from "@/components/ui/sonner";
@@ -26,6 +28,8 @@ export const metadata: Metadata = {
   description: "Suivez toutes vos factures au même endroit.",
   applicationName: "Kpoda",
   authors: [{ name: "lk.corp solution" }],
+  // iPhone : nom et affichage une fois ajoutée à l'écran d'accueil (le reste vient de manifest.ts).
+  appleWebApp: { capable: true, title: "Kpoda", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
@@ -46,11 +50,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head>
         <ThemeScript />
+        <InstallScript />
       </head>
       <body className="flex min-h-full flex-col">
         <ThemeWatcher />
         {children}
         <Toaster />
+        <ServiceWorker />
       </body>
     </html>
   );

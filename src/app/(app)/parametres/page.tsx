@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ChannelChoices } from "@/components/kpoda/channel-choices";
 import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
+import { InstallSettings } from "@/components/kpoda/install-app";
 import { CommuneSelect, HouseholdSelect, ReminderFields } from "@/components/kpoda/settings-fields";
 import { ThemeSwitcher } from "@/components/kpoda/theme-switcher";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -38,6 +39,8 @@ export default function Page() {
       </Suspense>
 
       <ThemeSwitcher />
+
+      <InstallSettings />
 
       <nav aria-labelledby="compte" className="flex flex-col gap-3">
         <h2 id="compte" className="font-heading text-lg font-bold">

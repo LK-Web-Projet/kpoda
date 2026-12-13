@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FBF8F3" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0A1428" />
+    <title>Pas de connexion · Kpoda</title>
+    <style>
+      :root { color-scheme: light dark; --fond: #fbf8f3; --texte: #1c1917; --doux: #57534e; --bouton: #4338ca; --sur-bouton: #ffffff; }
+      @media (prefers-color-scheme: dark) { :root { --fond: #0a1428; --texte: #f5f1e8; --doux: #a8b3c7; --bouton: #818cf8; --sur-bouton: #0a1428; } }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--fond); color: var(--texte); font: 400 18px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+      main { max-width: 420px; text-align: center; }
+      .marque { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 32px; }
+      .marque span { color: var(--bouton); }
+      h1 { font-size: 28px; line-height: 1.2; margin: 24px 0 12px; }
+      p { margin: 0 0 12px; }
+      .doux { color: var(--doux); font-size: 16px; }
+      a { display: block; margin-top: 28px; padding: 14px 24px; border-radius: 12px; background: var(--bouton); color: var(--sur-bouton); font-weight: 700; text-decoration: none; }
+      a:focus-visible { outline: 3px solid var(--texte); outline-offset: 3px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="marque">Kpoda<span>.</span></p>
+      <svg aria-hidden="true" width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 20h.01" /><path d="M8.5 16.429a5 5 0 0 1 7 0" /><path d="M5 12.859a10 10 0 0 1 5.17-2.69" /><path d="M19 12.859a10 10 0 0 0-2.007-1.523" /><path d="M2 8.82a15 15 0 0 1 4.177-2.643" /><path d="M22 8.82a15 15 0 0 0-11.288-3.764" /><path d="m2 2 20 20" />
+      </svg>
+      <h1>Pas de connexion internet</h1>
+      <p>Vérifiez votre réseau ou vos données mobiles, puis réessayez.</p>
+      <p class="doux">Pour votre sécurité, vos factures ne sont pas gardées sur ce téléphone. Vos rappels continuent d'arriver.</p>
+      <!-- Lien vide : rouvre la page demandée, sans script. -->
+      <a href="">Réessayer</a>
+    </main>
+  </body>
+</html>
