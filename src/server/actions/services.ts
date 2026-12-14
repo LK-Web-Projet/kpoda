@@ -241,9 +241,9 @@ export async function renameServiceAction(_prev: ActionState, formData: FormData
   if (!followId) return { error: "Service introuvable." };
   try {
     const session = await memberSession();
-    await updateFollow(serviceDeps(), { userId: session.userId, followId, label: text(formData, "label", 80) ?? null, via: "web" });
+    await updateFollow(serviceDeps(), { userId: session.userId, followId, label: text(formData, "label", 80) ?? null, category: text(formData, "category", 80), via: "web" });
     refresh();
-    return { ok: "Nom enregistré." };
+    return { ok: "C'est enregistré." };
   } catch (error) {
     return toActionState(error, "renommer");
   }

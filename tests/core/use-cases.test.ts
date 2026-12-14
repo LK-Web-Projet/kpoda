@@ -450,6 +450,70 @@ describe("scénario MANUAL : loyer mensuel", () => {
   });
 });
 
+describe("« Autre échéance » : un nom, et une catégorie facultative", () => {
+  const addOther = (deps: ServiceDeps, fields: Record<string, string>) =>
+    addService(deps, {
+      userId: "u1",
+      providerCode: "AUTRE",
+      fields,
+      via: "web",
+      schedule: { amount: 25_000, frequency: "monthly", firstDueDate: "2026-12-05" },
+    });
+  const first = async (deps: ServiceDeps) => (await getSummary(deps, { userId: "u1", via: "web" })).services[0]!;
+
+  it("la catégorie choisie prend la place de « Autre échéance »", async () => {
+    const t = setup();
+    await addOther(t.deps, { category: " location  véhicule ", name: "Toyota de Koffi" });
+    const service = await first(t.deps);
+    expect(service).toMatchObject({
+      name: "Toyota de Koffi",
+      providerLabel: "Location véhicule",
+      typeLabel: "Location véhicule",
+      customCategory: "Location véhicule",
+    });
+    expect(service.openDues[0]!.title).toBe("Toyota de Koffi – décembre 2026");
+  });
+
+  it("sans catégorie : « Autre échéance » ; trop longue ou sans nom : refusée", async () => {
+    const t = setup();
+    await addOther(t.deps, { category: "", name: "Toyota" });
+    expect(await first(t.deps)).toMatchObject({ name: "Toyota", providerLabel: "Autre échéance", customCategory: null });
+    await expect(addOther(t.deps, { category: "x".repeat(31), name: "Toyota" })).rejects.toMatchObject({ field: "category" });
+    await expect(addOther(t.deps, { category: "Assurance", name: " " })).rejects.toMatchObject({ field: "name" });
+  });
+
+  it("renommer et changer de catégorie : l'échéance déjà créée suit ; vide = sans catégorie", async () => {
+    const t = setup();
+    const { followId } = await addOther(t.deps, { name: "Toyota" });
+    await updateFollow(t.deps, { userId: "u1", followId, label: "Camion", category: "assurance", via: "web" });
+    const service = await first(t.deps);
+    expect(service).toMatchObject({ name: "Camion", providerLabel: "Assurance" });
+    expect(service.openDues[0]!.title).toBe("Camion – décembre 2026");
+
+    await updateFollow(t.deps, { userId: "u1", followId, category: "", via: "web" });
+    expect(await first(t.deps)).toMatchObject({ name: "Camion", providerLabel: "Autre échéance", customCategory: null });
+  });
+
+  it("pas de catégorie à choisir pour un loyer, ni pour le service d'un autre", async () => {
+    const t = setup();
+    const rent = await addService(t.deps, {
+      userId: "u1",
+      providerCode: "LOYER",
+      fields: { name: "Loyer", category: "Assurance" },
+      via: "web",
+      schedule: { amount: 1000, frequency: "monthly", firstDueDate: "2026-12-05" },
+    });
+    expect(await first(t.deps)).toMatchObject({ providerLabel: "Loyer", customCategory: undefined });
+    await expect(updateFollow(t.deps, { userId: "u1", followId: rent.followId, category: "Assurance", via: "web" })).rejects.toBeInstanceOf(
+      ValidationError,
+    );
+    const other = await addOther(t.deps, { name: "Toyota" });
+    await expect(updateFollow(t.deps, { userId: "intrus", followId: other.followId, category: "Assurance", via: "web" })).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+  });
+});
+
 describe("autorisation : chacun ne voit et ne touche que ses suivis", () => {
   it("le suivi ou l'échéance d'un autre = introuvable", async () => {
     const t = setup();

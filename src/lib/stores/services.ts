@@ -325,10 +325,10 @@ export function prismaServiceStore(db: ServicesDb): ServiceStore {
       return row ? toAccount(row) : null;
     },
     async updateAccount(id, patch) {
-      const { state, ...rest } = patch;
+      const { state, identifiers, ...rest } = patch;
       await db.serviceAccount.updateMany({
         where: { id },
-        data: { ...rest, ...(state !== undefined ? { state: json(state) } : {}) },
+        data: { ...rest, ...(identifiers !== undefined ? { identifiers: JSON.stringify(identifiers) } : {}), ...(state !== undefined ? { state: json(state) } : {}) },
       });
     },
 

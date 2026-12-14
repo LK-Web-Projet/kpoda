@@ -482,10 +482,11 @@ Au démarrage, le registre est **synchronisé avec la table `Provider`** (créat
 
 ```ts
 // src/core/providers/manual/index.ts
-const manual = (code: string, label: string, icon: string, category: ProviderDefinition["category"]) =>
+const manual = (code: string, label: string, icon: string, category: ProviderDefinition["category"], before: ProviderField[] = []) =>
   ({
     code, label, shortLabel: label, icon, category, kind: "MANUAL", version: "1.0.0",
-    fields: [{ key: "name", label: "Nom", hint: "Ex. Loyer appartement Fidjrossè",
+    fields: [...before,
+             { key: "name", label: "Nom", hint: "Vous le verrez dans votre liste et dans les rappels",
                botQuestion: "Comment voulez-vous appeler cette échéance ? (ex. Loyer maison)" }],
     referenceKey: () => crypto.randomUUID(),   // un compte manuel n'est jamais partagé automatiquement
   }) satisfies ProviderDefinition;
@@ -495,9 +496,13 @@ export const manualProviders = [
   manual("SCOLARITE", "Scolarité", "🎒", "school"),
   manual("TONTINE", "Tontine", "🤝", "other"),
   manual("ABONNEMENT", "Abonnement", "🔁", "subscription"), // télé, internet… sans API
-  manual("AUTRE", "Autre échéance", "📌", "other"),
+  manual("AUTRE", "Autre échéance", "📌", "other", [CATEGORY]), // catégorie facultative, avec suggestions
 ];
 ```
+
+**Un seul nom (2026-12-14).** Une échéance saisie à la main n'a qu'un nom, celui qu'on lit partout ; il se change dans « Réglages de ce service », et les échéances déjà créées suivent. Le second nom facultatif ne reste que pour SBEE, SONEB et CanalBox, où la référence ne dit rien.
+
+**« Autre échéance » : une catégorie, puis un nom.** Exemple : « Location véhicule », puis « Toyota de Koffi ». La catégorie est facultative : une suggestion à toucher, ou un texte libre de 30 caractères. Elle remplace « Autre échéance » à l'écran, dans les filtres, les statistiques et le résumé. Elle est chiffrée avec les identifiants du compte. Le bot pose la même question, avec une liste et « Passer ».
 
 Le montant, la date et la récurrence (« le 5 de chaque mois ») sont stockés dans `ManualSchedule` (section 8). Le moteur `manual` génère chaque `Due` à son échéance.
 
@@ -1347,7 +1352,7 @@ Un message part seulement si le type est activé dans les Réglages **et** la ca
 | Page | Contenu |
 |---|---|
 | **Accueil** | Total à payer (en très grand), alertes de retard, une carte par service, prochaine échéance, bouton « Recevoir sur WhatsApp » |
-| **Services** | Liste + bouton central « Ajouter » |
+| **Services** | Liste + bouton central « Ajouter ». Dès deux services : recherche (nom, type, catégorie, référence, prénom du proche) et un bouton par type présent, avec le nombre. Tout se passe dans la page : ce qu'on cherche n'est envoyé nulle part |
 | **Service** (ex. SONEB – Maison Calavi) | État actuel (`display` du fournisseur), échéances en cours, **statistiques sur 12 mois** (total, moyenne, paiements à temps, plus haute / plus basse) avec [Voir toutes les statistiques], **historique**, [Actualiser] [Payer] |
 | **Mes dépenses** (`/depenses`) | Filtres : un service ou tous, période (3, 6, 12 mois, année en cours). Dépenses de la période et reste à payer, moyenne par mois et tendance par rapport à la période d'avant, facture la plus haute / la plus basse, paiements à temps, graphique mois par mois (avec détail), répartition par service. Accès depuis l'accueil et depuis chaque service |
 | **Échéance** | Montant, solde, période, dates, chronologie des événements, [J'ai payé] pour une échéance manuelle |

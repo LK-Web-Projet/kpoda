@@ -37,9 +37,32 @@
 
 ## Journal
 
+### 2026-12-14 · Services : filtres, recherche et catégories
+**Type** : Fonctionnalité · Correction
+**Commit** : non commité
+
+**Quoi**
+- Page Services : un bouton par type présent (Loyer, SONEB, Abonnement, catégories personnelles…) avec le nombre, et une recherche par nom, type, catégorie, référence ou prénom du proche. Accents et majuscules sans importance. Les services partagés sont compris. Avec un seul service, rien de tout cela ne s'affiche. Code : `src/core/service-filter.ts`, `src/components/kpoda/services/service-browser.tsx`.
+- Échéances saisies à la main : un seul nom à l'ajout. Le champ « Donnez-lui un nom » ne reste que pour SBEE, SONEB et CanalBox.
+- « Autre échéance » : catégorie facultative (8 suggestions ou texte libre), puis le nom. Modifiable dans « Réglages de ce service ». Le bot pose la même question, avec une liste et « Passer ».
+- Les services existants gardent leur nom. Aucune migration : la catégorie est rangée, chiffrée, avec les identifiants du compte.
+
+**Pourquoi** : demande du porteur du projet. Les deux noms faisaient répétition et on ne savait pas lequel serait affiché ; avec plusieurs services, la liste devenait longue à parcourir.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Un service renommé gardait l'ancien nom dans le titre de ses échéances | Titre écrit une fois pour toutes à la création | Titre recalculé à l'affichage avec le nom actuel (`dueTitle`) |
+| Exemple affiché deux fois sous « Nom » (« Ex. Toyota de Koffi. Ex. Toyota de Koffi ») | L'aide et l'exemple disaient la même chose | L'aide dit maintenant où le nom sera visible |
+| Bot : une catégorie trop longue n'était refusée qu'après la question suivante | Champs vérifiés tous ensemble, à la fin | Chaque réponse est vérifiée aussitôt |
+
+**Vérifications** : 588 tests réussis, types et build sans erreur. Essai dans Chrome avec une vraie base d'essai : filtres, recherche, services partagés, ajout, changement de nom et de catégorie, en 320, 390 et 1280 pixels, clair et sombre. Le bot est couvert par les tests automatiques, pas encore essayé sur un vrai téléphone.
+
+---
+
 ### 2026-12-14 · Réveil automatique activé en ligne
 **Type** : Configuration
-**Commit** : non commité (documents seulement)
+**Commit** : `65c9f1f` – update documentation
 
 **Quoi** : `pnpm reveil activer https://kpoda.vercel.app`, sur la base hébergée. La base appelle le site toutes les 15 minutes ; le site vérifie les factures et envoie les rappels.
 **Pourquoi** : sans worker ni réveil, aucun rappel ne partait. 27 nouvelles attendaient depuis le 2026-12-12.

@@ -11,7 +11,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { isDomainError } from "@/core/errors";
+import { isDomainError, ValidationError } from "@/core/errors";
 import {
   type HttpResult,
   isAutomatic,
@@ -147,6 +147,12 @@ describe.each(providers.map((p) => [p.code, p] as const))("contrat : %s", (code,
     const keys = provider.fields.map((f) => f.key);
     expect(new Set(keys).size).toBe(keys.length);
     for (const field of provider.fields) {
+      // Liste WhatsApp : 10 lignes (une pour « Passer »), 24 caractères par ligne.
+      expect(field.suggestions?.length ?? 0).toBeLessThanOrEqual(9);
+      for (const s of field.suggestions ?? []) {
+        expect(s.length).toBeLessThanOrEqual(24);
+        expect(field.normalize?.(s) ?? s).toBe(s);
+      }
       expect(field.label.trim()).not.toBe("");
       expect(field.hint.trim()).not.toBe("");
       expect(field.botQuestion.trim()).not.toBe("");
@@ -160,9 +166,15 @@ describe.each(providers.map((p) => [p.code, p] as const))("contrat : %s", (code,
     const ids = parseIdentifiers(provider, input);
     expect(typeof provider.referenceKey(ids)).toBe("string");
     expect(provider.referenceKey(ids).length).toBeGreaterThan(0);
-    const first = provider.fields[0]!;
-    expect(() => parseIdentifiers(provider, { ...input, [first.key]: "  " })).toThrow();
-    expect(() => parseIdentifiers(provider, { ...input, [first.key]: 42 })).toThrow();
+    for (const field of provider.fields) {
+      const parse = (value: unknown) => parseIdentifiers(provider, { ...input, [field.key]: value });
+      // Facultatif : absent des identifiants, sans erreur.
+      if (field.optional) expect(parse("  ")).not.toHaveProperty(field.key);
+      else {
+        expect(() => parse("  ")).toThrow(ValidationError);
+        expect(() => parse(42)).toThrow(ValidationError);
+      }
+    }
   });
 
   if (!isAutomatic(provider)) {

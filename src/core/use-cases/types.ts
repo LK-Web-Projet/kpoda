@@ -43,7 +43,7 @@ export type AccountRecord = {
 export type NewAccount = Pick<AccountRecord, "providerCode" | "referenceKey" | "identifiers" | "status">;
 
 export type AccountPatch = Partial<
-  Pick<AccountRecord, "holderName" | "state" | "status" | "lastSyncedAt" | "lastSyncStatus" | "nextSyncAt">
+  Pick<AccountRecord, "identifiers" | "holderName" | "state" | "status" | "lastSyncedAt" | "lastSyncStatus" | "nextSyncAt">
 >;
 
 export type FollowRecord = {

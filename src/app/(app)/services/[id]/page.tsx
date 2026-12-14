@@ -11,6 +11,7 @@ import { CopyButton } from "@/components/kpoda/services/copy-button";
 import { LeaveShareDialog } from "@/components/kpoda/services/leave-share-dialog";
 import { RevealHolder } from "@/components/kpoda/services/reveal-holder";
 import { SharePaymentLink } from "@/components/kpoda/services/share-payment-link";
+import { SuggestionField } from "@/components/kpoda/services/suggestion-field";
 import { UnfollowDialog } from "@/components/kpoda/services/unfollow-dialog";
 import { StatusBadge } from "@/components/kpoda/status-badge";
 import { SyncStamp } from "@/components/kpoda/sync-stamp";
@@ -20,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { NotFoundError } from "@/core/errors";
 import { calendarDaysFrom, DUE_DATE_PENDING, formatDueHint, formatFullDate } from "@/core/format";
+import { findProvider } from "@/core/providers/registry";
 import { type DueView, getServiceHistory, getSpendingStats, type ServiceView, sharedByLabel, type SpendingStats } from "@/core/use-cases";
 import {
   markDuePaidAction,
@@ -227,12 +229,22 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
             <Label htmlFor="nom-service" className="text-base font-semibold">
               Nom du service
             </Label>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Input id="nom-service" name="label" defaultValue={service.name} maxLength={40} placeholder="ex. Maison Calavi" />
-              <SubmitButton variant="outline" className="shrink-0">
-                Enregistrer
-              </SubmitButton>
-            </div>
+            {service.customCategory === undefined ? (
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input id="nom-service" name="label" defaultValue={service.name} maxLength={40} placeholder="ex. Maison Calavi" />
+                <SubmitButton variant="outline" className="shrink-0">
+                  Enregistrer
+                </SubmitButton>
+              </div>
+            ) : (
+              <>
+                <Input id="nom-service" name="label" defaultValue={service.name} maxLength={40} placeholder="ex. Toyota de Koffi" />
+                <CategoryChoice service={service} />
+                <SubmitButton variant="outline" className="self-start">
+                  Enregistrer
+                </SubmitButton>
+              </>
+            )}
           </ActionForm>
         )}
         <ServiceAlerts service={service} />
@@ -253,6 +265,24 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
         </div>
       </section>
     </>
+  );
+}
+
+/** Catégorie d'une « Autre échéance », sous son nom. */
+function CategoryChoice({ service }: { service: ServiceView }) {
+  const field = findProvider(service.providerCode)?.fields.find((f) => f.key === "category");
+  if (!field) return null;
+  return (
+    <SuggestionField
+      id="categorie-service"
+      name="category"
+      label={field.label}
+      hint={field.hint}
+      suggestions={field.suggestions ?? []}
+      maxLength={field.maxLength}
+      autoComplete="off"
+      defaultValue={service.customCategory ?? ""}
+    />
   );
 }
 

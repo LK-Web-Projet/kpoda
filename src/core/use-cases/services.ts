@@ -17,9 +17,9 @@ import { dayUtc, MANUAL_FREQUENCIES, MAX_RECURRING_DAY, type ManualFrequency } f
 import { readSubscriptionState, type SubscriptionInfo } from "../engines/subscription";
 import { isOpen, type LocalDue } from "../engines/types";
 import { ConflictError, ForbiddenError, InvalidReferenceError, NotFoundError, ProviderFormatError, ProviderUnavailableError, ValidationError } from "../errors";
-import { calendarDaysFrom } from "../format/date";
+import { calendarDaysFrom, formatMonthYear } from "../format/date";
 import { maskName } from "../format/name";
-import { type FetchResult, isAutomatic, parseIdentifiers, type ProviderCategory, type ProviderDefinition } from "../providers/contract";
+import { type FetchResult, isAutomatic, parseField, parseIdentifiers, type ProviderCategory, type ProviderDefinition } from "../providers/contract";
 import { consume, enforce } from "../security";
 import { reconcileViewer, reconcileViewersOf } from "./sharing";
 import { FRESH_SYNC_MS, loadAccount, runManualSchedule, scanReminders, type SyncOutcome, syncAccount } from "./sync";
@@ -366,6 +366,8 @@ export async function updateFollow(
     userId: string;
     followId: string;
     label?: string | null;
+    /** Catégorie d'une « Autre échéance » ; vide : aucune. */
+    category?: string | null;
     muted?: boolean;
     /** Cases « Nouvelle facture disponible » et « Rappel avant la date ». */
     notifyNew?: boolean;
@@ -373,14 +375,22 @@ export async function updateFollow(
     via: Via;
   },
 ): Promise<FollowRecord> {
-  const { follow: current, provider } = await requireReadableFollow(deps, input.userId, input.followId);
+  const { follow: current, account, provider } = await requireReadableFollow(deps, input.userId, input.followId);
   // Service partagé : on règle ses propres alertes, pas le nom choisi par l'autre personne.
-  if (input.label !== undefined) assertOwn(current);
+  if (input.label !== undefined || input.category !== undefined) assertOwn(current);
   const patch: FollowPatch = {};
   if (input.label !== undefined) patch.label = cleanLabel(input.label);
   if (input.muted !== undefined) patch.muted = Boolean(input.muted);
   if (input.notifyNew !== undefined) patch.notifyNew = Boolean(input.notifyNew);
   if (input.notifyReminders !== undefined) patch.notifyReminders = Boolean(input.notifyReminders);
+  if (input.category !== undefined) {
+    const field = categoryField(provider);
+    if (!field) throw new ValidationError("Ce service n'a pas de catégorie à choisir.", "category");
+    const category = parseField(field, input.category ?? "");
+    // Compte manuel : à cette personne seule (clé aléatoire), personne d'autre ne voit sa catégorie changer.
+    const others = Object.fromEntries(Object.entries(account.identifiers).filter(([key]) => key !== field.key));
+    await deps.store.updateAccount(account.id, { identifiers: category === null ? others : { ...others, [field.key]: category } });
+  }
   const updated = await deps.store.updateFollow(current.id, patch);
   await track(
     deps.analytics,
@@ -434,7 +444,12 @@ export type ServiceView = {
   readonly shared: FollowOrigin | null;
   readonly accountId: string;
   readonly providerCode: string;
+  /** « SBEE – Électricité », « Loyer » ; la catégorie choisie pour une « Autre échéance ». */
   readonly providerLabel: string;
+  /** Le même, en court : « SBEE ». Filtres de « Mes services ». */
+  readonly typeLabel: string;
+  /** Catégorie d'une « Autre échéance » (null : aucune) ; undefined : ce service n'en a pas à choisir. */
+  readonly customCategory: string | null | undefined;
   readonly icon: string;
   readonly category: ProviderCategory;
   readonly kind: ProviderDefinition["kind"];
@@ -467,11 +482,22 @@ export const serviceName = (
   provider: Pick<ProviderDefinition, "shortLabel">,
 ): string => follow.label ?? account.identifiers.name ?? provider.shortLabel;
 
-export function dueView(due: LocalDue, now: Date, providerUnavailable: boolean): DueView {
+/** Champ « Catégorie » d'un service saisi à la main, s'il en a un. */
+const categoryField = (provider: Pick<ProviderDefinition, "fields">) => provider.fields.find((f) => f.key === "category");
+
+/** Ce qu'est ce service : sa catégorie si la personne en a donné une, sinon son fournisseur. */
+export const serviceType = (account: Pick<AccountRecord, "identifiers">, provider: Pick<ProviderDefinition, "label" | "fields">): string =>
+  (categoryField(provider) && account.identifiers.category) || provider.label;
+
+/** Échéance saisie à la main : toujours le nom ACTUEL du service, même renommé depuis sa création. */
+export const dueTitle = (due: Pick<LocalDue, "type" | "title" | "dueDate">, name: string): string | null =>
+  due.type === "MANUAL" && due.dueDate ? `${name} – ${formatMonthYear(due.dueDate, "UTC")}` : due.title;
+
+export function dueView(due: LocalDue, now: Date, providerUnavailable: boolean, name: string): DueView {
   const display = dueDisplayStatus({ status: due.status, dueDate: due.dueDate }, now, { providerUnavailable });
   return {
     id: due.id,
-    title: due.title,
+    title: dueTitle(due, name),
     amount: due.amount,
     balance: due.balance,
     dueDate: due.dueDate,
@@ -485,17 +511,21 @@ export function dueView(due: LocalDue, now: Date, providerUnavailable: boolean):
 
 export function serviceView(follow: FollowRecord, account: AccountRecord, provider: ProviderDefinition, dues: readonly LocalDue[], now: Date): ServiceView {
   const providerUnavailable = account.lastSyncStatus === "unavailable" || account.lastSyncStatus === "format_error";
-  const openDues = dues.filter((d) => isOpen(d.status)).map((d) => dueView(d, now, providerUnavailable)).sort(byDueDate);
+  const name = serviceName(follow, account, provider);
+  const openDues = dues.filter((d) => isOpen(d.status)).map((d) => dueView(d, now, providerUnavailable, name)).sort(byDueDate);
+  const type = serviceType(account, provider);
   return {
     followId: follow.id,
     shared: follow.shared,
     accountId: account.id,
     providerCode: provider.code,
-    providerLabel: provider.label,
+    providerLabel: type,
+    typeLabel: type === provider.label ? provider.shortLabel : type,
+    customCategory: categoryField(provider) ? (account.identifiers.category ?? null) : undefined,
     icon: provider.icon,
     category: provider.category,
     kind: provider.kind,
-    name: serviceName(follow, account, provider),
+    name,
     reference: isAutomatic(provider) ? (account.identifiers.reference ?? null) : null,
     referenceLabel: provider.fields.find((f) => f.key === "reference")?.label ?? "Référence abonné",
     holderNameMasked: account.holderName ? maskName(account.holderName) : null,
@@ -555,7 +585,7 @@ export async function getServiceHistory(deps: ServiceDeps, input: { userId: stri
   const history = dues
     .filter((d) => !isOpen(d.status))
     .sort((a, b) => when(b) - when(a))
-    .map((d) => dueView(d, now, false));
+    .map((d) => dueView(d, now, false, service.name));
   const recent = [...dues].sort((a, b) => when(b) - when(a)).slice(0, 6).flatMap((d) => (d.amount === null ? [] : [d.amount]));
   const averageAmount = recent.length > 0 ? Math.round(recent.reduce((a, b) => a + b, 0) / recent.length) : null;
   return { service, history, averageAmount };

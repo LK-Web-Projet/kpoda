@@ -131,6 +131,12 @@
 
 > 🟡 Code terminé le 2026-12-04 (243 tests, build réussi). Reste le test réel du critère de fin avec une personne peu à l'aise avec le numérique. Migration `20261204180000_application_web` à appliquer (`pnpm db:deploy`), puis `pnpm kpoda activer tous` pour rendre les fournisseurs visibles.
 
+**Ajout du 2026-12-14 – Retrouver et nommer ses services**
+`src/core/service-filter.ts` · `src/components/kpoda/services/service-browser.tsx` · `src/core/providers/manual/index.ts`
+- [x] Page Services : filtres par type et recherche, sans rechargement, services partagés compris ; rien de tout cela avec un seul service
+- [x] Échéance saisie à la main : un seul nom, et les échéances déjà créées le suivent quand on le change
+- [x] « Autre échéance » : catégorie facultative (suggestions ou texte libre), sur le site et dans le bot, modifiable ensuite
+
 ### Étape 7 – Automatisation
 `worker.ts` · `src/jobs/`
 - [x] pg-boss : synchronisation quotidienne, échéances manuelles, rappels (avec heures silencieuses), regroupement, résumé mensuel
