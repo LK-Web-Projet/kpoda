@@ -13,7 +13,7 @@ export type AuthMethod = "google" | "email" | "whatsapp";
  * email_verify : ajouter ou changer l'adresse email d'un compte déjà connecté (code à 6 chiffres) ;
  * site_link : lien de connexion au site envoyé par le bot (« Ouvrir le site ») ;
  * staff_code / staff_mfa : connexion de l'équipe au back-office (code par email, puis double authentification). */
-export const TOKEN_KINDS = ["login_code", "wa_login", "phone_verify", "email_verify", "site_link", "staff_code", "staff_mfa"] as const;
+export const TOKEN_KINDS = ["login_code", "wa_login", "phone_verify", "email_verify", "site_link", "data_export", "staff_code", "staff_mfa"] as const;
 export type TokenKind = (typeof TOKEN_KINDS)[number];
 export type TokenChannel = "email" | "whatsapp";
 export type IndexDomain = "email" | "phone" | "google" | "ip";
@@ -163,6 +163,8 @@ export type AuthDeps = {
   readonly audit: AuditStore;
   /** Inscriptions ouvertes ? (réglage du back-office ; absent : oui) */
   readonly signupsOpen?: () => Promise<boolean>;
+  /** Compte créé depuis le site (mesure d'usage). Le bot compte lui-même les siens. */
+  readonly onWebSignUp?: (account: { readonly userId: string; readonly method: AuthMethod }) => Promise<void>;
   /** Horloge injectable (tests). */
   readonly now?: () => Date;
 };

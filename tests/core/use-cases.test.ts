@@ -666,7 +666,7 @@ describe("analytics", () => {
   it("une panne du stockage analytics ne fait pas échouer l'action", async () => {
     const errors: unknown[] = [];
     const tracker = {
-      store: { append: async () => Promise.reject(new Error("base indisponible")) },
+      store: { append: async () => Promise.reject(new Error("base indisponible")), detach: async () => undefined },
       pseudonymize: (id: string) => id,
       allowsAnalytics: async () => true,
       onError: (e: unknown) => void errors.push(e),

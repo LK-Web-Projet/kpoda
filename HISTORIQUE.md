@@ -37,9 +37,60 @@
 
 ## Journal
 
+### 2026-12-14 · Proches : partager dans les deux sens
+**Type** : Fonctionnalité · Correction
+**Commit** : non commité
+
+**Quoi** : quand une personne partage ses services avec moi et que j'accepte, elle apparaît aussi dans ma page Proches. Un bouton « Partager aussi mes services avec Awa » lui propose les miens, sans saisir d'adresse ; je choisis lesquels, elle accepte ou non. Sur le site et dans le bot WhatsApp.
+- Noyau : `listReceivedPeople`, `shareBack`, `shareBackBlock` ; nouveau type de proche `account` (connu par son compte). Pas de migration.
+- Écrans : page Proches (une fiche par personne : « Vous partagez », « Partage avec vous »), proposition juste après « Accepter », aide et politique de confidentialité.
+- Suppression d'un compte : les partages en retour qui le désignent chez les autres sont effacés aussi.
+
+**Pourquoi** : le lien ne se voyait que d'un côté. Les factures, elles, ne se partagent jamais d'office : accepter de voir celles de quelqu'un ne veut pas dire lui montrer les siennes (décision D18).
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Double clic sur « Partager » (ou « Ajouter » un proche) : erreur technique de la base (`PrismaClientKnownRequestError`) | Deux demandes au même instant ; la base refuse la deuxième, sans message prévu | `DuplicateContactError` : « déjà dans vos proches » |
+| Les liens en forme de bouton « contour » n'avaient pas de bordure en mode clair, sur tout le site | `buttonVariants` gardait deux couleurs de bordure opposées quand il servait sans le composant `Button` | Conflit réglé dans `src/components/ui/button.tsx`, pour tous les liens |
+| Le message de réussite disparaissait avec la carte acceptée | Il vivait dans la carte | Retour sur la page Proches avec un message en haut |
+
+**Vérifié** : tests, types, lint, build ; aller-retour complet entre deux comptes dans Chrome (390, 320 et 1280 px, clair et sombre) et sur une vraie base PostgreSQL jetable. Bot vérifié par les tests, pas sur un vrai WhatsApp.
+
+---
+
+### 2026-12-14 · Étape 10 : les données
+**Type** : Fonctionnalité · Données · Sécurité · Correction
+**Commit** : `928f176` – add: Étape 10 : Gestions les données
+
+**Quoi**
+- **Schéma `analytics`** (migration `20261214150000_donnees`, appliquée à la base hébergée le 2026-12-14) : vues sans nom, numéro, adresse ni référence, fermées à tous les rôles sauf l'application.
+- **Back-office → Données** : les rappels font-ils payer, les débuts, les messages, le retour des personnes, la santé des fournisseurs, les consentements.
+- **Demandes de droits** : recevoir, corriger ou supprimer ses données. L'équipe les enregistre et les traite depuis la fiche client ; délai affiché, trace dans le journal d'audit, rappel dans « À regarder ». Le fichier part par un lien valable 3 jours (`/mes-donnees/…`), que l'équipe ne voit pas.
+- **Metabase** : `pnpm metabase activer|couper` crée ou retire un accès en lecture seule au schéma `analytics`.
+- **Purge** : événements de plus de 24 mois résumés puis supprimés ; services que plus personne ne suit effacés après 30 jours.
+- `scripts/check-security.ts` : 2 garde-fous de plus. Politique de confidentialité complétée.
+
+**Pourquoi** : mesurer si Kpoda aide vraiment à payer à temps, et répondre aux droits des personnes avant les premiers utilisateurs. Les tableaux de bord sont dans le back-office plutôt que dans Metabase, qui demande un serveur : il viendra à l'étape 11.
+**Choix** : des vues en direct plutôt que des copies de nuit. Rien à planifier, et un compte supprimé en sort aussitôt.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Les inscriptions par le site n'étaient jamais comptées | `user.signed_up` n'était envoyé que par le bot | Envoyé aussi à la création d'un compte par le site, une seule fois |
+| Après la suppression d'un compte, l'intitulé des échéances manuelles restait en base | Seuls le service et le profil étaient anonymisés | Intitulé, numéro de facture et réponse brute effacés aussi |
+| Un service retiré gardait sa référence pour toujours | Rien ne repérait un service sans abonné | `ServiceAccount.unfollowedAt`, effacé 30 jours après |
+| Refuser la mesure d'usage laissait les anciens événements rattachés à la personne | Le refus ne valait que pour la suite | Les événements passés sont détachés aussi |
+| Une demande terminée disparaissait de la fiche sans confirmation | Le message vivait dans la ligne retirée | Liste « Déjà traitées » sur la fiche, visible aussi après la suppression |
+
+**Vérifié** : 555 tests, types, lint et build ; 13 garde-fous sur la base hébergée ; dans Chrome, sur une base jetable : tableaux de bord (ordinateur, téléphone, clair, sombre), demande enregistrée, doublon refusé, lien envoyé et fichier téléchargé, faux lien refusé, compte supprimé et tracé.
+**Reste à faire** : Metabase avec le serveur (non essayé) ; délai de 30 jours à confirmer avec le juriste.
+
+---
+
 ### 2026-12-14 · Réglages : une rubrique par sujet
 **Type** : Design · Fonctionnalité · Correction
-**Commit** : non commité
+**Commit** : `569ffcd` – add: Réglages : une rubrique par sujet
 
 **Quoi** : la longue page Réglages devient une liste de rubriques, chacune sur sa page (cadre commun : `src/components/kpoda/settings-page.tsx`).
 - **Mon compte** : Mon profil (identité, email, numéro WhatsApp).

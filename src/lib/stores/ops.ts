@@ -10,7 +10,7 @@ const DAY_MS = 86_400_000;
 /** Clé de Provider.config : le disjoncteur ne regarde que ce qui s'est passé après cette date. */
 const BREAKER_RESET = "breakerResetAt";
 
-type OpsDb = Pick<Db, "$queryRaw" | "provider" | "syncRun" | "notification" | "user" | "analyticsEvent" | "supportTicket" | "auditLog">;
+type OpsDb = Pick<Db, "$queryRaw" | "provider" | "syncRun" | "notification" | "user" | "analyticsEvent" | "supportTicket" | "auditLog" | "dataRequest">;
 
 const asObject = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -104,7 +104,7 @@ export function prismaOpsStore(db: OpsDb): OpsStore {
     async dashboard(now) {
       const ago = (days: number) => new Date(now.getTime() - days * DAY_MS);
       const alive = { deletedAt: null };
-      const [total, new7, new30, new30Whatsapp, suspended, [active], [open], [settled], payClicks30, openTickets, waiting, alerts] = await Promise.all([
+      const [total, new7, new30, new30Whatsapp, suspended, [active], [open], [settled], payClicks30, openTickets, waiting, dataRequests, alerts] = await Promise.all([
         db.user.count({ where: alive }),
         db.user.count({ where: { ...alive, createdAt: { gte: ago(7) } } }),
         db.user.count({ where: { ...alive, createdAt: { gte: ago(30) } } }),
@@ -130,6 +130,7 @@ export function prismaOpsStore(db: OpsDb): OpsStore {
         db.analyticsEvent.count({ where: { name: "pay_link.clicked", occurredAt: { gte: ago(30) } } }),
         db.supportTicket.count({ where: { status: "open" } }),
         db.supportTicket.aggregate({ where: { status: "open" }, _min: { waitingSince: true } }),
+        db.dataRequest.aggregate({ where: { status: "pending" }, _count: { _all: true }, _min: { createdAt: true } }),
         db.auditLog.findMany({
           where: { action: "security.alert", createdAt: { gte: ago(1) } },
           orderBy: { createdAt: "desc" },
@@ -143,6 +144,7 @@ export function prismaOpsStore(db: OpsDb): OpsStore {
         settled30: settled ?? { count: 0, amount: 0 },
         payClicks30,
         tickets: { open: openTickets, oldestWaitingSince: waiting._min.waitingSince },
+        dataRequests: { pending: dataRequests._count._all, oldestAt: dataRequests._min.createdAt },
         alerts24: alerts.map((a) => ({ key: String(asObject(a.metadata).key ?? "alerte"), at: a.createdAt })),
       };
     },

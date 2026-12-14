@@ -6,17 +6,10 @@
  * « en attente », avec toutes ses règles (refus, STOP, « Ne plus recevoir », limites).
  */
 import { refresh } from "next/cache";
-import { inviteContact, removeContact, type ServiceChoice, setContactServices, unsubscribeContact } from "@/core/use-cases";
+import { inviteContact, removeContact, setContactServices, unsubscribeContact } from "@/core/use-cases";
 import { isWhatsAppEnabled, WHATSAPP_PAUSED } from "@/lib/whatsapp-pause";
 import { serviceDeps } from "@/server/services/deps";
-import { type ActionState, idFrom, memberSession, text, toActionState } from "./helpers";
-
-/** « Tous mes services » (aussi quand le choix n'est pas affiché), ou les cases cochées ; null : identifiant mal formé. */
-function servicesFrom(formData: FormData): ServiceChoice | null {
-  if (formData.get("services") !== "some") return "all";
-  const ids = formData.getAll("serviceId").slice(0, 100);
-  return ids.every((id): id is string => typeof id === "string" && /^[a-z0-9]{10,40}$/.test(id)) ? ids : null;
-}
+import { type ActionState, idFrom, memberSession, servicesFrom, text, toActionState } from "./helpers";
 
 /** « Il peut aussi les voir dans son compte Kpoda » ; champ absent : pas de changement. */
 const accessFrom = (formData: FormData): boolean | undefined => {

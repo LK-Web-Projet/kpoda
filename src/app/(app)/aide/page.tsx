@@ -44,6 +44,10 @@ const FAQ: ReadonlyArray<{ q: string; a: string }> = [
     a: "Oui : ajoutez leur référence comme la vôtre et donnez-lui un nom (« Chez maman »). Vous pouvez aussi ajouter un proche (par email ou WhatsApp) dans « Proches » pour qu'il reçoive un résumé des rappels, de tous vos services ou seulement de ceux que vous choisissez.",
   },
   {
+    q: "Un proche partage ses services avec moi : voit-il aussi les miens ?",
+    a: "Non, jamais sans votre accord. Pour les lui montrer, ouvrez « Proches » et touchez « Partager aussi mes services ». Vous choisissez lesquels, il accepte, et chacun peut arrêter de son côté quand il veut.",
+  },
+  {
     q: "Puis-je installer Kpoda comme une application ?",
     a: "Oui, gratuitement : dans Réglages, « Installer Kpoda ». Son icône arrive sur votre écran d'accueil. Il faut internet pour voir vos factures ; vos rappels, eux, arrivent toujours par WhatsApp ou par email.",
   },

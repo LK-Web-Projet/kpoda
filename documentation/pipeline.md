@@ -268,7 +268,17 @@ Décidée le 2026-12-13 (décision D16 de [idéé.md](idéé.md)). À réaliser 
 - [x] Même chose dans le bot WhatsApp ; partages visibles dans la fiche client du back-office ; partage, accord et retrait dans le journal d'audit
 - [x] Migration `20261213180000_partage_services` appliquée à la base hébergée (2026-12-13)
 
-Au plus **2 proches** par compte, comme aujourd'hui.
+**Partie 3 – Partager dans les deux sens** (2026-12-14)
+`listReceivedPeople` (`src/core/use-cases/sharing.ts`) · `shareBack` (`src/core/use-cases/contacts.ts`) · `src/components/kpoda/services/received-share.tsx`
+- [x] Partage accepté : la personne apparaît aussi dans la page Proches de celui qui reçoit ; avant l'accord, seulement la proposition
+- [x] Voir les services de quelqu'un ne lui montre **jamais** les siens : rien n'est partagé en retour d'office
+- [x] « Partager aussi mes services avec Awa » : proposé juste après « Accepter », puis dans Proches ; ni email ni numéro à saisir, et ils ne sont jamais montrés (ni dans l'export)
+- [x] L'autre le voit dans son compte et dans la cloche, et accepte ou non ; aucun email ni WhatsApp ne part pour cette proposition
+- [x] Une seule fiche par personne, avec « Vous partagez » et « Partage avec vous » ; chacun arrête son côté sans couper l'autre
+- [x] Même chose dans le bot WhatsApp
+- [x] Pas de migration : un proche connu par son compte est une ligne `Contact` de type `account`
+
+Au plus **2 proches** par compte avec qui partager ; ceux qui partagent avec vous ne comptent pas.
 
 **Fini quand** : un proche qui a 2 services choisis sur 3 ne reçoit que ces 2-là, une seule fois ; connecté avec son email ou son numéro, il les voit en lecture après son accord ; toute action interdite est refusée par le serveur ; après le retrait, il ne voit plus rien.
 
@@ -321,9 +331,15 @@ Décidée le 2026-12-13 (décision D17 de [idéé.md](idéé.md)). À réaliser 
 **Fini quand** : une facture qui arrive à échéance apparaît dans la cloche et sur le téléphone, application fermée, sans worker, une seule fois.
 
 ### Étape 10 – Données
-- [ ] Consentements par finalité, événements pseudonymisés, schéma `analytics`
-- [ ] Metabase : entonnoir des rappels, rétention, santé des fournisseurs
-- [ ] Demandes d'accès, d'export et de suppression traitées de bout en bout
+`src/core/ops/insights.ts` · `src/core/staff/data-requests.ts` · `src/app/admin/(espace)/donnees` · `scripts/metabase.ts` (2026-12-14)
+- [x] Consentements par finalité, événements pseudonymisés, schéma `analytics` (vues à jour en direct, sans nom, numéro, adresse ni référence)
+- [x] Tableaux de bord dans le back-office (« Données ») : les rappels font-ils payer, débuts, messages, retour des personnes, santé des fournisseurs, consentements
+- [x] Demandes d'accès, de correction et de suppression traitées de bout en bout : par la personne dans Réglages, ou par l'équipe depuis la fiche client, avec délai et trace dans le journal
+- [x] Un service que plus personne ne suit est effacé 30 jours après ; les événements de plus de 24 mois sont résumés puis supprimés
+- [x] Accès en lecture seule prêt pour Metabase : `pnpm metabase activer`
+- [x] Migration `20261214150000_donnees` appliquée à la base hébergée (2026-12-14)
+- [ ] Metabase lui-même : à installer avec le serveur (étape 11). Facultatif, les tableaux de bord du back-office suffisent pour démarrer
+- [ ] Délai de réponse de 30 jours aux demandes : à confirmer avec le juriste
 
 **Fini quand** : les premiers tableaux de bord sont lisibles, et une demande de suppression est exécutée et tracée.
 

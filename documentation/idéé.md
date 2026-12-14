@@ -107,6 +107,7 @@ Un client inscrit par le web reçoit un message d'accueil WhatsApp qui lui prés
 | D14 | **Palette : « Indigo & Sable » en mode clair, « Nuit & Or » en mode sombre**, mode sombre dès le MVP | Confiance et chaleur le jour, rendu haut de gamme le soir. Contrastes vérifiés : ≥ 4,5:1 pour tout texte, ≥ 3:1 pour les bordures de champs |
 | D15 | **Connexion par Google, par code email (6 chiffres) ou par WhatsApp**, avec des **sessions maison** et la bibliothèque **Arctic** pour Google | Chacun choisit ce qu'il connaît, sans mot de passe. Sessions maison plutôt qu'une solution toute faite : un client inscrit par WhatsApp peut n'avoir aucun email, les jetons sont hachés en base, et la vérification par message au bot est de toute façon spécifique. Le numéro WhatsApp vérifié reste nécessaire pour les rappels |
 | D16 | **Partage des services avec les proches** (2026-12-13) : services choisis pour chaque proche, puis lecture seule dans son propre compte, après son accord | Un proche n'a pas à recevoir toutes les factures. Lecture seule, sans « J'ai payé » : ce bouton règle la facture pour tous ceux qui suivent le compteur. Une seule liste pour les rappels et la lecture. Détail : [pipeline.md](pipeline.md), étape 9 bis |
+| D18 | **Partage dans les deux sens** (2026-12-14) : qui partage avec moi apparaît dans mes proches, et je peux partager en retour d'un bouton ; jamais d'office | Accepter de voir les factures de quelqu'un ne veut pas dire lui montrer les siennes. Le lien se voit des deux côtés, les factures seulement avec l'accord de chacun. Détail : [pipeline.md](pipeline.md), étape 9 bis, partie 3 |
 | D17 | **Notifications dans l'application** (2026-12-13) : cloche, puis notifications sur le téléphone, en plus de l'email et de WhatsApp ; réveil par la base hébergée en attendant le worker | Être prévenu ne doit dépendre ni d'un seul canal ni d'un seul serveur. La cloche lit les événements des échéances au lieu de les recopier : toujours à jour, et un service retiré en disparaît. Texte discret sur l'écran verrouillé, car un téléphone se voit. Détail : [pipeline.md](pipeline.md), étape 9 quater |
 
 ---
@@ -621,6 +622,7 @@ model ServiceAccount {
   lastSyncedAt   DateTime?
   lastSyncStatus String?                        // ok, unavailable, format_error, invalid
   nextSyncAt     DateTime?
+  unfollowedAt   DateTime?                      // plus personne ne le suit : effacé 30 jours après
   createdAt      DateTime      @default(now())
 
   dues           Due[]
@@ -844,9 +846,11 @@ model DataRequest {                             // droits des personnes
   id          String    @id @default(cuid())
   userId      String
   type        String                            // export, deletion, rectification
+  origin      String    @default("self")        // self : par la personne ; staff : enregistrée par l'équipe
   status      String    @default("pending")     // pending, done, rejected
   createdAt   DateTime  @default(now())
   completedAt DateTime?
+  handledBy   String?                           // membre de l'équipe qui l'a traitée
 }
 
 // ─────────────────────────── Équipe, audit, support ───────────────────────────
@@ -1066,7 +1070,6 @@ Code : `src/core/engines/` (moteurs purs), `src/core/use-cases/` (cas d'usage), 
 | `send-welcome` | Après vérification du numéro | Message d'accueil + menu |
 | `provider-health` | Toutes les heures | Taux d'erreur par fournisseur, alerte au-delà de 20 % ; alerte aussi si le disjoncteur retient des messages « réglée » |
 | `retention-purge` | Toutes les nuits | Applique les durées de conservation ([donnees-et-ia.md](donnees-et-ia.md), section 6) : jetons, sessions, contenu des messages > 12 mois, `SyncRun` > 6 mois… |
-| `analytics-refresh` | Toutes les nuits | Met à jour le schéma `analytics` pseudonymisé et les agrégats quotidiens |
 | `security-watch` | Toutes les 5 min | Pics de codes, d'échecs de connexion ou de signatures invalides → alerte |
 | `support-sla` | Toutes les 15 min | Tickets sans réponse au-delà du délai → alerte à l'équipe support |
 | `nps-survey` | Chaque trimestre, utilisateurs actifs depuis plus de 30 jours | Question NPS sur WhatsApp |
@@ -1105,9 +1108,9 @@ Code : `src/core/engines/` (moteurs purs), `src/core/use-cases/` (cas d'usage), 
 > - **Surveillance** :
 >   - `security-watch` (toutes les 5 min) et `provider-health` (chaque heure) écrivent les alertes dans le journal et dans l'audit (`security.alert`) ;
 >   - une alerte part aussi sur WhatsApp au numéro `ADMIN_ALERT_PHONE`, au plus une par heure et par sujet.
+> - **Schéma `analytics`** : des vues à jour en direct (étape 10), donc aucune tâche de nuit. `retention-purge` résume les événements de plus de 24 mois et efface les services que plus personne ne suit depuis 30 jours.
 > - **Pas encore codé** :
 >   - `handle-inbound` et `send-welcome` : étape 8 ;
->   - `analytics-refresh` : étape 10 ;
 >   - `nps-survey`.
 > - **Avant l'étape 8**, les messages partent en texte libre. Avec la vraie API, Meta exige des modèles approuvés hors de la fenêtre de 24 h ; les textes de `src/core/notifications/compose.ts` servent de base aux modèles de la section 11.5.
 
@@ -1649,7 +1652,7 @@ L'ordre de réalisation complet, étape par étape, avec le critère « **Fini q
 | 9 bis | Partage des services avec les proches | Code fait (2026-12-13) ; envois en attente du worker en ligne |
 | 9 ter | Application installable (PWA) | Code fait (2026-12-13) ; essai sur de vrais téléphones et logo à faire |
 | 9 quater | Notifications dans l'application | Cloche, réveil automatique et téléphone : code fait (2026-12-13) ; réveil à activer en ligne, essai sur de vrais téléphones |
-| 10 | Données (consentements, analytics, Metabase) | À faire |
+| 10 | Données (consentements, analytics, Metabase) | Code fait (2026-12-14) ; Metabase à installer avec le serveur |
 | 11 | Mise en production | À faire |
 | 12 | Bêta puis lancement | À faire |
 

@@ -4,6 +4,7 @@
  */
 import { assertCan, type StaffActor } from "../staff/team";
 import type { Permission } from "../security";
+import { dataRequestDeadline } from "../staff/data-requests";
 import { SUPPORT_SLA_MS } from "../support/watch";
 import { JOB_CATALOG, isJobName } from "./job-catalog";
 import { type QueueSummary, queueSummary, type WorkerState } from "./jobs";
@@ -16,6 +17,8 @@ const DAY_MS = 86_400_000;
 /** Au-delà de 20 % d'échecs (au moins 5 envois) : à regarder. */
 const SEND_FAILURE_RATE = 0.2;
 const SEND_MIN = 5;
+/** Demande de droits : urgente à une semaine de la fin du délai. */
+const DATA_REQUEST_URGENT_DAYS = 7;
 
 export type AttentionItem = {
   readonly level: "urgent" | "watch" | "info";
@@ -36,6 +39,7 @@ export function attentionItems(input: {
   /** Envois des dernières 24 h. */
   readonly sends: readonly NotificationStat[];
   readonly tickets: DashboardCounts["tickets"];
+  readonly dataRequests: DashboardCounts["dataRequests"];
 }): AttentionItem[] {
   const items: AttentionItem[] = [];
   const add = (level: AttentionItem["level"], text: string, href: string, permission: Permission) => items.push({ level, text, href, permission });
@@ -70,6 +74,16 @@ export function attentionItems(input: {
   if (oldestWaitingSince && input.now.getTime() - oldestWaitingSince.getTime() >= SUPPORT_SLA_MS) {
     const hours = Math.floor((input.now.getTime() - oldestWaitingSince.getTime()) / 3_600_000);
     add("urgent", `Un client attend une réponse depuis ${hours} h.`, "/admin/support", "support.inbox");
+  }
+  const { pending, oldestAt } = input.dataRequests;
+  if (pending > 0 && oldestAt) {
+    const daysLeft = Math.ceil((dataRequestDeadline(oldestAt).getTime() - input.now.getTime()) / DAY_MS);
+    add(
+      daysLeft <= DATA_REQUEST_URGENT_DAYS ? "urgent" : "watch",
+      `${plural(pending, "demande")} sur des données personnelles à traiter${daysLeft > 0 ? `, sous ${plural(daysLeft, "jour")}` : " : délai dépassé"}.`,
+      "/admin/donnees",
+      "data.requests",
+    );
   }
   for (const queue of input.jobs.queues) {
     if (queue.failed === 0 || !isJobName(queue.name)) continue;
@@ -107,7 +121,7 @@ export async function getDashboard(deps: OpsDeps, actor: StaffActor): Promise<Da
   ]);
   const settings = parseSettings(values);
   return {
-    attention: attentionItems({ now, settings, whatsappEnabled: deps.whatsappEnabled, jobs, providers, sends: sends1, tickets: counts.tickets }),
+    attention: attentionItems({ now, settings, whatsappEnabled: deps.whatsappEnabled, jobs, providers, sends: sends1, tickets: counts.tickets, dataRequests: counts.dataRequests }),
     counts,
     providers,
     worker: jobs.worker,

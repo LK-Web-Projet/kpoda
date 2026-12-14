@@ -557,12 +557,54 @@ describe("mes proches", () => {
     // Awa quitte, après confirmation.
     const contacts = await tap("bot:proches");
     expect(textOf(contacts)).toMatch(/Partagent leurs services avec vous\* : Koffi/);
-    const confirm = await tap(choiceStarting(contacts, "bot:partage:quitter:"));
+    const koffiCard = await tap(choiceStarting(contacts, "bot:partage:voir:"));
+    const confirm = await tap(choiceStarting(koffiCard, "bot:partage:quitter:"));
     expect(textOf(await tap(choiceStarting(confirm, "bot:partage:quitter:ok:")))).toMatch(/ne voyez plus/);
     expect(await services.store.listSharedFollows(userId)).toEqual([]);
     const card = textOf(await tap("bot:proches", OTHER_PHONE));
     expect(card).toMatch(/A quitté le partage/);
     expect(card).not.toMatch(/reçoit vos rappels|Reçoit :/);
+  });
+
+  it("partage en retour : proposé après « Accepter », un service choisi, l'autre accepte", async () => {
+    const { addService, inviteContact } = await import("@/core/use-cases");
+    const koffi = await signUp(OTHER_PHONE, "Koffi");
+    const userId = await signUp();
+    const manual = (id: string, name: string) =>
+      addService(services, { userId: id, providerCode: "LOYER", fields: { name }, via: "web", schedule: { amount: 1000, frequency: "monthly", firstDueDate: "2026-12-10" } });
+    await manual(koffi, "Loyer Koffi");
+    services.store.people.set(koffi, { displayName: "Koffi", email: null, phone: OTHER_PHONE });
+    services.store.people.set(userId, { displayName: "Awa", email: null, phone: PHONE });
+    const first = await inviteContact(services, { userId: koffi, phone: PHONE, appAccess: true, via: "web" });
+
+    // Sans service à partager : rien n'est proposé.
+    const accepted = await tap(`bot:partage:oui:${first.id}`);
+    expect(choicesOf(accepted).some((c) => c.startsWith("bot:retour:"))).toBe(false);
+    await manual(userId, "Loyer Awa");
+    await manual(userId, "Garage");
+
+    const contacts = await tap("bot:proches");
+    const card = await tap(choiceStarting(contacts, "bot:partage:voir:"));
+    expect(textOf(card)).toMatch(/Vos services ne lui sont pas montrés/);
+    const choose = await tap(choiceStarting(card, "bot:retour:"));
+    expect(textOf(choose)).toMatch(/Partager aussi mes services avec Koffi/);
+    const one = choiceStarting(choose, "bot:retour:un:");
+    expect(textOf(await tap(one))).toMatch(/C'est proposé ✅ \*Koffi\*/);
+    expect(await services.store.listSharedFollows(koffi)).toEqual([]);
+    expect(textOf(await tap("bot:proches"))).toMatch(/par son compte Kpoda[\s\S]*Partage aussi 1 service avec vous/);
+    // Toucher deux fois : pas de deuxième proposition.
+    await tap(one);
+    expect((await services.store.listContacts(userId)).length).toBe(1);
+
+    const offer = await tap("bot:proches", OTHER_PHONE);
+    expect(textOf(offer)).toMatch(/\*Awa\* partage 1 service avec vous/);
+    const done = await tap(choiceStarting(offer, "bot:partage:oui:"), OTHER_PHONE);
+    expect(choicesOf(done).some((c) => c.startsWith("bot:retour:"))).toBe(false); // déjà dans les deux sens
+    expect((await services.store.listSharedFollows(koffi)).length).toBe(1);
+
+    // La liste à cocher n'a pas d'accès à fermer pour quelqu'un connu par son compte.
+    const list = await tap(choiceStarting(await tap("bot:proches"), "bot:proche:s:"));
+    expect(choicesOf(list).some((c) => c.startsWith("bot:proche:acces:"))).toBe(false);
   });
 
   it("WhatsApp en pause : le proche est ajouté par email, sans question", async () => {

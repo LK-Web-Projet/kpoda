@@ -6,7 +6,7 @@
  * FACULTATIVES et prises dans des listes fermées : elles servent les statistiques, jamais à
  * identifier quelqu'un.
  */
-import { track, type Tracker } from "../analytics";
+import { forget, track, type Tracker } from "../analytics";
 import { CONSENT_VERSIONS, type ConsentChoice, type ConsentStore } from "../consent";
 import { ValidationError } from "../errors";
 import { recordAudit, type AuditStore } from "../security";
@@ -370,6 +370,7 @@ export async function updateConsents(
   const current = await getConsents(deps, input.userId);
   const changed = OPTIONAL_KEYS.filter((p) => input.choices[p] !== undefined && input.choices[p] !== current[p]);
   await saveConsents(deps, input.userId, Object.fromEntries(changed.map((p) => [p, input.choices[p]])), input.via);
+  if (changed.includes("analytics") && input.choices.analytics === false) await forget(deps.analytics, input.userId);
   if (changed.length > 0) {
     await track(deps.analytics, "settings.updated", { section: "consents", via: input.via }, { source: input.via, userId: input.userId, now: deps.now() });
   }

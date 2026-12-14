@@ -1,4 +1,4 @@
-import { CircleCheck, Clock, Mail, MessageCircle, OctagonX, UserRound } from "lucide-react";
+import { CircleCheck, Clock, Mail, MessageCircle, OctagonX, Smartphone, UserRound } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AppAccessChoice } from "@/components/kpoda/app-access-choice";
@@ -6,6 +6,8 @@ import { ContactWays } from "@/components/kpoda/contact-ways";
 import { FieldWithHelp } from "@/components/kpoda/field-with-help";
 import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
 import { ServiceChoice } from "@/components/kpoda/service-choice";
+import { ReceivedShare, ShareBack } from "@/components/kpoda/services/received-share";
+import { ShareOffers } from "@/components/kpoda/services/share-offers";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   type ContactStatus,
@@ -13,7 +15,9 @@ import {
   type ContactWay,
   DEFAULT_LIMITS,
   listContacts,
+  listReceivedPeople,
   listShareableServices,
+  listShareOffers,
   sharedServicesLabel,
 } from "@/core/use-cases";
 import { isWhatsAppEnabled } from "@/lib/whatsapp-pause";
@@ -49,6 +53,7 @@ function accessBadge(c: ContactView): Badge | null {
   if (!c.appAccess) return null;
   if (c.share === "accepted") return { label: "Voit ces services dans son compte", icon: CircleCheck, className: OK };
   if (c.share === "declined") return { label: "N'a pas voulu les voir dans son compte", icon: OctagonX, className: REFUSED };
+  if (c.account) return { label: "En attente de son accord", icon: Clock, className: WAITING };
   return { label: "Pourra les voir dans son compte, s'il accepte", icon: Clock, className: WAITING };
 }
 
@@ -56,18 +61,17 @@ const isRefused = (w: ContactWay | null) => w?.status === "DECLINED" || w?.statu
 const isOpen = (w: ContactWay | null) => w?.status === "PENDING" || w?.status === "ACTIVE";
 
 /** Proches qui reçoivent aussi un résumé des rappels (documentation/idéé.md, section 11.3). */
-export default function Page() {
+export default function Page({ searchParams }: PageProps<"/destinataires">) {
   return (
     <div className="flex flex-col gap-6 py-2">
       <header className="flex flex-col gap-2">
         <h1 className="font-heading text-3xl font-bold">Proches</h1>
         <p className="text-base text-muted-foreground">
-          Un proche (un enfant, un conjoint…) peut recevoir aussi un résumé de vos rappels, par email ou sur WhatsApp.
-          Vous choisissez pour quels services, et s&apos;il peut aussi les voir dans son propre compte Kpoda.
+          Partagez vos rappels avec un proche (un enfant, un conjoint…). Ceux qui partagent les leurs avec vous sont ici aussi.
         </p>
       </header>
       <Suspense fallback={<Skeleton className="h-64 w-full rounded-card" />}>
-        <Contacts />
+        <Contacts searchParams={searchParams} />
       </Suspense>
     </div>
   );
@@ -90,20 +94,65 @@ function Way({ icon: Icon, way, statuses, left }: { icon: typeof Mail; way: Cont
   );
 }
 
-async function Contacts() {
+const NOTICES = {
+  propose: "C'est proposé : cette personne le verra dans son compte Kpoda et choisira d'accepter ou non.",
+  quitte: "C'est fait : vous ne voyez plus ces services.",
+} as const;
+
+function Notice({ children }: { children: string }) {
+  return (
+    <p role="status" className="flex items-start gap-2 rounded-control bg-ok-bg px-3.5 py-3 text-base font-medium text-ok">
+      <CircleCheck aria-hidden className="mt-0.5 size-5 shrink-0" />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+async function Contacts({ searchParams }: Pick<PageProps<"/destinataires">, "searchParams">) {
   const session = await requireMember();
   const deps = serviceDeps();
-  const contacts = await listContacts(deps, { userId: session.userId });
-  const services = (await listShareableServices(deps, { userId: session.userId })).map(({ followId, name, providerCode }) => ({ followId, name, providerCode }));
+  const [contacts, received, offers, shareable, params] = await Promise.all([
+    listContacts(deps, { userId: session.userId }),
+    listReceivedPeople(deps, { userId: session.userId }),
+    listShareOffers(deps, { userId: session.userId }),
+    listShareableServices(deps, { userId: session.userId }),
+    searchParams,
+  ]);
+  const services = shareable.map(({ followId, name, providerCode }) => ({ followId, name, providerCode }));
+  const receivedOnly = received.filter((p) => p.contactId === null);
+  const justAccepted = received.find((p) => p.shareId === params.accepte);
   const max = DEFAULT_LIMITS.maxContactsPerUser;
   const whatsappOn = isWhatsAppEnabled();
 
   return (
     <>
-      {contacts.length > 0 ? (
+      {justAccepted ? <Notice>{`C'est fait : vous voyez maintenant les services de ${justAccepted.ownerName ?? "votre proche"}.`}</Notice> : null}
+      {params.propose === "1" ? <Notice>{NOTICES.propose}</Notice> : null}
+      {params.quitte === "1" ? <Notice>{NOTICES.quitte}</Notice> : null}
+      <ShareOffers offers={offers} />
+      {contacts.length + receivedOnly.length > 0 ? (
         <ul className="flex flex-col gap-3">
+          {/* Ils partagent avec moi, et je ne partage rien avec eux. */}
+          {receivedOnly.map((person) => (
+            <li key={person.shareId} className="flex flex-col gap-3 rounded-card bg-card p-4 ring-1 ring-border">
+              <div className="flex items-center gap-3">
+                <UserRound aria-hidden className="size-6 shrink-0 text-muted-foreground" />
+                <p className="text-base font-semibold">{person.ownerName ?? "Proche"}</p>
+              </div>
+              <ReceivedShare person={person} />
+              <ShareBack
+                key={justAccepted === person ? "ouvert" : "ferme"}
+                person={person}
+                services={services}
+                full={contacts.length >= max}
+                max={max}
+                open={justAccepted === person}
+              />
+            </li>
+          ))}
           {contacts.map((c) => {
-            const removable = isOpen(c.email) || isOpen(c.whatsapp);
+            const theirs = received.find((p) => p.contactId === c.id);
+            const removable = isOpen(c.email) || isOpen(c.whatsapp) || isOpen(c.account);
             const refused = isRefused(c.email) || isRefused(c.whatsapp);
             const left = c.share === "left";
             const access = accessBadge(c);
@@ -112,9 +161,15 @@ async function Contacts() {
                 <div className="flex items-start gap-3">
                   <UserRound aria-hidden className="mt-0.5 size-6 shrink-0 text-muted-foreground" />
                   <div className="flex flex-1 flex-col gap-2">
-                    <p className="text-base font-semibold">{c.label ?? "Proche"}</p>
+                    <p className="text-base font-semibold">{c.label ?? theirs?.ownerName ?? "Proche"}</p>
                     {c.email ? <Way icon={Mail} way={c.email} statuses={EMAIL_STATUS} left={left} /> : null}
                     {c.whatsapp ? <Way icon={MessageCircle} way={c.whatsapp} statuses={WHATSAPP_STATUS} left={left} /> : null}
+                    {c.account ? (
+                      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Smartphone aria-hidden className="size-4" />
+                        Par son compte Kpoda
+                      </p>
+                    ) : null}
                     {access ? (
                       <span className={`inline-flex items-center self-start gap-1.5 rounded-full px-2.5 py-1 text-sm font-semibold ${access.className}`}>
                         <access.icon aria-hidden className="size-4 shrink-0" />
@@ -127,7 +182,7 @@ async function Contacts() {
                 {(removable && !left) || c.share === "accepted" ? (
                   <div className="flex flex-col gap-2">
                     <p className="text-base">
-                      <span className="text-muted-foreground">{removable ? "Reçoit : " : "Voit : "}</span>
+                      <span className="text-muted-foreground">Vous partagez : </span>
                       <span className="font-semibold">{sharedServicesLabel(c, services)}</span>
                     </p>
                     {services.length > 0 ? (
@@ -144,7 +199,7 @@ async function Contacts() {
                             allServices={c.allServices}
                             followIds={c.followIds}
                           />
-                          <AppAccessChoice key={`acces-${c.appAccess}`} initial={c.appAccess} />
+                          {c.account ? null : <AppAccessChoice key={`acces-${c.appAccess}`} initial={c.appAccess} />}
                           <SubmitButton size="sm" className="self-start" pendingLabel="Enregistrement…">
                             Enregistrer
                           </SubmitButton>
@@ -153,16 +208,21 @@ async function Contacts() {
                     ) : null}
                   </div>
                 ) : null}
-                {left && removable ? <p className="text-sm text-muted-foreground">Pour partager de nouveau : retirez ce proche, puis ajoutez-le.</p> : null}
+                {left && removable ? <p className="text-sm text-muted-foreground">{c.account ? "Pour lui proposer de nouveau : retirez ce proche, puis partagez à nouveau." : "Pour partager de nouveau : retirez ce proche, puis ajoutez-le."}</p> : null}
                 {refused ? (
                   <p className="text-sm text-muted-foreground">Son choix est respecté : vous ne pouvez pas l&apos;inviter de nouveau par ce moyen.</p>
                 ) : null}
                 {removable ? (
                   <ActionForm action={removeContactAction} hidden={{ personId: c.id }}>
                     <SubmitButton variant="outline" size="sm" className="self-start" pendingLabel="Retrait…">
-                      Retirer
+                      {theirs && !left && c.share !== "declined" ? "Ne plus partager mes services" : "Retirer"}
                     </SubmitButton>
                   </ActionForm>
+                ) : null}
+                {theirs ? (
+                  <div className="border-t border-border pt-3">
+                    <ReceivedShare person={theirs} />
+                  </div>
                 ) : null}
               </li>
             );
@@ -193,7 +253,7 @@ async function Contacts() {
           </p>
         </section>
       ) : (
-        <p className="text-sm text-muted-foreground">Vous avez atteint le maximum de {max} proches.</p>
+        <p className="text-sm text-muted-foreground">Vous partagez vos services avec {max} proches, le maximum. Ceux qui partagent avec vous ne comptent pas.</p>
       )}
     </>
   );

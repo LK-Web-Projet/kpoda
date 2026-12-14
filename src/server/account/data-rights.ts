@@ -7,16 +7,18 @@
  * statistiques, sous forme anonyme : le compteur n'est plus rattaché à personne et sa
  * référence est effacée (sauf s'il est encore suivi par quelqu'un d'autre). Le compte garde
  * une ligne vide (date de suppression) pour la preuve des consentements et le journal d'audit.
+ * L'équipe passe par le même code quand la personne ne peut plus le faire (src/core/staff/data-requests.ts).
  */
 import "server-only";
-import { recordAudit } from "@/core/security";
+import { enforce, recordAudit } from "@/core/security";
+import { DELETE_CONFIRMATION } from "@/core/staff";
 import { readableMessage } from "@/core/support";
-import { analyticsSubject, sealValue } from "@/lib/crypto";
+import { analyticsSubject, indexValue } from "@/lib/crypto";
 import { db } from "@/lib/db";
+import { anonymizeUnfollowedAccounts } from "@/lib/stores/anonymize";
 import { authDeps } from "@/server/auth/deps";
 
-/** Mot à recopier pour confirmer la suppression du compte. */
-export const DELETE_CONFIRMATION = "SUPPRIMER";
+export { DELETE_CONFIRMATION };
 
 /** Toutes les données de la personne, lisibles (JSON). Ne contient aucune donnée d'un tiers. */
 export async function exportUserData(userId: string, now: Date) {
@@ -128,6 +130,8 @@ export async function exportUserData(userId: string, now: Date) {
       })),
     contacts: contacts.map(({ services, ...contact }) => ({
       ...contact,
+      // Partage en retour : le compte d'une autre personne, dont l'adresse n'a jamais été montrée.
+      address: contact.channel === "account" ? null : contact.address,
       services: services.map(({ follow }) => ({ label: follow.label, provider: follow.serviceAccount.providerCode })),
     })),
     notificationPreferences: preferences,
@@ -149,35 +153,45 @@ function safeJson(value: string): unknown {
   }
 }
 
-/** Trace de l'export (journal d'audit + demande traitée). */
-export async function recordExport(userId: string, now: Date): Promise<void> {
-  await db.dataRequest.create({ data: { userId, type: "export", status: "done", createdAt: now, completedAt: now } });
-  await recordAudit(authDeps().audit, { action: "data.export_self", actorType: "user", actorId: userId, targetType: "user", targetId: userId });
+/**
+ * Le fichier à télécharger : 3 par jour au plus, chaque téléchargement est tracé.
+ * `from` : « Mes données », connecté ; ou lien envoyé par l'équipe (sa demande est déjà enregistrée).
+ */
+export async function exportFile(userId: string, now: Date, from: "settings" | "link"): Promise<Response> {
+  const { audit, rateLimits } = authDeps();
+  await enforce(rateLimits, [["dataExportPerUserDay", userId]], now);
+  const data = await exportUserData(userId, now);
+  if (from === "settings") await db.dataRequest.create({ data: { userId, type: "export", status: "done", createdAt: now, completedAt: now } });
+  await recordAudit(audit, { action: "data.export_self", actorType: "user", actorId: userId, targetType: "user", targetId: userId, metadata: { from } });
+  return new Response(JSON.stringify(data, null, 2), {
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "content-disposition": `attachment; filename="kpoda-mes-donnees-${now.toISOString().slice(0, 10)}.json"`,
+      "cache-control": "no-store",
+    },
+  });
 }
 
-/** Suppression du compte, immédiate et définitive. Renvoie ce qu'il faut pour l'analytics. */
-export async function deleteUserAccount(userId: string, now: Date): Promise<{ services: number; days: number }> {
+/**
+ * Suppression du compte, immédiate et définitive. Renvoie ce qu'il faut pour l'analytics.
+ * `by` : à la demande de la personne, par un membre de l'équipe (qui le trace lui-même dans l'audit).
+ */
+export async function deleteUserAccount(userId: string, now: Date, by?: { requestId: string; staffId: string }): Promise<{ services: number; days: number }> {
   const user = await db.user.findFirst({ where: { id: userId, deletedAt: null }, select: { phoneHash: true, createdAt: true } });
   if (!user) return { services: 0, days: 0 };
 
   const follows = await db.follow.findMany({ where: { userId }, select: { serviceAccountId: true, role: true } });
   const accountIds = follows.map((f) => f.serviceAccountId);
-  const emptyIdentifiers = sealValue("identifiers", "{}");
 
   await db.$transaction(async (tx) => {
     // Les proches qui voyaient ces services les perdent aussitôt (Follow.sourceFollowId, en cascade).
     await tx.follow.deleteMany({ where: { userId } });
     await tx.serviceShare.deleteMany({ where: { OR: [{ ownerId: userId }, { viewerId: userId }] } });
-    // Compteurs que plus personne ne suit : anonymisés (référence et titulaire effacés), factures gardées.
-    for (const accountId of accountIds) {
-      if ((await tx.follow.count({ where: { serviceAccountId: accountId } })) > 0) continue;
-      await tx.serviceAccount.update({
-        where: { id: accountId },
-        data: { status: "PAUSED", identifiers: emptyIdentifiers, holderName: null, referenceKey: `supprime:${accountId}` },
-      });
-      await tx.paymentLink.deleteMany({ where: { serviceAccountId: accountId } });
-    }
+    // Compteurs que plus personne ne suit : montants et dates gardés, plus rien n'y désigne la personne.
+    await anonymizeUnfollowedAccounts(tx, accountIds);
     await tx.contact.deleteMany({ where: { userId } });
+    // Chez les autres : les partages en retour, qui désignent ce compte.
+    await tx.contact.deleteMany({ where: { channel: "account", addressHash: indexValue("contact:account", userId) } });
     await tx.notificationPreference.deleteMany({ where: { userId } });
     // Les appareils abonnés aux notifications partent avec leur connexion (PushDevice, en cascade).
     await tx.session.deleteMany({ where: { userId } });
@@ -216,9 +230,12 @@ export async function deleteUserAccount(userId: string, now: Date): Promise<{ se
         deletedAt: now,
       },
     });
-    await tx.dataRequest.create({ data: { userId, type: "deletion", status: "done", createdAt: now, completedAt: now } });
+    if (!by) await tx.dataRequest.create({ data: { userId, type: "deletion", status: "done", createdAt: now, completedAt: now } });
+    // Plus rien à traiter pour ce compte ; la demande à l'origine de la suppression garde qui l'a faite.
+    if (by) await tx.dataRequest.update({ where: { id: by.requestId }, data: { status: "done", handledBy: by.staffId, completedAt: now } });
+    await tx.dataRequest.updateMany({ where: { userId, status: "pending" }, data: { status: "done", completedAt: now } });
   });
-  await recordAudit(authDeps().audit, { action: "account.delete", actorType: "user", actorId: userId, targetType: "user", targetId: userId });
+  if (!by) await recordAudit(authDeps().audit, { action: "account.delete", actorType: "user", actorId: userId, targetType: "user", targetId: userId });
 
   return {
     services: follows.filter((f) => f.role === "owner").length,

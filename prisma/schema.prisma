@@ -173,6 +173,7 @@ model ServiceAccount {
   lastSyncedAt   DateTime?
   lastSyncStatus String? // ok, unavailable, format_error, invalid
   nextSyncAt     DateTime?
+  unfollowedAt   DateTime? // plus suivi par personne depuis… : référence et titulaire effacés 30 jours après
   createdAt      DateTime      @default(now())
 
   dues     Due[]
@@ -525,9 +526,14 @@ model DataRequest {
   id          String    @id @default(cuid())
   userId      String
   type        String // export, deletion, rectification
+  origin      String    @default("self") // self (« Mes données »), staff (enregistrée par l'équipe)
   status      String    @default("pending") // pending, done, rejected
+  handledBy   String? // membre de l'équipe (StaffUser) qui l'a enregistrée, puis terminée
   createdAt   DateTime  @default(now())
   completedAt DateTime?
+
+  @@index([status, createdAt])
+  @@index([userId])
 }
 
 // ─────────────────────────── Équipe, audit, support ───────────────────────────

@@ -6,7 +6,7 @@
 import { DEFAULT_TIMEZONE } from "../format/date";
 import { DEFAULT_REMINDER_DAY, DEFAULT_REMINDER_HOUR } from "../profile";
 import type { MemoryServiceStore } from "../use-cases/memory-store";
-import { type ContactRecord, contactReceives, personKey } from "../use-cases/types";
+import { type ContactChannel, type ContactRecord, contactReceives, personKey } from "../use-cases/types";
 import {
   type DeliveryOutcome,
   DuplicateDeliveryError,
@@ -15,6 +15,9 @@ import {
   type NotificationStore,
   type RecipientRecord,
 } from "./types";
+
+/** Un proche connu par son compte (« account ») n'est prévenu que par lui : aucun message ne part d'ici. */
+const isReachable = (c: ContactRecord): c is ContactRecord & { readonly channel: ContactChannel } => c.channel !== "account";
 
 export type MemoryUser = {
   active: boolean;
@@ -84,6 +87,7 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
     timezone: user.timezone,
     notifications: { ...user.notifications },
     contacts: [...services.contacts.values()]
+      .filter(isReachable)
       .filter((c) => c.userId === userId && c.status === "ACTIVE" && !leftToAccount(c))
       .map((c) => ({ id: c.id, channel: c.channel, address: c.address, allServices: c.allServices, followIds: c.followIds })),
   });
@@ -91,7 +95,7 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
   /** Adresse actuelle du proche, s'il reçoit encore TOUS les services dont parle ce message. */
   const contactAddress = (n: MemoryNotification): string | null => {
     const contact = n.contactId ? services.contacts.get(n.contactId) : undefined;
-    if (contact?.status !== "ACTIVE" || shareStatusOf(contact) === "left") return null;
+    if (contact?.status !== "ACTIVE" || !isReachable(contact) || shareStatusOf(contact) === "left") return null;
     const stillShared = n.payload.dueIds.every((dueId) => {
       const accountId = services.dues.get(dueId)?.serviceAccountId;
       const follow = [...services.follows.values()].find((f) => f.userId === n.userId && f.serviceAccountId === accountId);
@@ -249,6 +253,7 @@ export function createMemoryNotificationStore(services: MemoryServiceStore): Mem
 
     async listInvitationsToSend({ limit, createdAfter, channels }) {
       return [...services.contacts.values()]
+        .filter(isReachable)
         .filter((c) => c.status === "PENDING" && !leftToAccount(c) && !invited.has(c.id) && channels.includes(c.channel) && c.createdAt >= createdAfter)
         .slice(0, limit)
         .map((c) => ({ contactId: c.id, channel: c.channel, address: c.address, inviterName: users.get(c.userId)?.displayName ?? null }));

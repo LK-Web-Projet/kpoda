@@ -1,5 +1,6 @@
 export * from "./alarm-queue";
 export * from "./dashboard";
+export * from "./insights";
 export * from "./job-catalog";
 export * from "./jobs";
 export * from "./notifications";

@@ -68,6 +68,7 @@
 **Services partagés avec un proche (2026-12-13).** Contrôle côté serveur, pas seulement à l'écran :
 - par défaut, une action exige le **titulaire** (`requireFollow`) ; seules les lectures acceptent un proche (`requireReadableFollow`) ;
 - un partage n'est proposé qu'à un compte dont l'email ou le numéro est **vérifié**, et rien d'autre qu'un prénom et un nombre n'est montré avant son accord (numéro réattribué par l'opérateur) ;
+- partage en retour : seulement avec une personne dont on a **accepté** le partage ; elle doit accepter à son tour, et ni son email, ni son numéro, ni son identifiant ne sont montrés ou exportés ;
 - le nom du titulaire du compteur n'est jamais montré au proche, ni mis dans son export ;
 - en base, une contrainte refuse un suivi en lecture seule sans partage ; la fin du partage efface ces suivis en cascade.
 

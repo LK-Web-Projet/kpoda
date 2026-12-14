@@ -168,6 +168,22 @@ async function main() {
     if (open.length > 0) throw new Error(`${open.length} table(s) ouverte(s) à un autre rôle`);
   });
 
+  await check("Base : le schéma analytics est fermé aux autres rôles", async () => {
+    const open = await db.$queryRaw<{ rolname: string }[]>`
+      SELECT rolname FROM pg_roles WHERE rolname IN ('anon', 'authenticated') AND has_schema_privilege(oid, 'analytics', 'USAGE')`;
+    if (open.length > 0) throw new Error(`ouvert à ${open.map((r) => r.rolname).join(", ")}`);
+  });
+
+  await check("Base : aucune donnée nominative dans les vues analytics", async () => {
+    const columns = await db.$queryRaw<{ view: string; column: string }[]>`
+      SELECT table_name::text AS "view", column_name::text AS "column" FROM information_schema.columns
+      WHERE table_schema = 'analytics'
+        AND column_name ~* '(phone|email|address|label|title|identifiers|reference|holder|hash|raw|body|text|comment|user_?id|account_?id|contact_?id|due_?id|^id$|^name$)'`;
+    // events.name et event_archive.name : nom de l'événement (src/core/analytics/events.ts).
+    const personal = columns.filter((c) => !(c.column === "name" && c.view.startsWith("event")));
+    if (personal.length > 0) throw new Error(personal.map((c) => `${c.view}.${c.column}`).join(", "));
+  });
+
   for (const { ok, label, detail } of results) {
     console.log(`${ok ? "✅" : "❌"} ${label}${detail ? ` — ${detail}` : ""}`);
   }

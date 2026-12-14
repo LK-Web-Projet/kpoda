@@ -29,12 +29,16 @@ import {
   inviteContact,
   leaveShare,
   listContacts,
+  listReceivedPeople,
   listReceivedShares,
   listShareableServices,
   listShareOffers,
   removeContact,
   setContactAccess,
   setContactServices,
+  shareBack,
+  shareBackBlock,
+  type ServiceChoice,
   sharedServicesLabel,
 } from "../use-cases";
 import { MAIN_IDS, type MainIntent, normalizeText } from "./router";
@@ -62,6 +66,10 @@ const C = {
   shareAnswer: (accept: boolean, id: string) => `bot:partage:${accept ? "oui" : "non"}:${id}`,
   shareLeave: (id: string) => `bot:partage:quitter:${id}`,
   shareLeaveOk: (id: string) => `bot:partage:quitter:ok:${id}`,
+  sharePerson: (id: string) => `bot:partage:voir:${id}`,
+  shareBack: (id: string, page = 0) => `bot:retour:${id}:${page}`,
+  shareBackAll: (id: string) => `bot:retour:tous:${id}`,
+  shareBackOne: (id: string, followId: string) => `bot:retour:un:${id}:${followId}`,
   settingsDay: "bot:reglages:jour",
   settingsHour: "bot:reglages:heure",
   settingsChannels: "bot:reglages:canaux",
@@ -81,6 +89,10 @@ const CONTACT_ACCESS = new RegExp(`^bot:proche:acces:${ID}:(\\d{1,2})$`);
 const SHARE_ANSWER = new RegExp(`^bot:partage:(oui|non):${ID}$`);
 const SHARE_LEAVE = new RegExp(`^bot:partage:quitter:${ID}$`);
 const SHARE_LEAVE_OK = new RegExp(`^bot:partage:quitter:ok:${ID}$`);
+const SHARE_PERSON = new RegExp(`^bot:partage:voir:${ID}$`);
+const SHARE_BACK_ALL = new RegExp(`^bot:retour:tous:${ID}$`);
+const SHARE_BACK_ONE = new RegExp(`^bot:retour:un:${ID}:${ID}$`);
+const SHARE_BACK = new RegExp(`^bot:retour:${ID}:(\\d{1,2})$`);
 /** Une liste WhatsApp a 10 lignes : « Tous », 6 services, « Suite », l'accès dans l'app, « Mes proches ». */
 const SERVICES_PER_PAGE = 6;
 /** Mes proches : 2 proches, jusqu'à 5 partages reçus, ajouter, retirer, menu. */
@@ -129,6 +141,10 @@ export async function accountChoice(t: Turn, userId: string): Promise<AccountSte
   }
   if ((m = CONTACT_ACCESS.exec(id))) return done(await toggleContactAccess(t, userId, m[1]!, Number(m[2])));
   if ((m = SHARE_ANSWER.exec(id))) return done(await answerOffer(t, userId, m[2]!, m[1] === "oui"));
+  if ((m = SHARE_PERSON.exec(id))) return done(await receivedPersonReplies(t, userId, m[1]!));
+  if ((m = SHARE_BACK_ALL.exec(id))) return done(await confirmShareBack(t, userId, m[1]!, "all"));
+  if ((m = SHARE_BACK_ONE.exec(id))) return done(await confirmShareBack(t, userId, m[1]!, [m[2]!]));
+  if ((m = SHARE_BACK.exec(id))) return done(await shareBackReplies(t, userId, m[1]!, Number(m[2])));
   if ((m = SHARE_LEAVE_OK.exec(id))) {
     await leaveShare(t.deps.services, { userId, shareId: m[1]!, via: "whatsapp" });
     return done(withButtons(BOT_COPY.shareLeft, [{ id: MAIN_IDS.bills, title: BOT_COPY.myBills }, { id: MAIN_IDS.menu, title: BOT_COPY.menu }]));
@@ -243,10 +259,10 @@ const STATUS_LABELS: Record<ContactWay["status"], string> = {
 };
 
 /** Au moins un moyen ouvert (ni refus, ni STOP). */
-const isReachable = (p: ContactView) => [p.email, p.whatsapp].some((w) => w && (w.status === "PENDING" || w.status === "ACTIVE"));
+const isReachable = (p: ContactView) => [p.email, p.whatsapp, p.account].some((w) => w && (w.status === "PENDING" || w.status === "ACTIVE"));
 
 /** Reçoit encore quelque chose : joignable, et n'a pas quitté le partage. */
-const isServed = (p: ContactView) => isReachable(p) && p.share !== "left";
+const isServed = (p: ContactView) => isReachable(p) && p.share !== "left" && !(p.account && p.share === "declined");
 
 const contactName = (c: ContactView) => c.label ?? c.email?.masked ?? c.whatsapp?.masked ?? "Proche";
 
@@ -270,9 +286,57 @@ export async function shareOfferReplies(t: Turn, userId: string): Promise<BotRep
 }
 
 async function answerOffer(t: Turn, userId: string, offerId: string, accept: boolean): Promise<BotReply[]> {
-  const { ownerName } = await answerShareOffer(t.deps.services, { userId, offerId, accept, via: "whatsapp" });
-  return withButtons(accept ? BOT_COPY.shareAccepted(ownerName) : BOT_COPY.shareDeclined, [
+  const { ownerName, shareId } = await answerShareOffer(t.deps.services, { userId, offerId, accept, via: "whatsapp" });
+  // C'est le moment où l'on pense à partager aussi les siens : proposé, jamais fait d'office.
+  const canShareBack = accept && (await shareBackBlock(t.deps.services, { userId, shareId })) === null;
+  const body = accept ? [BOT_COPY.shareAccepted(ownerName), ...(canShareBack ? [BOT_COPY.shareBackHint] : [])].join("\n\n") : BOT_COPY.shareDeclined;
+  return withButtons(body, [
+    ...(canShareBack ? [{ id: C.shareBack(shareId), title: BOT_COPY.shareBackButton }] : []),
     { id: MAIN_IDS.bills, title: BOT_COPY.myBills },
+    { id: MAIN_IDS.menu, title: BOT_COPY.menu },
+  ]);
+}
+
+/** Quelqu'un qui partage ses services avec moi : partager aussi les miens, ou quitter. */
+async function receivedPersonReplies(t: Turn, userId: string, shareId: string): Promise<BotReply[]> {
+  const person = (await listReceivedPeople(t.deps.services, { userId })).find((p) => p.shareId === shareId);
+  if (!person) return contactsReplies(t, userId);
+  const canShareBack = (await shareBackBlock(t.deps.services, { userId, shareId })) === null;
+  return withButtons([BOT_COPY.receivedPerson(person.ownerName, person.services), ...(canShareBack ? [BOT_COPY.shareBackHint] : [])].join("\n\n"), [
+    ...(canShareBack ? [{ id: C.shareBack(shareId), title: BOT_COPY.shareBackButton }] : []),
+    { id: C.shareLeave(shareId), title: BOT_COPY.leaveShareButton },
+    { id: MAIN_IDS.contacts, title: BOT_COPY.myContacts },
+  ]);
+}
+
+/** Choix des services à partager en retour : tous, ou un premier (la liste à cocher suit). */
+async function shareBackReplies(t: Turn, userId: string, shareId: string, page: number): Promise<BotReply[]> {
+  const block = await shareBackBlock(t.deps.services, { userId, shareId });
+  if (block === "already") return contactsReplies(t, userId);
+  if (block === "no_service") return withButtons(BOT_COPY.noServiceToShare, [{ id: MAIN_IDS.add, title: BOT_COPY.addFirstService }, { id: MAIN_IDS.menu, title: BOT_COPY.menu }]);
+  if (block === "full") {
+    const max = t.deps.services.limits?.maxContactsPerUser ?? DEFAULT_LIMITS.maxContactsPerUser;
+    return [text(BOT_COPY.shareBackFull(max)), ...(await contactsReplies(t, userId))];
+  }
+  const person = (await listReceivedPeople(t.deps.services, { userId })).find((p) => p.shareId === shareId);
+  const services = await listShareableServices(t.deps.services, { userId });
+  const pages = Math.ceil(services.length / SERVICES_PER_PAGE);
+  const current = page < pages ? page : 0;
+  return [
+    list(BOT_COPY.shareBackChoose(person?.ownerName ?? null), BOT_COPY.chooseButton, [
+      { id: C.shareBackAll(shareId), title: BOT_COPY.allServices, description: "Y compris ceux ajoutés plus tard" },
+      ...services.slice(current * SERVICES_PER_PAGE, (current + 1) * SERVICES_PER_PAGE).map((s) => ({ id: C.shareBackOne(shareId, s.followId), title: s.name, description: s.providerCode })),
+      ...(pages > 1 ? [{ id: C.shareBack(shareId, (current + 1) % pages), title: BOT_COPY.moreServices }] : []),
+      { id: MAIN_IDS.contacts, title: BOT_COPY.myContacts },
+    ]),
+  ];
+}
+
+async function confirmShareBack(t: Turn, userId: string, shareId: string, services: ServiceChoice): Promise<BotReply[]> {
+  const person = await shareBack(t.deps.services, { userId, shareId, services, via: "whatsapp" });
+  return withButtons(BOT_COPY.shareBackDone(person.label), [
+    { id: C.contactServices(person.id), title: BOT_COPY.chooseContactServices },
+    { id: MAIN_IDS.contacts, title: BOT_COPY.myContacts },
     { id: MAIN_IDS.menu, title: BOT_COPY.menu },
   ]);
 }
@@ -286,7 +350,7 @@ function accessLine(p: ContactView): string | null {
 
 async function contactsReplies(t: Turn, userId: string): Promise<BotReply[]> {
   const offers = await shareOfferReplies(t, userId);
-  const received = (await listReceivedShares(t.deps.services, { userId })).slice(0, RECEIVED_SHARES_MAX);
+  const received = (await listReceivedPeople(t.deps.services, { userId })).slice(0, RECEIVED_SHARES_MAX);
   const people = await listContacts(t.deps.services, { userId });
   const services = people.length > 0 ? await listShareableServices(t.deps.services, { userId }) : [];
   const max = t.deps.services.limits?.maxContactsPerUser ?? DEFAULT_LIMITS.maxContactsPerUser;
@@ -295,15 +359,23 @@ async function contactsReplies(t: Turn, userId: string): Promise<BotReply[]> {
     const ways = [
       p.email ? `📧 ${p.email.masked}${state(p.email)}` : null,
       p.whatsapp ? `💬 ${p.whatsapp.masked}${state(p.whatsapp)}` : null,
+      p.account ? BOT_COPY.contactByAccount : null,
     ].filter(Boolean);
-    const details = [isServed(p) ? BOT_COPY.contactGets(sharedServicesLabel(p, services)) : null, accessLine(p)].filter(Boolean);
+    const theirs = received.find((r) => r.contactId === p.id);
+    const shared = sharedServicesLabel(p, services);
+    const details = [
+      isServed(p) ? (p.account ? BOT_COPY.contactSharedWith(shared) : BOT_COPY.contactGets(shared)) : null,
+      accessLine(p),
+      theirs ? BOT_COPY.contactSharesToo(theirs.services) : null,
+    ].filter(Boolean);
     return [`• *${contactName(p)}* : ${ways.join(" · ")}`, ...details.map((d) => `  ${d}`)].join("\n");
   });
   const reachable = people.filter(isReachable);
+  const receivedOnly = received.filter((r) => r.contactId === null);
   const body = [
     BOT_COPY.contactsTitle(max),
     lines.length > 0 ? lines.join("\n") : BOT_COPY.noContacts,
-    ...(received.length > 0 ? [BOT_COPY.receivedShares(received.map((s) => s.ownerName ?? "un proche").join(", "))] : []),
+    ...(receivedOnly.length > 0 ? [BOT_COPY.receivedShares(receivedOnly.map((s) => s.ownerName ?? "un proche").join(", "))] : []),
   ].join("\n\n");
   if (reachable.length === 0 && received.length === 0) return [...withButtons(body, contactButtons(people.length < max, false)), ...offers];
   return [
@@ -311,11 +383,11 @@ async function contactsReplies(t: Turn, userId: string): Promise<BotReply[]> {
       ...people.filter(isServed).map((p) => ({
         id: C.contactServices(p.id),
         title: BOT_COPY.contactServicesRow(contactName(p)),
-        description: `Reçoit : ${sharedServicesLabel(p, services)}`,
+        description: `${p.account ? "Partagés" : "Reçoit"} : ${sharedServicesLabel(p, services)}`,
       })),
       ...(people.length < max ? [{ id: C.contactAdd, title: BOT_COPY.addContactRow }] : []),
       ...(reachable.length > 0 ? [{ id: C.contactRemove, title: BOT_COPY.removeContactRow }] : []),
-      ...received.map((s) => ({ id: C.shareLeave(s.id), title: BOT_COPY.leaveShareRow(s.ownerName), description: BOT_COPY.leaveShareHint })),
+      ...received.map((r) => ({ id: C.sharePerson(r.shareId), title: BOT_COPY.receivedRow(r.ownerName), description: BOT_COPY.receivedHint })),
       { id: MAIN_IDS.menu, title: BOT_COPY.menuRow },
     ]),
     ...offers,
@@ -350,7 +422,8 @@ async function contactServicesReplies(t: Turn, userId: string, personId: string,
         description: s.providerCode,
       })),
       ...(pages > 1 ? [{ id: C.contactServices(person.id, (current + 1) % pages), title: BOT_COPY.moreServices }] : []),
-      { id: C.contactAccess(person.id, current), title: `${mark(person.appAccess)} ${BOT_COPY.contactAccessRow}`, description: BOT_COPY.contactAccessHint },
+      // Connu par son compte : il ne voit ces services que là, il n'y a pas d'accès à fermer (on le retire).
+      ...(person.account ? [] : [{ id: C.contactAccess(person.id, current), title: `${mark(person.appAccess)} ${BOT_COPY.contactAccessRow}`, description: BOT_COPY.contactAccessHint }]),
       { id: MAIN_IDS.contacts, title: BOT_COPY.myContacts },
     ]),
   ];
@@ -419,7 +492,7 @@ async function chooseContactToRemove(t: Turn, userId: string): Promise<BotReply[
     list(
       BOT_COPY.chooseContactToRemove,
       BOT_COPY.chooseButton,
-      removable.map((p) => ({ id: C.contactPick(p.id), title: contactName(p), description: [p.email?.masked, p.whatsapp?.masked].filter(Boolean).join(" · ") })),
+      removable.map((p) => ({ id: C.contactPick(p.id), title: contactName(p), description: [p.email?.masked, p.whatsapp?.masked, p.account?.masked].filter(Boolean).join(" · ") })),
     ),
   ];
 }

@@ -151,4 +151,13 @@ describe("consentements par finalité (Mes données)", () => {
     expect(await updateConsents(deps, { userId: "u1", via: "web", choices: { analytics: false } })).toEqual({ changed: [] });
     expect(consents.records).toHaveLength(2);
   });
+
+  it("s'opposer à la mesure d'usage détache aussi le passé ; les autres choix n'y touchent pas", async () => {
+    const { deps, records } = setup();
+    const choose = (choices: Parameters<typeof updateConsents>[1]["choices"]) => updateConsents(deps, { userId: "u1", via: "web", choices });
+    await choose({ marketing: true });
+    expect(records.map((r) => r.subjectId)).toEqual(["pseudo:u1"]);
+    await choose({ analytics: false });
+    expect(records[0]).toMatchObject({ name: "settings.updated", subjectId: null });
+  });
 });

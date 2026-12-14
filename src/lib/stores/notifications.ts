@@ -22,6 +22,8 @@ type NotificationsDb = Pick<Db, "$transaction" | "dueEvent" | "eventDelivery" | 
 /** Moyen d'envoi enregistré → l'un des trois connus. */
 const channelOf = (channel: string): Channel => (channel === "email" || channel === "push" ? channel : "whatsapp");
 
+/** Proches à qui un message peut partir. Ceux connus par leur compte (« account ») ne sont prévenus que par lui. */
+const CONTACT_CHANNELS = { in: ["whatsapp", "email"] };
 const CONTACT_SERVICES = { allServices: true, services: { select: { followId: true } } } as const;
 
 /** Échéances dont parle un message (Notification.payload.dueIds). */
@@ -79,7 +81,7 @@ async function contactAddresses(db: NotificationsDb, messages: readonly MessageR
   const result = new Map<string, string>();
   if (contactIds.length === 0) return result;
   const rows = await db.contact.findMany({
-    where: { id: { in: contactIds }, status: "ACTIVE" },
+    where: { id: { in: contactIds }, status: "ACTIVE", channel: CONTACT_CHANNELS },
     select: { id: true, personId: true, address: true, ...CONTACT_SERVICES },
   });
   const shares = await shareStatuses(db, rows.map(personKey));
@@ -144,7 +146,7 @@ export function prismaNotificationStore(db: NotificationsDb): NotificationStore 
           reminderHour: true,
           timezone: true,
           preferences: { select: { eventType: true, enabled: true } },
-          contacts: { where: { status: "ACTIVE" }, select: { id: true, personId: true, channel: true, address: true, ...CONTACT_SERVICES } },
+          contacts: { where: { status: "ACTIVE", channel: CONTACT_CHANNELS }, select: { id: true, personId: true, channel: true, address: true, ...CONTACT_SERVICES } },
         },
       });
       const shares = await shareStatuses(db, rows.flatMap((u) => u.contacts.map(personKey)));

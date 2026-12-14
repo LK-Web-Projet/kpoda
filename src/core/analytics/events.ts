@@ -70,7 +70,7 @@ export const ANALYTICS_EVENTS = {
   "due.created": z.strictObject({ provider, amount, frequency: z.enum(["once", "monthly", "quarterly", "yearly"]) }),
 
   // Destinataires
-  "contact.invited": z.strictObject({ via, channels: z.array(z.enum(["whatsapp", "email"])).min(1).max(2) }),
+  "contact.invited": z.strictObject({ via, channels: z.array(z.enum(["whatsapp", "email", "account"])).min(1).max(2) }),
   "contact.services_changed": z.strictObject({ via, all: z.boolean(), count: z.number().int().min(0).max(100) }),
   "contact.access_changed": z.strictObject({ via, open: z.boolean() }),
   "share.answered": z.strictObject({ via, accepted: z.boolean(), services: z.number().int().min(0).max(100) }),

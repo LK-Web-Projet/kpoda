@@ -9,6 +9,7 @@
 import "server-only";
 import type { AutomationStore, ProviderRunStats, PurgeReport, RetentionCutoffs, WatchedAction } from "@/core/automation";
 import type { Db } from "@/lib/db";
+import { purgeUnfollowedAccounts } from "./anonymize";
 
 type AutomationDb = Pick<Db, "serviceAccount" | "manualSchedule">;
 
@@ -47,12 +48,13 @@ export function prismaAutomationStore(db: AutomationDb): AutomationStore {
 type PurgeDb = Pick<
   Db,
   | "$executeRaw"
+  | "$queryRaw"
+  | "$transaction"
   | "authToken"
   | "session"
   | "botSession"
   | "syncRun"
   | "ticketNote"
-  | "analyticsEvent"
   | "paymentLink"
   | "rateLimitBucket"
   | "blockedIdentity"
@@ -74,7 +76,15 @@ export async function purgeExpiredData(db: PurgeDb, cutoffs: RetentionCutoffs, n
     UPDATE "SupportTicket" SET "firstMessage" = NULL, "subject" = NULL, "userId" = NULL
     WHERE "createdAt" < ${cutoffs.supportTicketsMs}
       AND ("firstMessage" IS NOT NULL OR "subject" IS NOT NULL OR "userId" IS NOT NULL)`;
-  report.analyticsEvents = (await db.analyticsEvent.deleteMany({ where: { occurredAt: { lt: cutoffs.analyticsEventsMs } } })).count;
+  // Compter et supprimer ensemble : un événement n'est ni perdu, ni compté deux fois.
+  report.analyticsEvents = await db.$executeRaw`
+    WITH old AS (
+      DELETE FROM "AnalyticsEvent" WHERE "occurredAt" < ${cutoffs.analyticsEventsMs} RETURNING "name", "source", "occurredAt"
+    )
+    INSERT INTO analytics.event_archive ("day", "name", "source", "total")
+    SELECT analytics.jour("occurredAt"), "name", "source", count(*) FROM old GROUP BY 1, 2, 3
+    ON CONFLICT ("day", "name", "source") DO UPDATE SET "total" = event_archive."total" + EXCLUDED."total"`;
+  report.unfollowedAccounts = await db.$transaction((tx) => purgeUnfollowedAccounts(tx, cutoffs.unfollowedAccountsMs, now));
   report.paymentLinks = (await db.paymentLink.deleteMany({ where: { expiresAt: { lt: cutoffs.paymentLinksMs } } })).count;
   report.rateLimits = (await db.rateLimitBucket.deleteMany({ where: { resetAt: { lt: cutoffs.rateLimitsMs } } })).count;
   report.blocks = (await db.blockedIdentity.deleteMany({ where: { until: { lt: now } } })).count;

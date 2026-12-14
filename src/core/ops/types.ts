@@ -78,6 +78,8 @@ export type DashboardCounts = {
   readonly settled30: { readonly count: number; readonly amount: number };
   readonly payClicks30: number;
   readonly tickets: { readonly open: number; readonly oldestWaitingSince: Date | null };
+  /** Demandes de droits enregistrées par l'équipe et pas encore traitées. */
+  readonly dataRequests: { readonly pending: number; readonly oldestAt: Date | null };
   /** Alertes levées par la surveillance sur 24 h. */
   readonly alerts24: ReadonlyArray<{ readonly key: string; readonly at: Date }>;
 };
