@@ -37,9 +37,50 @@
 
 ## Journal
 
+### 2026-12-14 · iPhone : barre du bas en verre
+**Type** : Design · Fonctionnalité
+**Commit** : non commité
+
+**Quoi** : sur iPhone, la barre du bas flotte au-dessus du trait d'accueil et laisse passer les couleurs floutées.
+- Quatre onglets (icône + mot) dans une capsule, « + » seul dans un rond de 56 px à droite (nom « Ajouter un service » pour les lecteurs d'écran). Une pastille glisse vers l'onglet touché (`src/components/kpoda/app-nav.tsx`).
+- En-tête sans trait, cloche dans un rond de verre (`src/app/(app)/layout.tsx`, `notification-bell-link.tsx`).
+- Couleurs et reflets : jetons `--glass…` dans `src/app/globals.css`, en clair et en sombre.
+- Détection en CSS seulement, variante `ios:` (`@supports (-webkit-touch-callout: none)`) : pas de JavaScript, pas de clignotement. Android, ordinateur et écrans larges : inchangés.
+- `viewport-fit=cover` sur l'espace client seulement : l'iPhone donne alors la place de son trait d'accueil.
+- « Augmenter le contraste » ou « Réduire la transparence » : fond plein à la place du verre, si le navigateur transmet ce réglage.
+
+**Pourquoi** : barre trop basse sur iPhone, et interface plus cohérente avec iOS. Deux propositions montrées avant d'appliquer (`design/ios-barre/index.html`) ; la n° 1 a été choisie, sans le mot « Ajouter ».
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Premières captures sans verre, avec un fond plein | Le PC est réglé sur « moins de transparence » : c'est le mode de secours | Réglage normal demandé à Chrome pour le test |
+| Verre de la cloche sans effet si l'en-tête est lui-même flouté | Un flou dans un flou ne voit pas ce qu'il y a derrière | Flou de l'en-tête placé sur un fond séparé |
+
+**Vérifié** : vraie application, dans Chrome, condition iOS simulée : 390 et 320 px de large, clair et sombre, changement d'onglet, grand écran, Android.
+**Reste à faire / points d'attention** : à essayer sur un vrai iPhone (dans Safari, puis installée). Safari ne permet pas de déformer l'image derrière le verre comme les applications d'Apple.
+
+---
+
+### 2026-12-13 · CI : correction du contrôle Semgrep
+**Type** : Correction · Sécurité
+**Commit** : non commité
+
+**Quoi** : dans `tests/lib/push-transport.test.ts`, le déchiffrement de contrôle précise maintenant la longueur du sceau (`authTagLength: 16`).
+**Pourquoi** : le contrôle Semgrep échouait sur la pull request et sur `main` ; les trois autres contrôles étaient au vert.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Job « Analyse de sécurité du code (Semgrep) » en échec, étape « Analyse », code 1 | Règle `gcm-no-tag-length` : `createDecipheriv` en mode GCM sans longueur de sceau, dans un **test**. Le code de l'application (`src/lib/crypto/aead.ts`) la précise déjà | Paramètre ajouté |
+
+**Reste à faire / points d'attention** : cause trouvée en lisant les règles publiques, le détail du journal de la CI n'étant pas accessible. Semgrep n'a pas été lancé en local : c'est la prochaine CI qui confirme.
+
+---
+
 ### 2026-12-13 · Étape 9 quater, partie 3 : les notifications sur le téléphone
 **Type** : Fonctionnalité · Données · Sécurité · Dépendances · Documentation
-**Commit** : non commité
+**Commit** : `12e14ff` – add:add: Étape 9 quater, partie 3 : les notifications sur le téléphone. (documentation dans `601e0b3`)
 
 **Quoi** : Kpoda prévient sur le téléphone ou l'ordinateur, même fermé, en plus de l'email et de WhatsApp.
 - Accueil, une fois un service ajouté : « Voulez-vous être prévenu avant la date limite ? » [Oui] [Plus tard, 30 jours]. La fenêtre du navigateur ne s'ouvre qu'après « Oui ». Une seule invitation à la fois (prévenir, puis installer).

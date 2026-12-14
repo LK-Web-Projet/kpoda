@@ -28,7 +28,7 @@ export function NotificationBellLink({ unread, waiting, countedAt }: { unread: n
     <Link
       href="/notifications"
       aria-label={count === 0 ? "Notifications" : `Notifications, ${count === 1 ? "1 nouvelle" : `${count} nouvelles`}`}
-      className="relative inline-flex size-12 shrink-0 items-center justify-center rounded-control text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="relative inline-flex size-12 shrink-0 items-center justify-center rounded-control text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 max-md:ios:glass max-md:ios:rounded-full"
     >
       <Bell aria-hidden className="size-6" />
       {count > 0 ? (
