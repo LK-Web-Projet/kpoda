@@ -76,7 +76,7 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
             <BellOff aria-hidden className="mt-0.5 size-5 shrink-0" />
             Vous ne recevez aucun rappel pour le moment : choisissez où les recevoir.
           </p>
-          <Link href="/parametres" className={buttonVariants({ size: "sm", className: "shrink-0" })}>
+          <Link href="/parametres/rappels" className={buttonVariants({ size: "sm", className: "shrink-0" })}>
             Choisir
           </Link>
         </div>
@@ -88,7 +88,7 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
             {whatsappOn ? (
               <>
                 .{" "}
-                <Link href="/parametres" className="font-semibold text-primary underline-offset-4 hover:underline">
+                <Link href="/parametres/rappels" className="font-semibold text-primary underline-offset-4 hover:underline">
                   Les recevoir aussi sur WhatsApp
                 </Link>
               </>

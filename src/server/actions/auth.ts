@@ -186,7 +186,7 @@ const revokeSchema = z.object({ sessionId: z.string().regex(/^[a-z0-9]{10,40}$/)
 export async function revokeSessionAction(formData: FormData): Promise<void> {
   const session = await requireUser();
   const parsed = revokeSchema.safeParse({ sessionId: formData.get("sessionId") });
-  if (!parsed.success) redirect("/parametres/appareils");
+  if (!parsed.success) redirect("/parametres/securite");
   if (parsed.data.sessionId === session.sessionId) {
     // Se déconnecter soi-même : même effet que « Se déconnecter ».
     await logoutAction();
@@ -194,7 +194,7 @@ export async function revokeSessionAction(formData: FormData): Promise<void> {
   }
   // Seule une session du même compte peut être supprimée (vérifié dans le noyau).
   await revokeSessionCore(authDeps(), { userId: session.userId, sessionId: parsed.data.sessionId });
-  redirect("/parametres/appareils?deconnecte=1");
+  redirect("/parametres/securite?deconnecte=1");
 }
 
 export async function acceptTermsAction(_prev: FormState, formData: FormData): Promise<FormState> {

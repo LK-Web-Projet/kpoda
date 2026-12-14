@@ -1350,8 +1350,11 @@ Un message part seulement si le type est activé dans les Réglages **et** la ca
 | **Échéance** | Montant, solde, période, dates, chronologie des événements, [J'ai payé] pour une échéance manuelle |
 | **Notifications** (`/notifications`, cloche en haut à droite) | 30 derniers jours, par jour : une ligne par facture selon son état du jour, partages avec les proches ; la pastille s'efface à l'ouverture |
 | **Destinataires** | Ajouter (invitation WhatsApp), services reçus (tous, ou choisis), statut (en attente / actif / refusé), retirer |
-| **Paramètres** | Jour et heure du rappel, préférences, notifications sur cet appareil (activer, essayer, couper, détails sur l'écran verrouillé), profil (commune, foyer) |
-| **Mes appareils** | Sessions actives, déconnexion à distance |
+| **Réglages** (`/parametres`) | Une liste de rubriques, avec l'état de chacune (« Par email, à 8 h ») : Mon profil, Rappels, Notifications, Mes proches, Apparence, Installer Kpoda, Sécurité, Mes données, Aide ; puis « Se déconnecter » |
+| **Réglages → Mon profil** | Prénom, nom, commune, foyer ; email et numéro WhatsApp (ajouter, changer) |
+| **Réglages → Rappels** | Où les recevoir (email, WhatsApp), jour du résumé, heure, types de messages |
+| **Réglages → Notifications** | Sur cet appareil : activer, essayer, couper, détails sur l'écran verrouillé |
+| **Réglages → Sécurité** | « Mes appareils » : sessions actives, déconnexion à distance |
 | **Mes données** | Consentements par finalité, export de mes données, suppression du compte |
 | **Aide** | FAQ illustrée, statut des fournisseurs, « Nous contacter » (ticket) |
 | **Paiement** `/p/[token]` | Page publique minimale |

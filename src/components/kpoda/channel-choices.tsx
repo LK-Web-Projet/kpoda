@@ -17,6 +17,7 @@ export function ChannelChoices({
   notifyByEmail,
   notifyByWhatsapp,
   emailHref = "/parametres/email",
+  phoneHref,
 }: {
   /** Adresse vérifiée, masquée ; null si aucune. */
   emailMasked: string | null;
@@ -26,6 +27,8 @@ export function ChannelChoices({
   notifyByEmail: boolean;
   notifyByWhatsapp: boolean;
   emailHref?: string;
+  /** Où relier son numéro ; absent à l'inscription, où c'est l'étape suivante. */
+  phoneHref?: string;
 }) {
   const shown = [emailMasked ? "email" : null, whatsappEnabled ? "whatsapp" : null].filter(Boolean).join(",");
   return (
@@ -59,7 +62,16 @@ export function ChannelChoices({
               ? "Bientôt disponible."
               : phoneMasked
                 ? phoneMasked
-                : "Il faudra relier votre numéro (un message à envoyer, rien à recopier)."}
+                : phoneHref ? (
+                    <>
+                      Aucun numéro.{" "}
+                      <Link href={phoneHref} className="font-semibold text-primary underline-offset-4 hover:underline">
+                        Relier mon numéro
+                      </Link>
+                    </>
+                  ) : (
+                    "Il faudra relier votre numéro (un message à envoyer, rien à recopier)."
+                  )}
           </span>
         </span>
       </label>

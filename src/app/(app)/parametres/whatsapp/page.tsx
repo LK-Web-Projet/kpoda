@@ -1,8 +1,7 @@
-import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { PhoneVerify } from "@/components/kpoda/phone-verify";
+import { SettingsPage } from "@/components/kpoda/settings-page";
 import { Skeleton } from "@/components/ui/skeleton";
 import { maskPhone } from "@/core/format";
 import { getProfile } from "@/core/profile";
@@ -15,21 +14,15 @@ export const metadata: Metadata = { title: "Numéro WhatsApp" };
 /** Relier (ou changer) son numéro WhatsApp depuis les Réglages : même parcours qu'à l'inscription. */
 export default function Page() {
   return (
-    <div className="flex flex-col gap-6 py-2">
-      <Link href="/parametres" className="inline-flex min-h-12 items-center gap-2 self-start text-base font-semibold text-primary underline-offset-4 hover:underline">
-        <ArrowLeft aria-hidden className="size-5" />
-        Réglages
-      </Link>
-      <header className="flex flex-col gap-2">
-        <h1 className="font-heading text-3xl font-bold">Numéro WhatsApp</h1>
-        <p className="text-base text-muted-foreground">
-          C&apos;est là que partent vos rappels. Il suffit d&apos;envoyer un message depuis le bon téléphone : rien à recopier.
-        </p>
-      </header>
+    <SettingsPage
+      title="Numéro WhatsApp"
+      intro="C'est là que partent vos rappels. Il suffit d'envoyer un message depuis le bon téléphone : rien à recopier."
+      back={{ href: "/parametres/profil", label: "Mon profil" }}
+    >
       <Suspense fallback={<Skeleton className="h-40 w-full rounded-card" />}>
         <Current />
       </Suspense>
-    </div>
+    </SettingsPage>
   );
 }
 
@@ -44,7 +37,7 @@ async function Current() {
         </p>
       ) : null}
       {isWhatsAppEnabled() ? (
-        <PhoneVerify doneHref="/parametres?numero=1" startLabel={profile.phoneVerified ? "Changer de numéro sur WhatsApp" : "Vérifier sur WhatsApp"} />
+        <PhoneVerify doneHref="/parametres/profil" startLabel={profile.phoneVerified ? "Changer de numéro sur WhatsApp" : "Vérifier sur WhatsApp"} />
       ) : (
         <p role="status" className="rounded-card bg-muted p-4 text-base">
           {WHATSAPP_PAUSED.phone}

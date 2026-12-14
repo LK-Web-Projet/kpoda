@@ -2,6 +2,7 @@ import { CircleCheck, Smartphone } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { listDevices, METHOD_LABELS, type AuthMethod } from "@/core/auth";
+import { SettingsPage } from "@/components/kpoda/settings-page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatSyncStamp } from "@/core/format/date";
@@ -9,26 +10,28 @@ import { revokeSessionAction } from "@/server/actions/auth";
 import { authDeps } from "@/server/auth/deps";
 import { requireMember } from "@/server/auth/session";
 
-export const metadata: Metadata = { title: "Mes appareils" };
+export const metadata: Metadata = { title: "Sécurité" };
 
-/** Sessions actives et déconnexion à distance (documentation/securite.md, section 4.1). */
-export default function Page({ searchParams }: PageProps<"/parametres/appareils">) {
+/** « Mes appareils » : sessions actives et déconnexion à distance (documentation/securite.md, section 4.1). */
+export default function Page({ searchParams }: PageProps<"/parametres/securite">) {
   return (
-    <div className="flex flex-col gap-6 py-2">
-      <header className="flex flex-col gap-2">
-        <h1 className="font-heading text-3xl font-bold">Mes appareils</h1>
-        <p className="text-base text-muted-foreground">
-          Votre compte est ouvert sur ces appareils. Un appareil inconnu ? Déconnectez-le.
-        </p>
-      </header>
-      <Suspense fallback={<Skeleton className="h-48 w-full rounded-card" />}>
-        <Devices searchParams={searchParams} />
-      </Suspense>
-    </div>
+    <SettingsPage title="Sécurité" intro="Vérifiez où votre compte est ouvert. Kpoda n'a pas de mot de passe : ne donnez jamais vos codes de connexion.">
+      <section aria-labelledby="appareils" className="flex flex-col gap-3">
+        <div>
+          <h2 id="appareils" className="font-heading text-lg font-bold">
+            Mes appareils
+          </h2>
+          <p className="text-base text-muted-foreground">Un appareil inconnu ? Déconnectez-le.</p>
+        </div>
+        <Suspense fallback={<Skeleton className="h-48 w-full rounded-card" />}>
+          <Devices searchParams={searchParams} />
+        </Suspense>
+      </section>
+    </SettingsPage>
   );
 }
 
-async function Devices({ searchParams }: Pick<PageProps<"/parametres/appareils">, "searchParams">) {
+async function Devices({ searchParams }: Pick<PageProps<"/parametres/securite">, "searchParams">) {
   const session = await requireMember();
   const devices = await listDevices(authDeps(), session);
   const { deconnecte } = await searchParams;

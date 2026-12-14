@@ -45,19 +45,19 @@ const FAQ: ReadonlyArray<{ q: string; a: string }> = [
   },
   {
     q: "Puis-je installer Kpoda comme une application ?",
-    a: "Oui, gratuitement : dans Réglages, rubrique « Application Kpoda ». Son icône arrive sur votre écran d'accueil. Il faut internet pour voir vos factures ; vos rappels, eux, arrivent toujours par WhatsApp ou par email.",
+    a: "Oui, gratuitement : dans Réglages, « Installer Kpoda ». Son icône arrive sur votre écran d'accueil. Il faut internet pour voir vos factures ; vos rappels, eux, arrivent toujours par WhatsApp ou par email.",
   },
   {
     q: "À quoi sert la cloche en haut à droite ?",
-    a: "Elle montre les nouvelles de vos services : nouvelle facture, date limite qui approche, retard, facture réglée. Le nombre en rouge indique ce que vous n'avez pas encore vu. Pour choisir ce qui s'y affiche : Réglages, puis « Mes rappels ».",
+    a: "Elle montre les nouvelles de vos services : nouvelle facture, date limite qui approche, retard, facture réglée. Le nombre en rouge indique ce que vous n'avez pas encore vu. Pour choisir ce qui s'y affiche : Réglages, puis « Rappels ».",
   },
   {
     q: "Puis-je être prévenu sur mon téléphone, même quand Kpoda est fermé ?",
-    a: "Oui : dans Réglages, rubrique « Notifications sur cet appareil », touchez « Activer ». Sur iPhone, il faut d'abord installer Kpoda sur l'écran d'accueil. Par défaut, l'écran verrouillé ne montre ni le service ni le montant ; vous pouvez choisir de les afficher. Se déconnecter coupe les notifications de l'appareil.",
+    a: "Oui : dans Réglages, « Notifications », touchez « Activer ». Sur iPhone, il faut d'abord installer Kpoda sur l'écran d'accueil. Par défaut, l'écran verrouillé ne montre ni le service ni le montant ; vous pouvez choisir de les afficher. Se déconnecter coupe les notifications de l'appareil.",
   },
   {
     q: "Comment arrêter les messages WhatsApp ?",
-    a: "Dans Réglages, décochez les messages que vous ne voulez plus, ou coupez les rappels d'un seul service sur sa page. Un destinataire peut écrire STOP à tout moment.",
+    a: "Dans Réglages, « Rappels », décochez les messages que vous ne voulez plus, ou coupez les rappels d'un seul service sur sa page. Un destinataire peut écrire STOP à tout moment.",
   },
 ];
 

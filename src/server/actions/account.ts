@@ -12,6 +12,7 @@ import { confirmEmailVerification, phoneVerificationStatus, startEmailVerificati
 import { track } from "@/core/analytics";
 import {
   completeOnboarding,
+  effectiveChannels,
   getProfile,
   type OptionalPurpose,
   updateConsents,
@@ -119,8 +120,9 @@ export async function updateChannelsAction(_prev: ActionState, formData: FormDat
     await saveChannels(session.userId, formData);
     refresh();
     const profile = await getProfile(profileDeps(), session.userId);
-    const none = !profile.notifyByEmail && !profile.notifyByWhatsapp && profile.pushDevices === 0;
-    return none ? { error: "Enregistré, mais vous ne recevrez plus aucun rappel. Cochez au moins une case." } : { ok: "Choix enregistrés." };
+    // Même règle que l'envoi : une case WhatsApp cochée ne compte pas sans numéro relié, ou pendant une pause.
+    const none = effectiveChannels(profile, isWhatsAppEnabled()).length === 0;
+    return none ? { error: "Enregistré, mais vous ne recevrez aucun rappel pour le moment." } : { ok: "Choix enregistrés." };
   } catch (error) {
     return toActionState(error, "canaux de réception");
   }
