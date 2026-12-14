@@ -37,9 +37,20 @@
 
 ## Journal
 
+### 2026-12-14 · Réveil automatique activé en ligne
+**Type** : Configuration
+**Commit** : non commité (documents seulement)
+
+**Quoi** : `pnpm reveil activer https://kpoda.vercel.app`, sur la base hébergée. La base appelle le site toutes les 15 minutes ; le site vérifie les factures et envoie les rappels.
+**Pourquoi** : sans worker ni réveil, aucun rappel ne partait. 27 nouvelles attendaient depuis le 2026-12-12.
+**Résultat** : premier passage à 15 h 34 UTC, toutes les tâches réussies ; 27 nouvelles traitées, 4 messages envoyés, aucun échec.
+**Points d'attention** : l'adresse doit rester celle de `APP_URL` ; si le site change d'adresse, relancer la commande avec la nouvelle. Arrêt immédiat : `pnpm reveil couper`. Suivi : `pnpm reveil etat`, ou back-office, « Tâches ».
+
+---
+
 ### 2026-12-14 · Notifications immédiates entre personnes
 **Type** : Fonctionnalité · Correction
-**Commit** : non commité
+**Commit** : `dd7d6da` – add: Notifications immédiates entre personnes
 
 **Quoi** : un partage proposé ou accepté, un ajout comme proche et une réponse du service client préviennent tout de suite la personne sur ses appareils, sans attendre le worker ni le réveil. La cloche montre en plus les réponses du service client, les ajouts comme proche et les réponses aux rappels (accepté, refusé, STOP, « Ne plus recevoir »).
 - Noyau : `src/core/notifications/alerts.ts` (qui prévenir, quand, avec quels mots) ; les cas d'usage annoncent par `ServiceDeps.announce`, donc le site et le bot ont le même comportement. Envoi après la réponse : `src/server/notifications/announce.ts` (`after()` de Next.js).
@@ -62,7 +73,6 @@
 
 **Reste à faire / points d'attention**
 - Mettre cette version en ligne, puis essayer sur de vrais appareils.
-- Activer le réveil : sans lui, les rappels de factures ne partent toujours pas.
 - Un téléphone ou un PC peut masquer une notification (« Ne pas déranger », économie de batterie, navigateur fermé sur PC, iPhone sans Kpoda sur l'écran d'accueil) : la cloche reste le filet de sécurité.
 
 ---

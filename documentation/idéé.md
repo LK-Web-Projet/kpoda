@@ -1651,7 +1651,7 @@ L'ordre de réalisation complet, étape par étape, avec le critère « **Fini q
 | 9 | Back-office et service client | À faire |
 | 9 bis | Partage des services avec les proches | Code fait (2026-12-13) ; envois en attente du worker en ligne |
 | 9 ter | Application installable (PWA) | Code fait (2026-12-13) ; essai sur de vrais téléphones et logo à faire |
-| 9 quater | Notifications dans l'application | Cloche, réveil automatique, téléphone et notifications immédiates entre personnes : code fait (2026-12-14) ; réveil à activer en ligne, essai sur de vrais téléphones |
+| 9 quater | Notifications dans l'application | Cloche, réveil automatique, téléphone et notifications immédiates entre personnes : code fait (2026-12-14) ; réveil activé en ligne (2026-12-14), essai sur de vrais téléphones à faire |
 | 10 | Données (consentements, analytics, Metabase) | Code fait (2026-12-14) ; Metabase à installer avec le serveur |
 | 11 | Mise en production | À faire |
 | 12 | Bêta puis lancement | À faire |

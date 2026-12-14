@@ -314,7 +314,7 @@ Décidée le 2026-12-13 (décision D17 de [idéé.md](idéé.md)). À réaliser 
 - [x] Le worker tourne : le réveil ne fait rien, sans rien couper à la main ; le worker s'arrête : le réveil reprend
 - [x] Visible dans le back-office (« Tâches » et tableau de bord), avec « Lancer » au prochain réveil
 - [x] Migration `20261213230000_reveil` appliquée à la base hébergée (2026-12-13)
-- [ ] Activé en ligne, après le déploiement : `pnpm reveil activer https://adresse-du-site` (la même que `APP_URL`)
+- [x] Activé en ligne le 2026-12-14 : `pnpm reveil activer https://adresse-du-site` (la même que `APP_URL`) ; à relancer si l'adresse change
 
 **Partie 3 – Notifications sur le téléphone** (web push, 2026-12-13)
 `src/core/push` · `src/lib/push` · `src/components/kpoda/push-notices.tsx` · `public/sw.js`
