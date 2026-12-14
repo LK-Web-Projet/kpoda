@@ -42,13 +42,16 @@ export default function Page() {
         <li>Conversations WhatsApp : 12 mois (le contenu est ensuite supprimé).</li>
         <li>Demandes au service client : 24 mois, puis anonymisées.</li>
         <li>Factures et historique : tant que votre compte existe ; ensuite, anonymisés.</li>
+        <li>Service que vous retirez : sa référence et le nom du titulaire sont effacés 30 jours après, si personne d&apos;autre ne le suit.</li>
+        <li>Mesures d&apos;usage : 24 mois, puis de simples totaux.</li>
         <li>Journal de sécurité : 5 ans.</li>
       </ul>
       <h2>5. Vos droits, en libre-service</h2>
       <p>
         Dans Réglages → Mes données : télécharger toutes vos données, changer vos choix, supprimer votre compte. La suppression efface
         immédiatement votre numéro, votre email, vos références, vos destinataires et vos conversations ; les montants des factures
-        restent dans nos statistiques sans aucun lien avec vous. Vous pouvez aussi saisir l&apos;Autorité de protection des données
+        restent dans nos statistiques sans aucun lien avec vous. Vous ne pouvez plus vous connecter ? Écrivez au service client, qui
+        vérifie que c&apos;est bien vous et s&apos;en occupe. Vous pouvez aussi saisir l&apos;Autorité de protection des données
         personnelles (APDP) du Bénin.
       </p>
       <h2>6. Sous-traitants</h2>

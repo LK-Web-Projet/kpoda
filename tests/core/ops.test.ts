@@ -125,6 +125,7 @@ function opsStore(): OpsStore {
       settled30: { count: 3, amount: 21_000 },
       payClicks30: 4,
       tickets: { open: 0, oldestWaitingSince: null },
+      dataRequests: { pending: 0, oldestAt: null },
       alerts24: [],
     }),
   };
@@ -451,6 +452,7 @@ describe("vue d'ensemble", () => {
       providers: await listProviders(deps, ADMIN),
       sends: [],
       tickets: { open: 0, oldestWaitingSince: null },
+      dataRequests: { pending: 0, oldestAt: null },
     });
     expect(items.map((i) => [i.level, i.text])).toEqual([
       ["watch", "SONEB – Eau : 1 réponse illisible en 24 h."],
@@ -470,6 +472,7 @@ describe("vue d'ensemble", () => {
       providers: board,
       sends: [],
       tickets: { open: 1, oldestWaitingSince: minutesAgo(5 * 60) },
+      dataRequests: { pending: 0, oldestAt: null },
     });
     expect(items).toEqual([{ level: "urgent", text: "Un client attend une réponse depuis 5 h.", href: "/admin/support", permission: "support.inbox" }]);
   });

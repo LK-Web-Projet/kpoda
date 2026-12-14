@@ -3,6 +3,7 @@
  */
 import "server-only";
 import { type AuthCrypto, type AuthDeps, READABLE_CODE_ALPHABET, READABLE_CODE_LENGTH } from "@/core/auth";
+import { track } from "@/core/analytics";
 import type { ConsentStore } from "@/core/consent";
 import {
   generateOtp,
@@ -17,6 +18,7 @@ import { db } from "@/lib/db";
 import { prismaAuthStore, prismaBlocklistWriter, prismaConsentStore } from "@/lib/stores/auth";
 import { prismaAuditStore, prismaBlocklistStore, prismaRateLimitStore } from "@/lib/stores/security";
 import { currentSettings } from "@/server/ops/settings";
+import { serviceDeps } from "@/server/services/deps";
 
 const authCrypto: AuthCrypto = {
   index: (domain, value) => indexValue(domain, value),
@@ -39,6 +41,8 @@ export function authDeps(): AuthDeps & { consents: ConsentStore } {
     audit: prismaAuditStore(db),
     consents: prismaConsentStore(db),
     signupsOpen: async () => (await currentSettings())["signups.open"],
+    onWebSignUp: ({ userId, method }) =>
+      track(serviceDeps().analytics, "user.signed_up", { channel: "web", method }, { source: "web", userId, now: new Date() }),
   };
   return cached;
 }

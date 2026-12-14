@@ -53,7 +53,8 @@ Matrice détaillée des permissions : `src/core/security/permissions.ts`, testé
   - notifications envoyées et leurs statuts ;
   - conversation WhatsApp ;
   - tickets ;
-  - sessions actives.
+  - sessions actives ;
+  - droits sur ses données : demandes à traiter et déjà traitées.
 - **« Voir comme le client »** : affichage en **lecture seule** de son tableau de bord. Un motif est obligatoire, la vue est limitée à 30 min et inscrite au journal d'audit.
 - Actions :
   - renvoyer la vérification, forcer une synchronisation, déconnecter toutes les sessions ;
@@ -92,6 +93,15 @@ Matrice détaillée des permissions : `src/core/security/permissions.ts`, testé
 ### 3.6 Service client → section 4
 
 ### 3.7 Données et analytics
+> **En place** : page « Données » avec les demandes à traiter, les rappels (rappelées → réglées → réglées à temps), les débuts, les messages, la rétention par mois ou par semaine, la santé des fournisseurs et les consentements. Elle lit le schéma `analytics`.
+> **Demandes de droits** : la personne fait tout elle-même dans Réglages → Mes données. Si elle ne peut pas, l'équipe enregistre la demande sur la fiche client (en disant comment l'identité a été vérifiée), puis la traite :
+> - données : un lien valable 3 jours part à l'adresse vérifiée du compte ; l'équipe ne voit jamais le fichier ;
+> - correction : terminée avec un motif ;
+> - suppression : mot SUPPRIMER à recopier ; la personne est prévenue par email.
+>
+> Chaque étape est inscrite au journal d'audit. Délai affiché : 30 jours (à confirmer avec le juriste).
+> **Pas encore** : Metabase (avec le serveur, étape 11), jeux de données d'entraînement.
+
 - Tableaux de bord **Metabase** intégrés (schéma `analytics`, pseudonymisé).
 - Statistiques de consentement (part des utilisateurs ayant accepté l'entraînement, par exemple).
 - **Jeux de données** : création d'un export d'entraînement (`SUPER_ADMIN`), avec sa fiche, et liste des exports existants.

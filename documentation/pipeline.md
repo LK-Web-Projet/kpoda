@@ -321,9 +321,15 @@ Décidée le 2026-12-13 (décision D17 de [idéé.md](idéé.md)). À réaliser 
 **Fini quand** : une facture qui arrive à échéance apparaît dans la cloche et sur le téléphone, application fermée, sans worker, une seule fois.
 
 ### Étape 10 – Données
-- [ ] Consentements par finalité, événements pseudonymisés, schéma `analytics`
-- [ ] Metabase : entonnoir des rappels, rétention, santé des fournisseurs
-- [ ] Demandes d'accès, d'export et de suppression traitées de bout en bout
+`src/core/ops/insights.ts` · `src/core/staff/data-requests.ts` · `src/app/admin/(espace)/donnees` · `scripts/metabase.ts` (2026-12-14)
+- [x] Consentements par finalité, événements pseudonymisés, schéma `analytics` (vues à jour en direct, sans nom, numéro, adresse ni référence)
+- [x] Tableaux de bord dans le back-office (« Données ») : les rappels font-ils payer, débuts, messages, retour des personnes, santé des fournisseurs, consentements
+- [x] Demandes d'accès, de correction et de suppression traitées de bout en bout : par la personne dans Réglages, ou par l'équipe depuis la fiche client, avec délai et trace dans le journal
+- [x] Un service que plus personne ne suit est effacé 30 jours après ; les événements de plus de 24 mois sont résumés puis supprimés
+- [x] Accès en lecture seule prêt pour Metabase : `pnpm metabase activer`
+- [x] Migration `20261214150000_donnees` appliquée à la base hébergée (2026-12-14)
+- [ ] Metabase lui-même : à installer avec le serveur (étape 11). Facultatif, les tableaux de bord du back-office suffisent pour démarrer
+- [ ] Délai de réponse de 30 jours aux demandes : à confirmer avec le juriste
 
 **Fini quand** : les premiers tableaux de bord sont lisibles, et une demande de suppression est exécutée et tracée.
 

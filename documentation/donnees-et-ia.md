@@ -94,9 +94,9 @@ Une base « tout collectée sans cadre » est **inutilisable** (on ne peut ni la
  Web · Bot · Worker
         │  track("bill.settled", {...})   ← plan de suivi typé (Zod)
         ▼
- ┌──────────────────────┐     chaque nuit    ┌───────────────────────────┐
+ ┌──────────────────────┐    en direct       ┌───────────────────────────┐
  │ PostgreSQL (prod)    │ ─────────────────► │ Schéma "analytics"        │
- │ • tables métier      │  vues / copies     │ • données pseudonymisées  │
+ │ • tables métier      │  vues SQL          │ • données pseudonymisées  │
  │ • AnalyticsEvent     │  pseudonymisées    │ • agrégats quotidiens     │
  └──────────────────────┘                    └─────────────┬─────────────┘
                                                            │
@@ -105,6 +105,21 @@ Une base « tout collectée sans cadre » est **inutilisable** (on ne peut ni la
                  Metabase (tableaux de          Export Parquet versionné      Modèles
                  bord admin, analystes)         (stockage objet chiffré)      (Python / notebooks)
 ```
+
+**En place (étape 10)** : le schéma `analytics` contient des **vues**, pas des copies. Aucune tâche de nuit, et un compte supprimé en disparaît tout de suite.
+
+| Vue | Contenu |
+|---|---|
+| `events`, `events_daily` | Événements sous pseudonyme ; totaux par jour (archive comprise) |
+| `activity` | Jours où une personne a utilisé Kpoda, pour la rétention |
+| `accounts` | Étapes d'inscription, commune, type de foyer, réglages |
+| `reminded_bills` | Factures rappelées : premier message, règlement, date limite |
+| `messages_daily`, `provider_daily` | Messages par canal ; vérifications par fournisseur |
+| `consents`, `data_requests` | Choix de chaque finalité ; demandes de droits |
+
+- Schéma fermé à tous les rôles sauf l'application. `pnpm metabase activer` crée un rôle qui lit **seulement** ces vues et affiche son mot de passe une seule fois ; `pnpm metabase couper` le retire.
+- `scripts/check-security.ts` vérifie que le schéma est fermé et qu'aucune colonne nominative n'y entre.
+- Une migration qui change une colonne lue par une vue doit supprimer puis recréer cette vue.
 
 ### 5.1 Plan de suivi (*tracking plan*) typé
 Tous les événements sont **déclarés dans le code**, avec un schéma. On ne peut pas envoyer un événement inconnu ou mal formé, ce qui garantit des données propres pour l'entraînement.
@@ -130,7 +145,7 @@ export function track<N extends keyof typeof events>(name: N, props: z.infer<(ty
 
 - Stockage : table `AnalyticsEvent`, **en ajout seul**, partitionnée par mois.
 - Chaque événement porte un `subjectId` **pseudonyme** (HMAC de l'identifiant utilisateur avec une clé propre à l'analytics), jamais le numéro ni le nom.
-- Un événement d'utilisateur ayant refusé l'amélioration du service est enregistré **sans** `subjectId` : il compte dans les totaux, mais n'est pas rattaché à une personne.
+- Un événement d'utilisateur ayant refusé l'amélioration du service est enregistré **sans** `subjectId` : il compte dans les totaux, mais n'est pas rattaché à une personne. Si elle refuse plus tard, ses événements passés sont détachés aussi.
 
 ### 5.2 Pseudonymisation et anonymisation
 | Niveau | Contenu | Accessible à |
@@ -162,12 +177,13 @@ Chaque export d'entraînement a une **fiche** (`dataset card`) : date, requête 
 | Logs applicatifs | 30 jours | Supprimés |
 | Conversations WhatsApp | 12 mois | Contenu supprimé, métadonnées gardées (intention, date) |
 | Tickets de support | 24 mois | Anonymisés |
-| Événements analytics bruts | 24 mois | Agrégés puis supprimés |
+| Événements analytics bruts | 24 mois | Agrégés par jour (`analytics.event_archive`) puis supprimés |
+| Service que plus personne ne suit | 30 jours | Référence, titulaire et intitulés effacés ; montants gardés sans lien avec une personne |
 | Factures et historique | Durée de vie du compte | À la suppression du compte : anonymisés (rattachés à un pseudonyme sans lien avec la personne) |
 | Journal d'audit | 5 ans | Archivé |
 | Jeux d'entraînement | Selon leur fiche | Supprimés à expiration |
 
-La tâche `retention-purge` applique ces règles chaque nuit. **Suppression de compte** : effacement immédiat du numéro, du nom, des références et des conversations ; les factures restent sous forme anonyme pour les statistiques.
+La tâche `retention-purge` applique ces règles chaque nuit. **Suppression de compte** : effacement immédiat du numéro, du nom, des références et des conversations ; les factures restent sous forme anonyme pour les statistiques. Les intitulés saisis (loyer, scolarité…), le numéro de facture et la réponse brute du fournisseur sont effacés aussi, sauf si une autre personne suit encore le service.
 
 **Droits des personnes**, accessibles en libre-service (web et bot) :
 - **exporter mes données** (fichier JSON / CSV, envoyé par lien temporaire) ;

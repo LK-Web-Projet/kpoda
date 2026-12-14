@@ -27,6 +27,8 @@ export type AnalyticsRecord = {
 
 export interface AnalyticsStore {
   append(record: AnalyticsRecord): Promise<void>;
+  /** Retire ce pseudonyme des événements passés : ils ne comptent plus que dans les totaux. */
+  detach(subjectId: string): Promise<void>;
 }
 
 export type Tracker = {
@@ -68,6 +70,11 @@ export async function track<N extends AnalyticsEventName>(
   }
 }
 
+/** Opposition à la mesure d'usage : ce qui a déjà été enregistré n'est plus rattaché à la personne non plus. */
+export async function forget(tracker: Tracker, userId: string): Promise<void> {
+  await tracker.store.detach(tracker.pseudonymize(userId));
+}
+
 /** Tracker en mémoire : tests, et développement sans base. */
 export function createMemoryTracker(options: { optedOut?: ReadonlySet<string> } = {}) {
   const records: AnalyticsRecord[] = [];
@@ -75,6 +82,11 @@ export function createMemoryTracker(options: { optedOut?: ReadonlySet<string> } 
     store: {
       async append(record) {
         records.push(record);
+      },
+      async detach(subjectId) {
+        records.forEach((r, i) => {
+          if (r.subjectId === subjectId) records[i] = { ...r, subjectId: null };
+        });
       },
     },
     pseudonymize: (userId) => `pseudo:${userId}`,

@@ -19,6 +19,7 @@ import {
   SYNC_TRIGGERS,
   TICKET_STATUS,
 } from "@/components/kpoda/admin/customer-bits";
+import { RecentRequests, RecordRequestForm, RequestActions } from "@/components/kpoda/admin/data-requests";
 import { formatAdminDateTime } from "@/components/kpoda/admin/format";
 import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
 import { Input } from "@/components/ui/input";
@@ -26,7 +27,7 @@ import { NotFoundError } from "@/core/errors";
 import { formatFcfa } from "@/core/format";
 import { can } from "@/core/security";
 import { readableMessage } from "@/core/support";
-import { type CustomerRecord, getCustomerRecord } from "@/core/staff";
+import { type CustomerRecord, getCustomerRecord, customerDataRequests } from "@/core/staff";
 import { cn } from "@/lib/utils";
 import {
   forceSyncAction,
@@ -37,6 +38,7 @@ import {
 } from "@/server/actions/admin-customers";
 import { requestContext } from "@/server/auth/request";
 import { customerAdminDeps } from "@/server/staff/customers-deps";
+import { dataRequestDeps } from "@/server/staff/data-requests-deps";
 import { requireStaff } from "@/server/staff/session";
 
 export const metadata: Metadata = { title: "Back-office · Fiche client" };
@@ -64,6 +66,9 @@ export default async function Page({ params }: PageProps<"/admin/utilisateurs/[i
     suspend: can(staff.role, "users.suspend"),
   };
   const hidden = { userId: record.id };
+  const requests =
+    can(staff.role, "data.requests") ? await customerDataRequests(dataRequestDeps(), { id: staff.id, role: staff.role }, record.id) : null;
+  const deleted = record.status === "deleted";
 
   return (
     <div className="flex flex-col gap-6">
@@ -392,6 +397,32 @@ export default async function Page({ params }: PageProps<"/admin/utilisateurs/[i
           ) : null}
         </Section>
       </div>
+
+      {requests && (!deleted || requests.recent.length > 0) ? (
+        <div id="donnees" className="scroll-mt-20">
+          <Section title="Ses droits sur ses données">
+            {deleted ? null : (
+              <p className="text-[0.9375rem] text-muted-foreground">
+                Le client fait tout lui-même dans Réglages → Mes données. Enregistrez une demande ici s&apos;il ne peut plus se connecter ou s&apos;il vous a écrit.
+              </p>
+            )}
+            {requests.pending.length > 0 ? (
+              <ul className="flex flex-col gap-3">
+                {requests.pending.map((request) => (
+                  <RequestActions key={request.id} request={request} hasEmail={record.maskedEmail !== null} now={new Date()} />
+                ))}
+              </ul>
+            ) : null}
+            {deleted ? null : <RecordRequestForm userId={record.id} />}
+            {requests.recent.length > 0 ? (
+              <div className="flex flex-col gap-1">
+                <h3 className="text-sm font-semibold">Déjà traitées</h3>
+                <RecentRequests requests={requests.recent} />
+              </div>
+            ) : null}
+          </Section>
+        </div>
+      ) : null}
 
       {allowed.suspend && record.status !== "deleted" ? (
         <Section title="Compte">

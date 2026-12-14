@@ -2,7 +2,8 @@
  * Envoi des emails (documentation/idéé.md, section 5 : Brevo, derrière une interface).
  * - le code de connexion ;
  * - les rappels (à la personne, et à ses proches : avec « Ne plus recevoir ») ;
- * - les réponses du service client, et les alertes à l'équipe qui les traite.
+ * - les réponses du service client, et les alertes à l'équipe qui les traite ;
+ * - les messages sur le compte : données demandées, compte supprimé.
  *
  * - Brevo (API transactionnelle) dès que BREVO_API_KEY est renseignée ;
  * - sinon, en développement seulement : le message est affiché dans le terminal.
@@ -21,6 +22,8 @@ export interface EmailSender extends EmailNotificationSender {
   sendLoginCode(to: string, code: string, purpose?: CodePurpose): Promise<void>;
   /** Réponse du service client ; la suite se passe sur la page Aide (cette adresse n'est pas lue). */
   sendSupportReply(to: string, message: { readonly subject: string; readonly text: string }): Promise<void>;
+  /** Message sur le compte lui-même (ses données sont prêtes, compte supprimé). */
+  sendAccountNotice(to: string, message: { readonly subject: string; readonly text: string }): Promise<void>;
   /** Alerte à un membre de l'équipe, avec un lien vers le back-office. */
   sendTeamNotice(to: string, message: { readonly subject: string; readonly text: string; readonly url: string }): Promise<void>;
 }
@@ -133,6 +136,13 @@ function brevoSender(apiKey: string, from: { name: string; email: string }, appU
         html: notificationHtml(supportReplyText(message.text, appUrl), appUrl),
         tag: "support",
       }),
+    sendAccountNotice: (to, message) =>
+      send(to, {
+        subject: subjectOf(message.subject),
+        text: notificationPlainText(message.text),
+        html: notificationHtml(message.text, appUrl),
+        tag: "compte",
+      }),
     sendTeamNotice: (to, message) =>
       send(to, {
         subject: subjectOf(message.subject),
@@ -160,6 +170,10 @@ function devConsoleSender(): EmailSender {
     },
     async sendSupportReply(to, message) {
       logger.warn("Email non envoyé (BREVO_API_KEY absente) : réponse affichée ici pour le développement", { destinataire: maskAddress(to) });
+      console.info(`\n  ✉️  ${subjectOf(message.subject)}\n\n${message.text}\n`);
+    },
+    async sendAccountNotice(to, message) {
+      logger.warn("Email non envoyé (BREVO_API_KEY absente) : message affiché ici pour le développement", { destinataire: maskAddress(to) });
       console.info(`\n  ✉️  ${subjectOf(message.subject)}\n\n${message.text}\n`);
     },
     async sendTeamNotice(to, message) {

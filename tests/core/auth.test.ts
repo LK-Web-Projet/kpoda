@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   accountForVerifiedEmail,
+  accountForVerifiedPhone,
   answerPhoneVerification,
   answerWhatsAppLogin,
   type AuthCrypto,
@@ -223,6 +224,22 @@ describe("inscriptions fermées (réglage du back-office)", () => {
     expect(await accountForVerifiedEmail(closed, "awa.test@exemple.bj")).toEqual({ userId, created: false });
     await expect(accountForVerifiedEmail(closed, "nouveau@exemple.bj")).rejects.toMatchObject({ name: "AuthError", reason: "signups_closed" });
     expect((await accountForVerifiedEmail({ ...deps, signupsOpen: async () => true }, "nouveau@exemple.bj")).created).toBe(true);
+  });
+});
+
+describe("inscriptions du site comptées une fois", () => {
+  it("à la création du compte seulement, avec la bonne méthode", async () => {
+    const seen: string[] = [];
+    deps = { ...deps, onWebSignUp: async ({ method }) => void seen.push(method) };
+    for (let i = 0; i < 2; i += 1) {
+      const { tokenId, code } = await requestEmail("awa@exemple.bj");
+      await verify(tokenId, code);
+    }
+    await loginWithGoogle(deps, googleClaims({ email: "awa@exemple.bj" }), { clientId: GOOGLE_CLIENT_ID, now, ipHash: IP });
+    await loginWithGoogle(deps, googleClaims({ sub: "autre", email: "koffi@exemple.bj" }), { clientId: GOOGLE_CLIENT_ID, now, ipHash: IP });
+    await accountForVerifiedPhone(deps, PHONE);
+    await accountForVerifiedPhone(deps, OTHER_PHONE, "whatsapp"); // le bot compte les siens
+    expect(seen).toEqual(["email", "google", "whatsapp"]);
   });
 });
 

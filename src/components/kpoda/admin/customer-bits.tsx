@@ -91,9 +91,9 @@ export const EVENT_TYPES: Record<string, string> = {
 export const CONSENT_PURPOSES: Record<string, string> = {
   terms: "Conditions d'utilisation",
   privacy: "Confidentialité",
-  analytics: "Mesure d'audience",
-  model_training: "Amélioration du service",
-  marketing: "Nouveautés",
+  analytics: "Mesure d'usage",
+  model_training: "Entraînement de l'IA",
+  marketing: "Nouveautés et offres",
 };
 
 export const AUTH_METHODS: Record<string, string> = { google: "Google", email: "Code par email", whatsapp: "WhatsApp" };

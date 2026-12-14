@@ -39,7 +39,7 @@ export type ResolvedAccount = { readonly userId: string; readonly created: boole
 export async function accountForVerifiedEmail(
   deps: AuthDeps,
   email: string,
-  options: { displayName?: string | null } = {},
+  options: { displayName?: string | null; method?: AuthMethod } = {},
 ): Promise<ResolvedAccount> {
   const now = nowOf(deps);
   const emailHash = deps.crypto.index("email", email);
@@ -61,6 +61,7 @@ export async function accountForVerifiedEmail(
     );
   }
   await deps.store.upsertIdentity(account.userId, "email", emailHash, now);
+  if (account.created) await deps.onWebSignUp?.({ userId: account.userId, method: options.method ?? "email" });
   return account;
 }
 
@@ -86,6 +87,7 @@ export async function accountForVerifiedPhone(
     );
   }
   await deps.store.upsertIdentity(account.userId, "whatsapp", phoneHash, now);
+  if (account.created && signupChannel === "web") await deps.onWebSignUp?.({ userId: account.userId, method: "whatsapp" });
   return account;
 }
 
@@ -103,7 +105,7 @@ export async function accountForGoogle(
     return { userId: known, created: false };
   }
 
-  const account = await accountForVerifiedEmail(deps, identity.email, { displayName: identity.givenName ?? null });
+  const account = await accountForVerifiedEmail(deps, identity.email, { displayName: identity.givenName ?? null, method: "google" });
   await deps.store.upsertIdentity(account.userId, "google", subjectHash, now);
   return account;
 }

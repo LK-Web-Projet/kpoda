@@ -630,5 +630,8 @@ export function prismaAnalyticsStore(db: Pick<Db, "analyticsEvent">) {
         data: { ...record, properties: record.properties as Prisma.InputJsonValue },
       });
     },
+    async detach(subjectId: string) {
+      await db.analyticsEvent.updateMany({ where: { subjectId }, data: { subjectId: null } });
+    },
   };
 }
