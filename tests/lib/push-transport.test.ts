@@ -26,7 +26,9 @@ function open(body: Uint8Array): unknown {
   const sealed = data.subarray(21 + data[20]!);
   const hkdf = (secret: Buffer, from: Buffer, info: Buffer, length: number) => Buffer.from(hkdfSync("sha256", secret, from, info, length));
   const ikm = hkdf(browser.computeSecret(sender), auth, Buffer.concat([Buffer.from("WebPush: info\0"), browser.getPublicKey(), sender]), 32);
-  const decipher = createDecipheriv("aes-128-gcm", hkdf(ikm, salt, Buffer.from("Content-Encoding: aes128gcm\0"), 16), hkdf(ikm, salt, Buffer.from("Content-Encoding: nonce\0"), 12));
+  const key = hkdf(ikm, salt, Buffer.from("Content-Encoding: aes128gcm\0"), 16);
+  const nonce = hkdf(ikm, salt, Buffer.from("Content-Encoding: nonce\0"), 12);
+  const decipher = createDecipheriv("aes-128-gcm", key, nonce, { authTagLength: 16 });
   decipher.setAuthTag(sealed.subarray(-16));
   const clear = Buffer.concat([decipher.update(sealed.subarray(0, -16)), decipher.final()]);
   return JSON.parse(clear.subarray(0, clear.lastIndexOf(2)).toString("utf8"));

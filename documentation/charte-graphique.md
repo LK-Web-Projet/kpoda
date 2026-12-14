@@ -196,7 +196,8 @@ Utilisées uniquement pour la **pastille d'icône** des cartes. Elles ne coloren
 | Hauteur des boutons | 48 px (52 px pour l'action principale) |
 | Ombre des cartes | Très douce : `0 1px 2px rgb(0 0 0 / .04), 0 4px 12px rgb(0 0 0 / .04)` |
 | Espacement de base | Grille de 4 px ; 16 px de marge latérale sur mobile |
-| Navigation mobile | Barre du bas à 4 onglets, avec un bouton central ➕ en couleur principale |
+| Navigation mobile (Android) | Barre du bas à 4 onglets, avec un bouton central ➕ en couleur principale |
+| Navigation mobile (iPhone) | Barre en verre qui flotte au-dessus du trait d'accueil : 4 onglets (icône + mot) dans une capsule, ➕ seul dans un rond de 56 px à droite. Cloche dans un rond de verre, en-tête sans trait |
 | Icônes d'interface | Lucide (fourni avec shadcn/ui), trait de 2 px |
 
 ### Composants propres à Kpoda (`src/components/kpoda/`)

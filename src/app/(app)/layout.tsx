@@ -1,4 +1,5 @@
 import { Info } from "lucide-react";
+import type { Viewport } from "next";
 import type { ReactNode } from "react";
 import { Suspense } from "react";
 import { BottomNav, TopNav } from "@/components/kpoda/app-nav";
@@ -11,9 +12,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { requireMember } from "@/server/auth/session";
 import { currentSettings } from "@/server/ops/settings";
 
+/** La page va jusqu'aux bords de l'écran : sans cela, iPhone ne donne pas la place de son trait d'accueil. */
+export const viewport: Viewport = { viewportFit: "cover" };
+
 /**
  * Espace client : en-tête + barre de navigation du bas (mobile).
  * Sur écran large, la navigation passe dans l'en-tête.
+ * Sur iPhone (`ios:`), l'en-tête n'a pas de trait : le contenu se floute et s'efface dessous.
  *
  * Le contenu n'est rendu qu'une fois la session vérifiée (et les conditions acceptées).
  * Ce contrôle s'ajoute à celui de chaque page et de chaque action : il ne le remplace pas.
@@ -27,8 +32,13 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <>
       <SkipLink />
-      <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/80">
-        <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between gap-4 px-4 md:h-16 md:max-w-5xl">
+      <header className="sticky top-0 z-30 border-b border-border bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur supports-backdrop-filter:bg-background/80 max-md:ios:border-transparent max-md:ios:bg-transparent max-md:ios:backdrop-blur-none">
+        {/* Le flou est sur ce fond, pas sur l'en-tête : sinon le verre de la cloche ne verrait rien derrière lui. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 -bottom-4 -z-10 hidden bg-background/88 mask-[linear-gradient(#000_76%,transparent)] backdrop-blur-md max-md:ios:block"
+        />
+        <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between gap-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] md:h-16 md:max-w-5xl">
           <Wordmark href="/accueil" />
           <div className="flex items-center gap-1">
             <TopNav className="hidden md:block" />
@@ -36,7 +46,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
           </div>
         </div>
       </header>
-      <main id="contenu" className="mx-auto w-full max-w-3xl flex-1 px-4 pt-4 pb-28 md:pb-10">
+      <main id="contenu" className="mx-auto w-full max-w-3xl flex-1 pt-4 pr-[max(1rem,env(safe-area-inset-right))] pb-28 pl-[max(1rem,env(safe-area-inset-left))] md:pb-10">
         <Suspense fallback={<ContentSkeleton />}>
           <MemberGate>{children}</MemberGate>
         </Suspense>

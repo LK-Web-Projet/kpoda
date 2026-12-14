@@ -4,6 +4,16 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * iPhone et iPad : seul leur moteur (Safari, et tous les navigateurs sur iOS) connaît cette propriété.
+ * Pas de JavaScript : la bonne barre est là dès la première image. Android et ordinateur : rien ne change.
+ */
+@custom-variant ios {
+  @supports (-webkit-touch-callout: none) {
+    @slot;
+  }
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -99,8 +109,38 @@
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 12px rgb(0 0 0 / 0.04);
 }
 
+/*
+ * Verre d'iOS (barre du bas et cloche, sur iPhone seulement ; charte, section 7).
+ * Contrastes au pire (une surface indigo derrière le verre) : mots 8,6:1 · onglet actif 4,8:1 en clair,
+ * 4,7:1 en sombre · « + » ≥ 5,2:1. Safari ne sait pas déformer l'image derrière : flou, couleurs, reflets.
+ */
+@utility glass {
+  background-color: var(--glass);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-rim);
+}
+/* Le même verre, teinté dans la couleur principale (bouton « + »). */
+@utility glass-tint {
+  background-color: color-mix(in srgb, var(--primary) 90%, transparent);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-tint-rim);
+}
+
 /* Variables shadcn/ui — mode clair : Indigo & Sable */
 :root {
+  --glass: rgb(255 255 255 / 0.6);
+  --glass-filter: blur(14px) saturate(200%);
+  --glass-rim:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.95), inset 0 0 0 0.75px rgb(255 255 255 / 0.65),
+    inset 0 -10px 14px -12px rgb(255 255 255 / 0.9), 0 0 0 0.5px rgb(28 25 23 / 0.1),
+    0 10px 30px -6px rgb(28 25 23 / 0.28);
+  --glass-tint-rim:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.65), inset 0 0 0 0.75px rgb(255 255 255 / 0.25),
+    0 10px 26px -6px rgb(49 46 129 / 0.6);
+  --glass-active: #312e81; /* onglet actif : mot et icône */
+  --glass-active-bg: rgb(67 56 202 / 0.13);
   --background: #fbf8f3;
   --foreground: #1c1917;
   --card: #ffffff;
@@ -143,6 +183,13 @@
  * texte nuit sur bouton indigo 6,2:1 · sélection 10,7:1 · états et catégories ≥ 5,68:1.
  */
 .dark {
+  --glass: rgb(26 44 84 / 0.66);
+  --glass-rim:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.38), inset 0 0 0 0.75px rgb(255 255 255 / 0.13),
+    inset 0 -10px 14px -12px rgb(255 255 255 / 0.22), 0 10px 30px -6px rgb(0 0 0 / 0.6);
+  --glass-active: #e0e7ff;
+  --glass-active-bg: rgb(165 180 252 / 0.2);
+
   --background: #0a1428;
   --foreground: #f5f1e8;
   --card: #0f1e3d;
@@ -208,6 +255,16 @@
   --color-cat-school-bg: #500724;
 
   --shadow-card: none;
+}
+
+/* « Augmenter le contraste » ou « Réduire la transparence » (réglages du téléphone) : plus de verre. */
+@media (prefers-contrast: more) or (prefers-reduced-transparency: reduce) {
+  :root,
+  .dark {
+    --glass: var(--card);
+    --glass-filter: none;
+    --glass-rim: inset 0 0 0 1px var(--input);
+  }
 }
 
 @layer base {

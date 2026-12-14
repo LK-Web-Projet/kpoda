@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kpoda sur iPhone : barre en verre</title>
+<meta name="claude:search" content="Maquette à valider de la barre de navigation de Kpoda sur iPhone, en style verre liquide iOS. Trois téléphones côte à côte sur fond indigo : deux propositions de barre flottante et la barre actuelle. On fait défiler, on touche les onglets et on passe du mode clair au mode sombre.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap">
+<style>
+:root{color-scheme:dark;--stage:#312e81;--deep:#252266;--soft:#c7d2fe}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--stage);color:#fff;font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.h{font-family:"Plus Jakarta Sans",Inter,sans-serif;margin:0}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid #a5b4fc;outline-offset:2px}
+.wrap{max-width:1240px;margin:auto;padding:28px 16px}
+.top{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between}
+.top h1{font-size:clamp(28px,4vw,40px);line-height:1.08;font-weight:800;text-wrap:balance}
+.top p{margin:8px 0 0;color:var(--soft);max-width:60ch}
+.seg{display:flex;background:var(--deep);border-radius:999px;padding:4px}
+.seg button{min-height:44px;padding:0 18px;border-radius:999px;font-weight:600;color:var(--soft)}
+.seg button[aria-pressed=true]{background:#fff;color:#312e81}
+.go{display:none;gap:8px;margin-top:20px;flex-wrap:wrap}
+.go button{min-height:44px;padding:0 11px;border-radius:999px;background:var(--deep);font-weight:600;font-size:14px}
+.row{display:flex;gap:14px;justify-content:center;margin-top:28px}
+figure{margin:0;flex:0 0 393px;max-width:393px}
+figcaption{min-height:104px;padding:0 10px;margin-bottom:14px}
+figcaption h2{font-size:20px;line-height:1.2}
+figcaption p{margin:4px 0 0;font-size:15px;color:var(--soft)}
+.tag{display:inline-block;background:#fff;color:#312e81;font:600 13px/1 Inter,sans-serif;border-radius:99px;padding:5px 9px;margin-left:8px;vertical-align:3px}
+@media(max-width:1219px){.go{display:flex}.row{justify-content:start;overflow-x:auto;scroll-snap-type:x mandatory;margin-inline:-16px;padding:0 16px 12px;scroll-padding:16px}figure{scroll-snap-align:start;flex-basis:min(393px,calc(100vw - 32px))}}
+
+/* Téléphone et thème de l'application : jetons repris de src/app/globals.css */
+.ph{--bg:#fbf8f3;--fg:#1c1917;--card:#fff;--mut:#57534e;--sec:#f3eee6;--line:#e7e5e4;--pri:#4338ca;--prifg:#fff;--hero:#4338ca;--acc:#eef2ff;--late:#b91c1c;--lateb:#fee2e2;--soon:#c2410c;--soonb:#ffedd5;--ok:#15803d;--okb:#dcfce7;
+ --gl:rgba(255,255,255,.6);--glb:blur(14px) saturate(200%);--loz:rgba(67,56,202,.13);--act:#312e81;--tint:rgba(67,56,202,.9);
+ --rim:inset 0 1px .5px rgba(255,255,255,.95),inset 0 0 0 .75px rgba(255,255,255,.65),inset 0 -10px 14px -12px rgba(255,255,255,.9),0 0 0 .5px rgba(28,25,23,.1),0 10px 30px -6px rgba(28,25,23,.28);
+ position:relative;height:768px;border-radius:54px;background:var(--bg);color:var(--fg);overflow:hidden;box-shadow:0 0 0 9px #0c0b1d,0 0 0 10.5px #5b57a8,0 34px 60px -18px rgba(0,0,0,.55);margin:10px;isolation:isolate}
+.dk .ph{--bg:#0a1428;--fg:#f5f1e8;--card:#0f1e3d;--mut:#a8b3c7;--sec:#16284d;--line:#22345a;--pri:#818cf8;--prifg:#0a1428;--hero:#312e81;--acc:#1e1b4b;--late:#f87171;--lateb:#3f1518;--soon:#fb923c;--soonb:#3b1f0e;--ok:#4ade80;--okb:#0f2f1f;
+ --gl:rgba(26,44,84,.66);--loz:rgba(165,180,252,.2);--act:#e0e7ff;--tint:rgba(129,140,248,.92);
+ --rim:inset 0 1px .5px rgba(255,255,255,.38),inset 0 0 0 .75px rgba(255,255,255,.13),inset 0 -10px 14px -12px rgba(255,255,255,.22),0 10px 30px -6px rgba(0,0,0,.6)}
+.sc{position:absolute;inset:0;overflow-y:auto;scrollbar-width:none;padding:118px 16px 132px;overscroll-behavior:contain}
+.sc::-webkit-scrollbar{display:none}
+.st{position:absolute;inset:0 0 auto;height:50px;z-index:6;display:flex;justify-content:space-between;align-items:center;padding:8px 26px 0 30px;font-weight:600;font-size:16px;pointer-events:none}
+.st i{position:absolute;left:50%;top:11px;width:100px;height:30px;margin-left:-50px;border-radius:20px;background:#000}
+.st svg{width:66px;height:13px}
+.hd{position:absolute;inset:0 0 auto;height:106px;padding:50px 16px 0;z-index:5;display:flex;align-items:center;justify-content:space-between}
+.hd b{font:800 24px/1 "Plus Jakarta Sans",sans-serif;letter-spacing:-.02em}.hd b span{color:var(--pri)}
+.bell{position:relative;width:48px;height:48px;display:grid;place-items:center;border-radius:50%}
+.bell em{position:absolute;top:3px;right:1px;min-width:20px;height:20px;border-radius:99px;background:var(--late);color:var(--bg);font:700 12px/20px Inter,sans-serif;text-align:center}
+.old .hd{background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ios .hd::before{content:"";position:absolute;inset:0 0 -18px;z-index:-1;background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);-webkit-mask:linear-gradient(#000 78%,transparent);mask:linear-gradient(#000 78%,transparent);pointer-events:none}
+.edge{position:absolute;inset:0;pointer-events:none}
+.edge{top:auto;height:56px;z-index:3;background:linear-gradient(to top,color-mix(in srgb,var(--bg) 85%,transparent),transparent)}
+.hm{position:absolute;bottom:8px;left:50%;width:136px;height:5px;margin-left:-68px;border-radius:9px;background:var(--fg);z-index:9;pointer-events:none}
+.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+
+/* Le verre */
+.gl{background:var(--gl);-webkit-backdrop-filter:var(--glb);backdrop-filter:var(--glb);box-shadow:var(--rim)}
+.dock{position:absolute;left:14px;right:14px;bottom:24px;z-index:8;display:flex;gap:10px}
+.cap{position:relative;flex:1;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));border-radius:34px;padding:5px}
+.cap::before{content:"";position:absolute;top:5px;bottom:5px;left:5px;width:calc((100% - 10px)/var(--n));border-radius:29px;background:var(--loz);transform:translateX(calc(var(--i)*100%));transition:transform .42s cubic-bezier(.3,1.35,.5,1),opacity .2s;opacity:var(--o,1)}
+.t{position:relative;height:56px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:29px;font-size:12px;line-height:1.2;font-weight:600;letter-spacing:-.01em;white-space:nowrap;transition:transform .18s}
+.t:active,.plus:active{transform:scale(.94)}
+.t[aria-current]{color:var(--act);font-weight:700}
+.t[aria-current] .ic{stroke-width:2.5}
+.in{background:var(--tint);color:var(--prifg)!important;box-shadow:inset 0 1px .5px rgba(255,255,255,.55),inset 0 0 0 .75px rgba(255,255,255,.2)}
+.plus{flex:none;width:66px;height:66px;padding:0;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:12px;line-height:1.1;font-weight:600;letter-spacing:-.02em;color:var(--prifg);background:var(--tint);-webkit-backdrop-filter:var(--glb);backdrop-filter:var(--glb);box-shadow:inset 0 1px .5px rgba(255,255,255,.65),inset 0 0 0 .75px rgba(255,255,255,.25),0 10px 26px -6px rgba(49,46,129,.6);transition:transform .18s}
+
+/* La barre actuelle */
+.bar{position:absolute;inset:auto 0 0;z-index:8;display:flex;height:65px;border-top:1px solid var(--line);background:color-mix(in srgb,var(--card) 85%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.bar .t{flex:1;height:64px;font-size:14px;font-weight:500;color:var(--mut);gap:4px;border-radius:0}.bar .t[aria-current]{color:var(--pri);font-weight:700}
+.bar .o{margin-top:-28px;width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:var(--pri);color:var(--prifg);box-shadow:0 0 0 4px var(--bg),0 8px 16px rgba(0,0,0,.2)}
+
+/* Contenu des écrans */
+.sc h3.h{font-size:24px;font-weight:700;margin:0 0 16px}
+.hero{background:var(--hero);color:#fff;border-radius:16px;padding:20px;margin-bottom:16px}
+.hero p{margin:0;font-weight:600;opacity:.92}.hero .n{font:800 36px/1.25 "Plus Jakarta Sans",sans-serif;opacity:1}.hero .n small{font-size:18px;opacity:.8}
+.hero .b{margin-top:8px}
+.c{background:var(--card);border-radius:16px;padding:16px;margin-bottom:12px;box-shadow:0 0 0 1px var(--line)}
+.l{display:flex;align-items:center;gap:12px}.l>div{flex:1}.l b{display:block;font:700 18px/1.25 "Plus Jakarta Sans",sans-serif}.l span{font-size:14px;color:var(--mut)}
+.p{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;flex:none}
+.m{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font:800 20px/1.2 "Plus Jakarta Sans",sans-serif}.m small{font:500 14px Inter,sans-serif;color:var(--mut)}
+.b{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:5px 10px;font:600 14px/1 Inter,sans-serif}.b .ic{width:16px;height:16px}
+.pay{display:inline-flex;margin-top:12px;background:var(--sec);border-radius:12px;padding:9px 14px;font-weight:600;font-size:15px}
+.mu{color:var(--mut)}
+
+.notes{background:var(--deep);margin-top:24px}
+.notes .wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;padding-block:36px}
+.notes h2{font-size:20px;margin-bottom:8px}.notes ul{margin:0;padding-left:18px}.notes li{margin-bottom:6px}.notes p{margin:0}
+@media(max-width:820px){.notes .wrap{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style></head><body>
+<main>
+<div class="wrap">
+ <div class="top"><div><h1>Kpoda sur iPhone&nbsp;: la barre en verre</h1>
+ <p>Faites défiler dans chaque téléphone et touchez les onglets : la barre laisse passer les couleurs. Noms et montants inventés.</p></div>
+ <div class="seg" role="group" aria-label="Mode de l'application"><button id="clair" aria-pressed="true">Clair</button><button id="sombre" aria-pressed="false">Sombre</button></div></div>
+ <div class="go" id="go"><button data-f="f1">Proposition 1</button><button data-f="f2">Proposition 2</button><button data-f="f0">Actuelle</button></div>
+ <div class="row" id="row"></div>
+</div>
+<section class="notes"><div class="wrap">
+ <div><h2>Ce qui change sur iPhone</h2><ul><li>La barre flotte, 24 points au-dessus du bord : le trait d'accueil de l'iPhone reste libre.</li><li>Fond en verre : flou, couleurs ravivées, reflet sur le bord.</li><li>Une pastille glisse vers l'onglet touché.</li><li>L'en-tête perd son trait et la cloche passe dans un rond de verre.</li></ul></div>
+ <div><h2>Ce qui ne change pas</h2><ul><li>Android et ordinateur gardent la barre actuelle.</li><li>Les cinq mêmes entrées, toujours avec leur mot.</li><li>L'indigo, les cartes, les textes et les montants.</li></ul></div>
+ <div><h2>La limite à connaître</h2><p>Safari ne permet pas à un site de déformer l'image derrière le verre, comme le font les applications d'Apple. Ici, seuls des effets acceptés par Safari sont utilisés : ce rendu est donc réalisable sur un vrai iPhone.</p></div>
+</div></section>
+</main>
+<script>{
+const I={"house":"<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>","layers":"<path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\"/><path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\"/><path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\"/>","plus":"<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>","settings":"<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>","users":"<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><path d=\"M16 3.128a4 4 0 0 1 0 7.744\"/><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/>","bell":"<path d=\"M10.268 21a2 2 0 0 0 3.464 0\"/><path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\"/>","lightbulb":"<path d=\"M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5\"/><path d=\"M9 18h6\"/><path d=\"M10 22h4\"/>","droplet":"<path d=\"M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7\"/>","globe":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20\"/><path d=\"M2 12h20\"/>","chevron-right":"<path d=\"m9 18 6-6-6-6\"/>","clock":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 6v6l4 2\"/>","triangle-exclamation-point":"<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/>","circle-check":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m16 9-5.5 5.5L8 12\"/>","receipt-text":"<path d=\"M13 16H8\"/><path d=\"M14 8H8\"/><path d=\"M16 12H8\"/><path d=\"M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z\"/>","refresh-cw":"<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/><path d=\"M8 16H3v5\"/>","user-round":"<circle cx=\"12\" cy=\"8\" r=\"5\"/><path d=\"M20 21a8 8 0 0 0-16 0\"/>","palette":"<path d=\"M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z\"/><circle cx=\"13.5\" cy=\"6.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"17.5\" cy=\"10.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"6.5\" cy=\"12.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"8.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\"/>","lock":"<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>"};
+const ic=n=>'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+I[n]+'</svg>';
+const T={accueil:['Accueil','house'],services:['Services','layers'],ajouter:['Ajouter','plus'],proches:['Proches','users'],reglages:['Réglages','settings']};
+const C={jaune:'background:#fef9c3;color:#854d0e',bleu:'background:#e0f2fe;color:#075985',vert:'background:#ccfbf1;color:#115e59',gris:'background:#f1f5f9;color:#334155',ind:'background:var(--acc);color:var(--pri)'};
+const B={late:['late','lateb','triangle-exclamation-point'],soon:['soon','soonb','clock'],ok:['ok','okb','circle-check']};
+const badge=(k,t)=>'<span class="b" style="color:var(--'+B[k][0]+');background:var(--'+B[k][1]+')">'+ic(B[k][2])+t+'</span>';
+const line=(i,c,a,b,r='')=>'<div class="l"><span class="p" style="'+C[c]+'">'+ic(i)+'</span><div><b>'+a+'</b><span>'+b+'</span></div>'+(r||'<span class="mu">'+ic('chevron-right')+'</span>')+'</div>';
+const S=[['lightbulb','jaune','SBEE','Maison de Fidjrossè','18 450','late','En retard'],['droplet','bleu','SONEB','Maison de Fidjrossè','6 200','soon','Dans 3 jours'],['globe','vert','CanalBox','Bureau','15 000','soon','Dans 5 jours'],['house','gris','Loyer','Appartement','50 000','ok','À jour']];
+const cards=S.map(([i,c,a,b,m,k,t])=>'<div class="c">'+line(i,c,a,b)+'<div class="m"><span>'+(k=='ok'?'<small>Rien à payer</small>':m+' <small>FCFA</small>')+'</span>'+badge(k,t)+'</div>'+(k=='ok'?'':'<span class="pay">J\'ai payé</span>')+'</div>').join('');
+const list=a=>a.map(x=>'<div class="c">'+line(...x)+'</div>').join('');
+const V={
+accueil:'<h3 class="h">Bonjour Awa 👋</h3><div class="hero"><p>Total à payer</p><p class="n">39 650 <small>FCFA</small></p><p>3 factures à payer</p>'+badge('late','1 en retard')+'</div>'+cards+'<div class="c"><div class="l"><div><b>Installer Kpoda</b><span>Ouvrez vos factures d\'un seul geste, comme une application.</span></div></div><span class="pay" style="display:block;text-align:center;background:var(--pri);color:var(--prifg)">Installer</span></div>'+list([['receipt-text','ind','Mes dépenses','Combien vous coûtent vos services, mois par mois.']]),
+services:'<h3 class="h">Mes services</h3>'+cards,
+ajouter:'<h3 class="h">Ajouter un service</h3>'+list([['lightbulb','jaune','SBEE','Électricité'],['droplet','bleu','SONEB','Eau'],['globe','vert','CanalBox','Internet'],['house','gris','Loyer','À la main']]),
+proches:'<h3 class="h">Mes proches</h3>'+list([['user-round','ind','Maman','Reçoit les rappels par email'],['user-round','ind','Koffi','Reçoit les rappels par email']]),
+reglages:'<h3 class="h">Réglages</h3>'+list([['user-round','ind','Mon profil','Nom, email, téléphone'],['bell','ind','Notifications','Sur cet appareil'],['palette','ind','Apparence','Clair, sombre ou automatique'],['lock','ind','Sécurité','Appareils connectés']])};
+const tab=(k,x='')=>'<button class="t '+x+'" data-t="'+k+'">'+ic(T[k][1])+'<span>'+T[k][0]+'</span></button>';
+const K4=['accueil','services','proches','reglages'],K5=Object.keys(T);
+const dock1='<div class="edge"></div><nav class="dock" aria-label="Navigation, proposition 1"><div class="cap gl" style="--n:4;--i:0">'+K4.map(k=>tab(k)).join('')+'</div><button class="plus" data-t="ajouter">'+ic('plus')+'<span>Ajouter</span></button></nav>';
+const dock2='<div class="edge"></div><nav class="dock" aria-label="Navigation, proposition 2"><div class="cap gl" style="--n:5;--i:0">'+K5.map(k=>tab(k,k=='ajouter'?'in':'')).join('')+'</div></nav>';
+const bar='<nav class="bar" aria-label="Navigation actuelle">'+K5.map(k=>k=='ajouter'?'<button class="t" data-t="ajouter"><span class="o">'+ic('plus')+'</span><span>Ajouter</span></button>':tab(k)).join('')+'</nav>';
+const st='<div class="st"><span>9:41</span><i></i><svg viewBox="0 0 66 13" fill="currentColor" aria-hidden="true"><rect y="8" width="3" height="5" rx="1"/><rect x="5" y="5.5" width="3" height="7.5" rx="1"/><rect x="10" y="3" width="3" height="10" rx="1"/><rect x="15" width="3" height="13" rx="1"/><path d="M30.500 3.200c2.200 0 4.200.9 5.700 2.300l1.200-1.300A10 10 0 0 0 30.500 1.400a10 10 0 0 0-6.900 2.800l1.200 1.300a8.200 8.200 0 0 1 5.700-2.300zM30.500 7.200c1.100 0 2.200.4 3 1.100l1.200-1.300a6 6 0 0 0-8.400 0l1.200 1.300a4.400 4.400 0 0 1 3-1.100zM30.500 10l-1.600 1 1.600 1.800 1.600-1.800z"/><rect x="42.500" y=".5" width="20" height="12" rx="3.500" fill="none" stroke="currentColor" opacity=".5"/><rect x="44.500" y="2.500" width="16" height="8" rx="2"/><rect x="64" y="4.500" width="1.500" height="4" rx=".7" opacity=".5"/></svg></div>';
+const P=[['f1','ios',dock1,'Proposition 1<span class="tag">Conseillée</span>','Quatre onglets dans une capsule, « Ajouter » à part, sous le pouce. La plus proche des applications récentes d\'Apple.'],['f2','ios',dock2,'Proposition 2','Une seule capsule, « Ajouter » reste au milieu, comme sur Android.'],['f0','old',bar,'Aujourd\'hui','La barre actuelle, reconstituée : collée au bord, le trait d\'accueil passe sur les mots.']];
+const row=document.getElementById('row');
+row.innerHTML=P.map(([id,c,n,h,p])=>'<figure id="'+id+'"><figcaption><h2>'+h+'</h2><p>'+p+'</p></figcaption><div class="ph '+c+'">'+st+'<div class="hd"><b>Kpoda<span>.</span></b><span class="bell '+(c=='ios'?'gl':'')+'">'+ic('bell')+'<em>1</em></span></div><div class="sc" tabindex="0" aria-label="Écran de démonstration"></div>'+n+'<div class="hm"></div></div></figure>').join('');
+const show=(f,k,y=0)=>{const s=f.querySelector('.sc');s.innerHTML=V[k];s.scrollTop=y;
+ f.querySelectorAll('[data-t]').forEach(b=>b.dataset.t==k?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+ const cap=f.querySelector('.cap');if(cap){const i=[...cap.querySelectorAll('.t')].findIndex(b=>b.dataset.t==k),add=k=='ajouter';cap.style.setProperty('--o',add?0:1);if(!add)cap.style.setProperty('--i',i)}};
+row.querySelectorAll('figure').forEach(f=>{show(f,'accueil');f.addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b)show(f,b.dataset.t)})});
+const mode=d=>{row.classList.toggle('dk',d);clair.setAttribute('aria-pressed',!d);sombre.setAttribute('aria-pressed',d)};
+const clair=document.getElementById('clair'),sombre=document.getElementById('sombre');
+clair.onclick=()=>mode(false);sombre.onclick=()=>mode(true);
+document.getElementById('go').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b)document.getElementById(b.dataset.f).scrollIntoView({behavior:'smooth',inline:'start',block:'nearest'})});
+}</script></body></html>
