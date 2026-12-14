@@ -45,6 +45,10 @@ export type ProviderField = {
    */
   readonly uppercase?: boolean;
   readonly maxLength?: number;
+  /** Peut rester vide : alors absent des identifiants. */
+  readonly optional?: boolean;
+  /** Réponses proposées, à toucher (site) ou à choisir dans une liste (bot, 9 au plus) ; on peut aussi écrire la sienne. */
+  readonly suggestions?: readonly string[];
   /** Question posée par le bot WhatsApp. */
   readonly botQuestion: string;
 };
@@ -128,6 +132,22 @@ export function defineProvider<const T extends ProviderDefinition>(definition: T
 
 const DEFAULT_MAX_LENGTH = 120;
 
+/** Un champ rempli, vérifié et normalisé ; null : laissé vide, et il peut l'être. */
+export function parseField(field: ProviderField, value: unknown): string | null {
+  if (typeof value !== "string" || value.trim() === "") {
+    if (field.optional) return null;
+    throw new ValidationError(`${field.label} : à remplir.`, field.key);
+  }
+  const normalized = (field.normalize ? field.normalize(value) : value).trim();
+  if (normalized.length > (field.maxLength ?? DEFAULT_MAX_LENGTH)) {
+    throw new ValidationError(`${field.label} : trop long.`, field.key);
+  }
+  if (field.pattern && !field.pattern.test(normalized)) {
+    throw new ValidationError(`${field.label} : format incorrect (${field.hint}).`, field.key);
+  }
+  return normalized === "" ? null : normalized;
+}
+
 /**
  * Vérifie et normalise les identifiants saisis (web ou WhatsApp) avant tout appel au fournisseur.
  * Les champs inconnus sont ignorés ; un champ manquant ou mal formé lève une ValidationError.
@@ -135,18 +155,8 @@ const DEFAULT_MAX_LENGTH = 120;
 export function parseIdentifiers(provider: ProviderDefinition, input: Readonly<Record<string, unknown>>): Identifiers {
   const ids: Record<string, string> = {};
   for (const field of provider.fields) {
-    const value = Object.hasOwn(input, field.key) ? input[field.key] : undefined;
-    if (typeof value !== "string" || value.trim() === "") {
-      throw new ValidationError(`${field.label} : à remplir.`, field.key);
-    }
-    const normalized = (field.normalize ? field.normalize(value) : value).trim();
-    if (normalized.length > (field.maxLength ?? DEFAULT_MAX_LENGTH)) {
-      throw new ValidationError(`${field.label} : trop long.`, field.key);
-    }
-    if (field.pattern && !field.pattern.test(normalized)) {
-      throw new ValidationError(`${field.label} : format incorrect (${field.hint}).`, field.key);
-    }
-    ids[field.key] = normalized;
+    const value = parseField(field, Object.hasOwn(input, field.key) ? input[field.key] : undefined);
+    if (value !== null) ids[field.key] = value;
   }
   return ids;
 }

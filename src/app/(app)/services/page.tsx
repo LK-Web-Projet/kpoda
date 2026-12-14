@@ -2,12 +2,14 @@ import { CircleCheck, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { categoryLabel } from "@/components/kpoda/category-icon";
+import { type BrowserItem, ServiceBrowser } from "@/components/kpoda/services/service-browser";
 import { ServiceSummaryCard } from "@/components/kpoda/services/service-summary-card";
 import { ShareOffers } from "@/components/kpoda/services/share-offers";
-import { SharedServices } from "@/components/kpoda/services/shared-services";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getSummary, listShareOffers } from "@/core/use-cases";
+import { filterItem } from "@/core/service-filter";
+import { getSummary, listShareOffers, type ServiceView } from "@/core/use-cases";
 import { requireMember } from "@/server/auth/session";
 import { serviceDeps } from "@/server/services/deps";
 
@@ -38,6 +40,11 @@ async function Services({ searchParams }: Pick<PageProps<"/services">, "searchPa
     searchParams,
   ]);
   const now = new Date();
+  const item = (service: ServiceView): BrowserItem => ({
+    ...filterItem({ ...service, categoryLabel: categoryLabel(service.category), sharedBy: service.shared?.ownerName ?? null }),
+    id: service.followId,
+    card: <ServiceSummaryCard service={service} now={now} />,
+  });
   return (
     <>
       {params.retire === "1" || params.quitte === "1" ? (
@@ -50,16 +57,8 @@ async function Services({ searchParams }: Pick<PageProps<"/services">, "searchPa
         <p className="rounded-card bg-card p-6 text-center text-lg ring-1 ring-border">
           Vous ne suivez encore aucun service. Touchez « Ajouter » pour commencer.
         </p>
-      ) : (
-        <ul className="flex flex-col gap-3">
-          {summary.services.map((service) => (
-            <li key={service.followId}>
-              <ServiceSummaryCard service={service} now={now} />
-            </li>
-          ))}
-        </ul>
-      )}
-      <SharedServices services={summary.shared} now={now} />
+      ) : null}
+      <ServiceBrowser own={summary.services.map(item)} shared={summary.shared.map(item)} />
     </>
   );
 }

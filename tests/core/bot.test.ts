@@ -382,6 +382,51 @@ describe("échéance manuelle (loyer)", () => {
   });
 });
 
+describe("« Autre échéance » : la catégorie, puis le nom", () => {
+  const finish = async () => {
+    await send("25000");
+    await send("05/01");
+    return tap("bot:add:f:monthly");
+  };
+  const added = async (userId: string) => (await getSummary(services, { userId, via: "whatsapp" })).services[0]!;
+
+  it("catégorie choisie dans la liste", async () => {
+    const userId = await signUp();
+    await tap("bot:ajouter");
+    const question = await tap("bot:add:p:AUTRE");
+    expect(textOf(question)).toMatch(/Quelle catégorie/);
+    const choices = choicesOf(question);
+    expect(choices).toContain("bot:add:passer");
+    expect(choices.length).toBeLessThanOrEqual(10);
+    expect(textOf(await tap("bot:add:s:0"))).toMatch(/Comment voulez-vous appeler/);
+    await send("Toyota de Koffi");
+    expect(textOf(await finish())).toMatch(/\*Toyota de Koffi\* est suivi/);
+    expect(await added(userId)).toMatchObject({ name: "Toyota de Koffi", providerLabel: "Location véhicule" });
+  });
+
+  it("catégorie écrite, d'abord trop longue : la question revient aussitôt", async () => {
+    const userId = await signUp();
+    await tap("bot:ajouter");
+    await tap("bot:add:p:AUTRE");
+    expect(textOf(await send("une catégorie bien trop longue pour tenir"))).toMatch(/trop long[\s\S]*Quelle catégorie/);
+    await send("cotisation église");
+    await send("Paroisse");
+    await finish();
+    expect(await added(userId)).toMatchObject({ name: "Paroisse", providerLabel: "Cotisation église" });
+  });
+
+  it("« Passer » : sans catégorie ; le nom, lui, est obligatoire", async () => {
+    const userId = await signUp();
+    await tap("bot:ajouter");
+    await tap("bot:add:p:AUTRE");
+    await tap("bot:add:passer");
+    expect(textOf(await tap("bot:add:passer"))).toMatch(/Comment voulez-vous appeler/);
+    await send("Toyota");
+    await finish();
+    expect(await added(userId)).toMatchObject({ name: "Toyota", providerLabel: "Autre échéance" });
+  });
+});
+
 describe("payer, j'ai payé, ouvrir le site", () => {
   it("un seul service à payer : le lien de paiement part tout de suite", async () => {
     await signUp();

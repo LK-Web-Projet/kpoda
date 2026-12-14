@@ -15,7 +15,7 @@ import { track } from "../analytics";
 import type { LocalDue } from "../engines/types";
 import { DEFAULT_TIMEZONE, localParts } from "../format/date";
 import type { ProviderCategory } from "../providers/contract";
-import { requireReadableFollow } from "./services";
+import { dueTitle, requireReadableFollow, serviceName, serviceType } from "./services";
 import { loadAccount } from "./sync";
 import type { FollowRecord, ServiceDeps, Via } from "./types";
 
@@ -178,8 +178,8 @@ export async function getSpendingStats(
     const { account, provider } = await loadAccount(deps, follow.serviceAccountId);
     entries.push({
       follow,
-      name: follow.label ?? account.identifiers.name ?? provider.shortLabel,
-      providerLabel: provider.label,
+      name: serviceName(follow, account, provider),
+      providerLabel: serviceType(account, provider),
       providerCode: provider.code,
       category: provider.category,
       dues: (await deps.store.listDues(account.id)).filter(counts),
@@ -237,7 +237,7 @@ export function computeSpending(entries: readonly SpendingEntry[], options: { pe
 
   const toBill = (b: (typeof inPeriod)[number]): SpendingBill => ({
     serviceName: b.entry.name,
-    title: b.due.title ?? "Échéance",
+    title: dueTitle(b.due, b.entry.name) ?? "Échéance",
     amount: billed(b.due),
     month: monthLabel(b.month),
   });

@@ -5,6 +5,7 @@
  * Les identifiants commencent tous par « bot: » ; ceux des autres traitements (connexion,
  * numéro, invitation) sont reconnus avant d'arriver ici (src/bot/inbound.ts).
  */
+import { normalizeText } from "../format/text";
 import type { BotInput } from "./types";
 
 export type MainIntent =
@@ -39,17 +40,7 @@ export const MAIN_IDS: Record<MainIntent, string> = {
 
 const BY_ID = new Map(Object.entries(MAIN_IDS).map(([intent, id]) => [id, intent as MainIntent]));
 
-/** Minuscules, sans accents ni ponctuation, espaces resserrés. */
-export function normalizeText(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[’']/g, " ")
-    .replace(/[^a-z0-9 ]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+export { normalizeText };
 
 // L'ordre compte : « j'ai payé » avant « payer ».
 const KEYWORDS: ReadonlyArray<readonly [MainIntent, RegExp]> = [

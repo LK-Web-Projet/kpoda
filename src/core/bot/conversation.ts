@@ -27,7 +27,7 @@ import {
 } from "../errors";
 import { formatDayMonth, formatDueHint, formatFcfa, formatFullDate, localParts, parseAmount } from "../format";
 import { isAllowedPhoneCountry, type E164 } from "../format/phone";
-import { isAutomatic, parseIdentifiers, type ProviderDefinition } from "../providers/contract";
+import { isAutomatic, parseField, parseIdentifiers, type ProviderDefinition } from "../providers/contract";
 import {
   addService,
   createPaymentLink,
@@ -59,6 +59,7 @@ const CHOICE = {
   yes: "bot:add:oui",
   no: "bot:add:non",
   skip: "bot:add:passer",
+  suggestion: (index: number) => `bot:add:s:${index}`,
   provider: (code: string) => `bot:add:p:${code}`,
   frequency: (f: ManualFrequency) => `bot:add:f:${f}`,
   pay: (followId: string) => `bot:pay:${followId}`,
@@ -66,6 +67,7 @@ const CHOICE = {
   paidOk: (dueId: string) => `bot:paid:ok:${dueId}`,
 } as const;
 const PROVIDER_CHOICE = /^bot:add:p:([A-Z0-9_]{2,20})$/;
+const SUGGESTION_CHOICE = /^bot:add:s:([0-8])$/;
 const FREQUENCY_CHOICE = /^bot:add:f:([a-z]{4,10})$/;
 const PAY_CHOICE = new RegExp(`^bot:pay:${ID}$`);
 const PAID_OK_CHOICE = new RegExp(`^bot:paid:ok:${ID}$`);
@@ -383,6 +385,10 @@ async function startAdd(t: Turn, userId: string): Promise<Step> {
 
 function askField(provider: ProviderDefinition, index: number): BotReply {
   const field = provider.fields[index]!;
+  if (field.suggestions) {
+    const rows = field.suggestions.slice(0, 9).map((title, i) => ({ id: CHOICE.suggestion(i), title }));
+    return list(field.botQuestion, BOT_COPY.chooseButton, field.optional ? [...rows, { id: CHOICE.skip, title: BOT_COPY.skip }] : rows);
+  }
   return text(field.example ? `${field.botQuestion}\n${BOT_COPY.exampleHint(field.example)}` : field.botQuestion);
 }
 
@@ -420,9 +426,19 @@ async function flowStep(t: Turn, userId: string): Promise<Step> {
   switch (t.state) {
     case "add:field": {
       const index = t.draft.fieldIndex ?? 0;
-      if (answer === null || answer === "") return { replies: [askField(provider, index)], state: "add:field" };
-      const fields = { ...t.draft.fields, [provider.fields[index]!.key]: answer };
+      const field = provider.fields[index]!;
+      const picked = SUGGESTION_CHOICE.exec(choice ?? "")?.[1];
+      const skipped = field.optional === true && (choice === CHOICE.skip || normalized === "passer");
+      const value = skipped ? "" : (answer || (picked === undefined ? undefined : field.suggestions?.[Number(picked)]));
+      if (value === undefined) return { replies: [askField(provider, index)], state: "add:field" };
+      const fields = { ...t.draft.fields, [field.key]: value };
       if (index + 1 < provider.fields.length) {
+        try {
+          parseField(field, value);
+        } catch (error) {
+          if (!(error instanceof ValidationError)) throw error;
+          return { replies: [text(error.userMessage), askField(provider, index)], state: "add:field" };
+        }
         return { replies: [askField(provider, index + 1)], state: "add:field", draft: { ...t.draft, fields, fieldIndex: index + 1 } };
       }
       return afterFields(t, userId, provider, fields);

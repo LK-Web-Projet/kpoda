@@ -6,12 +6,14 @@
  *   service automatique (SBEE, SONEB) : référence → [Vérifier] → « Ce compteur est-il au nom
  *   de H. K•••• ? » + factures trouvées → nom facultatif → [Oui, ajouter] ;
  *   échéance manuelle (loyer, scolarité…) : nom, montant, date, fréquence → [Ajouter].
+ *   Un seul nom, celui qu'on verra partout ; « Autre échéance » demande aussi une catégorie, facultative.
  *
  * Fonctionne aussi sans JavaScript (formulaire classique, chaque étape revient du serveur).
  */
 import { ArrowLeft, CircleCheck, Hourglass, Search, UserRound } from "lucide-react";
 import { type FormEvent, useActionState } from "react";
 import { FormError } from "@/components/kpoda/auth/form-error";
+import { SuggestionField } from "@/components/kpoda/services/suggestion-field";
 import { FieldWithHelp } from "@/components/kpoda/field-with-help";
 import { SubmitButton } from "@/components/kpoda/forms";
 import { Label } from "@/components/ui/label";
@@ -37,6 +39,8 @@ export type AddServiceField = {
   readonly maxLength?: number;
   /** Référence SBEE / SONEB : lettres mises en majuscules pendant la saisie. */
   readonly uppercase?: boolean;
+  readonly optional?: boolean;
+  readonly suggestions?: readonly string[];
   /** Photo d'aide, seulement si le fichier existe dans public/. */
   readonly helpImage?: string;
 };
@@ -70,7 +74,8 @@ function Hidden({ values, skip = [] }: { values: Readonly<Record<string, string>
   );
 }
 
-function LabelField({ defaultValue, error }: { defaultValue?: string; error?: string }) {
+/** Service automatique : la référence ne dit rien, un nom aide à le reconnaître. */
+function LabelField({ defaultValue }: { defaultValue?: string }) {
   return (
     <FieldWithHelp
       id="label"
@@ -80,7 +85,6 @@ function LabelField({ defaultValue, error }: { defaultValue?: string; error?: st
       maxLength={40}
       autoComplete="off"
       defaultValue={defaultValue}
-      error={error}
     />
   );
 }
@@ -216,36 +220,53 @@ export function AddServiceForm({
   return (
     <form action={action} className="flex flex-col gap-5" key={`form-${JSON.stringify(values)}`}>
       {common}
-      {provider.fields.map((f) => (
-        <FieldWithHelp
-          key={f.key}
-          id={`champ-${f.key}`}
-          name={f.key}
-          label={f.label}
-          hint={f.example ? `${f.hint}. Ex. ${f.example}` : f.hint}
-          required
-          maxLength={f.maxLength ?? 120}
-          autoComplete="off"
-          autoCapitalize={f.uppercase ? "characters" : provider.automatic ? "none" : "sentences"}
-          onInput={f.uppercase ? toUpperCaseInPlace : undefined}
-          spellCheck={false}
-          inputMode={provider.automatic ? "text" : undefined}
-          className={f.uppercase ? "[&_input]:text-lg [&_input]:uppercase" : "[&_input]:text-lg"}
-          defaultValue={f.uppercase ? values[f.key]?.toUpperCase() : values[f.key]}
-          error={fieldError(f.key)}
-          help={
-            provider.automatic
-              ? {
-                  title: "Où trouver ma référence ?",
-                  text: `Sur votre facture ${provider.shortLabel}, en haut : « Référence abonné » (12 chiffres puis 2 lettres). Vous pouvez aussi la trouver sur un ancien reçu de paiement.`,
-                  image: f.helpImage
-                    ? { src: f.helpImage, alt: `Facture ${provider.shortLabel} : la référence abonné est entourée`, width: 800, height: 500 }
-                    : undefined,
-                }
-              : undefined
-          }
-        />
-      ))}
+      {provider.fields.map((f) =>
+        f.suggestions ? (
+          <SuggestionField
+            key={f.key}
+            id={`champ-${f.key}`}
+            name={f.key}
+            label={f.label}
+            hint={f.hint}
+            suggestions={f.suggestions}
+            required={!f.optional}
+            maxLength={f.maxLength}
+            autoComplete="off"
+            className="[&_input]:text-lg"
+            defaultValue={values[f.key]}
+            error={fieldError(f.key)}
+          />
+        ) : (
+          <FieldWithHelp
+            key={f.key}
+            id={`champ-${f.key}`}
+            name={f.key}
+            label={f.label}
+            hint={f.example ? `${f.hint}. Ex. ${f.example}` : f.hint}
+            required={!f.optional}
+            maxLength={f.maxLength ?? 120}
+            autoComplete="off"
+            autoCapitalize={f.uppercase ? "characters" : provider.automatic ? "none" : "sentences"}
+            onInput={f.uppercase ? toUpperCaseInPlace : undefined}
+            spellCheck={false}
+            inputMode={provider.automatic ? "text" : undefined}
+            className={f.uppercase ? "[&_input]:text-lg [&_input]:uppercase" : "[&_input]:text-lg"}
+            defaultValue={f.uppercase ? values[f.key]?.toUpperCase() : values[f.key]}
+            error={fieldError(f.key)}
+            help={
+              provider.automatic
+                ? {
+                    title: "Où trouver ma référence ?",
+                    text: `Sur votre facture ${provider.shortLabel}, en haut : « Référence abonné » (12 chiffres puis 2 lettres). Vous pouvez aussi la trouver sur un ancien reçu de paiement.`,
+                    image: f.helpImage
+                      ? { src: f.helpImage, alt: `Facture ${provider.shortLabel} : la référence abonné est entourée`, width: 800, height: 500 }
+                      : undefined,
+                  }
+                : undefined
+            }
+          />
+        ),
+      )}
 
       {provider.automatic ? null : (
         <>
@@ -300,7 +321,6 @@ export function AddServiceForm({
               {fieldError("endsAt") ? <FormError message={fieldError("endsAt")} /> : null}
             </div>
           </details>
-          <LabelField defaultValue={values.label} error={fieldError("label")} />
         </>
       )}
 

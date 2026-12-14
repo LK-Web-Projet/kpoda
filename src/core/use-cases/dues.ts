@@ -122,7 +122,7 @@ export async function getDueDetail(deps: ServiceDeps, input: { userId: string; d
   return {
     service,
     due: {
-      ...dueView(due, now, service.providerUnavailable && isOpen(due.status)),
+      ...dueView(due, now, service.providerUnavailable && isOpen(due.status), service.name),
       type: due.type,
       source: due.source,
       periodStart: due.periodStart,

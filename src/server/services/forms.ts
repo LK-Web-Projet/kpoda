@@ -28,6 +28,8 @@ export function addServiceProvider(provider: ProviderDefinition): AddServiceProv
       example: f.example,
       maxLength: f.maxLength,
       uppercase: f.uppercase ?? false,
+      optional: f.optional ?? false,
+      suggestions: f.suggestions,
       helpImage: helpImageIfPresent(f.helpImage),
     })),
   };
