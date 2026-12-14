@@ -80,6 +80,7 @@ model Contact {
   status      ContactStatus @default(PENDING)
   consentAt   DateTime?
   invitedAt   DateTime? // invitation WhatsApp, ou premier email, envoyé par le worker (une seule fois)
+  answeredAt  DateTime? // sa réponse : invitation WhatsApp acceptée ou refusée, STOP, « Ne plus recevoir »
   createdAt   DateTime      @default(now())
   // Services dont ce proche reçoit les rappels : tous (ceux ajoutés plus tard compris), ou seulement `services`.
   // Même choix sur toutes les lignes d'un proche (email et WhatsApp).

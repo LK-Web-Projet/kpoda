@@ -13,6 +13,7 @@ import { logger } from "@/lib/logger";
 import { prismaBotSessionStore } from "@/lib/stores/bot";
 import { prismaSupportStore } from "@/lib/stores/support";
 import { isWhatsAppEnabled } from "@/lib/whatsapp-pause";
+import { announce } from "@/server/notifications/announce";
 import { serviceDeps } from "@/server/services/deps";
 
 const log = logger.child({ module: "support" });
@@ -32,6 +33,7 @@ export function supportDeps(): SupportDeps {
       rateLimits: services.rateLimits,
       audit: services.audit,
       analytics: services.analytics,
+      announce,
     };
   }
   return cached;

@@ -173,7 +173,7 @@ export function HomeInvites({ push }: { push: PushState | null }) {
           <h2 id="etre-prevenu" className="font-heading text-lg font-bold">
             Voulez-vous être prévenu avant la date limite ?
           </h2>
-          <p className="text-base text-muted-foreground">Une notification sur cet appareil, même quand Kpoda est fermé. Jamais la nuit.</p>
+          <p className="text-base text-muted-foreground">Une notification sur cet appareil, même quand Kpoda est fermé. Aucun rappel la nuit.</p>
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -233,7 +233,8 @@ export function PushSettings({ push, details, devices }: { push: PushState; deta
       ) : (
         <>
           <p className="text-base text-muted-foreground">
-            Soyez prévenu avant la date limite, même quand Kpoda est fermé. Vos rappels par email ou WhatsApp continuent.
+            Soyez prévenu avant la date limite, ou quand un proche ou le service client vous répond, même quand Kpoda est fermé. Vos rappels par email ou
+            WhatsApp continuent.
           </p>
           <div>
             <Button disabled={step.busy || ability === null} onClick={() => step.run(() => enable(push.publicKey))}>
@@ -271,7 +272,7 @@ function DetailsChoice({ details }: { details: boolean }) {
           className="mt-0.5 size-6 shrink-0 accent-primary"
         />
         <span className="flex flex-col">
-          <span className="text-base font-medium">Afficher le service, le montant et la date</span>
+          <span className="text-base font-medium">Afficher les détails : service, montant, date, prénom</span>
           <span className="text-sm text-muted-foreground">
             Lisible par quelqu&apos;un d&apos;autre, même téléphone verrouillé. Sinon, la notification dit seulement « 1 facture à regarder ».
           </span>

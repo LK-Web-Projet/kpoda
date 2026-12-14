@@ -133,7 +133,9 @@ describe("répondre à une demande", () => {
 
   it("demande du site : email, sans mettre le bot en pause", async () => {
     const id = await fromSite();
-    expect(await replyToTicket(deps, AGENT, { ticketId: id, text: "C'est à jour." }, CTX)).toEqual({ via: "email" });
+    const announced: unknown[] = [];
+    expect(await replyToTicket({ ...deps, announce: (news) => void announced.push(news) }, AGENT, { ticketId: id, text: "C'est à jour." }, CTX)).toEqual({ via: "email" });
+    expect(announced).toEqual([{ kind: "support_reply", userId: "user_awa", ticketId: id }]);
     expect(sent).toEqual([{ via: "email", to: EMAIL, text: "C'est à jour." }]);
     expect(sessions.sessions.has(PHONE_HASH)).toBe(false);
   });

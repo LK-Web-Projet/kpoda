@@ -278,6 +278,8 @@ export async function replyToTicket(
   // La suite de la conversation WhatsApp arrive ici, pas au bot.
   if (isWhatsApp(via)) await deps.sessions.handOver(customer.phoneHash!, new Date(now.getTime() + STAFF_HANDOVER_MS));
   await auditTicket(deps, actor, "ticket.reply", ticket.id, context, { sent: true, via });
+  // En plus du message : la notification ouvre la page Aide, où se lit toute la conversation.
+  deps.announce?.({ kind: "support_reply", userId: customer.id, ticketId: ticket.id });
   return { via };
 }
 

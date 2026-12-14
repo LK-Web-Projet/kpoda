@@ -72,6 +72,8 @@ export const RATE_LIMITS = {
   // Notifications du téléphone : activer un appareil (chaque activation l'enregistre), et « M'envoyer un essai ».
   pushEnablePerUserHour: { limit: 20, windowMs: HOUR },
   pushTestPerUserHour: { limit: 5, windowMs: HOUR },
+  // Partage proposé, ajout comme proche : fermer puis rouvrir l'accès en boucle ne fait pas sonner son téléphone.
+  personAlertPerPairDay: { limit: 2, windowMs: DAY },
   botMessagesPerPhoneMinute: { limit: 30, windowMs: MINUTE },
   serverActionsPerSessionMinute: { limit: 60, windowMs: MINUTE },
   // Alertes à l'équipe (worker) : une par heure et par sujet, pas de rafale.

@@ -17,6 +17,7 @@ import {
   type ScheduleRecord,
   type ServiceStore,
   type ShareRecord,
+  type SupportReplyNews,
   type SyncRunInput,
 } from "./types";
 
@@ -52,6 +53,8 @@ export type MemoryServiceStore = ServiceStore & {
   readonly shares: Map<string, Omit<ShareRecord, "ownerName">>;
   /** Prénom, email et numéro VÉRIFIÉS de chaque personne. */
   readonly people: Map<string, { displayName: string | null; email: string | null; phone: string | null }>;
+  /** Réponses du service client, par personne. */
+  readonly supportReplies: Map<string, SupportReplyNews[]>;
   /** Fournisseurs non proposés (DISABLED, ou BETA pour les non-testeurs). */
   readonly closedProviders: Set<string>;
 };
@@ -70,6 +73,8 @@ export function createMemoryServiceStore(): MemoryServiceStore {
   const closedProviders = new Set<string>();
   const shares = new Map<string, Omit<ShareRecord, "ownerName">>();
   const people = new Map<string, { displayName: string | null; email: string | null; phone: string | null }>();
+
+  const supportReplies = new Map<string, SupportReplyNews[]>();
 
   const inboxSeen = new Map<string, Date>();
 
@@ -141,6 +146,7 @@ export function createMemoryServiceStore(): MemoryServiceStore {
     paymentLinks,
     shares,
     people,
+    supportReplies,
     closedProviders,
 
     async isProviderOpenTo(providerCode) {
@@ -373,7 +379,7 @@ export function createMemoryServiceStore(): MemoryServiceStore {
     },
     async createContact(data, now) {
       if ([...contacts.values()].some((c) => c.userId === data.userId && c.channel === data.channel && c.addressHash === data.addressHash)) throw new DuplicateContactError(data.channel);
-      const contact: ContactRecord = { id: nextId("con"), status: "PENDING", consentAt: null, createdAt: now, ...data };
+      const contact: ContactRecord = { id: nextId("con"), status: "PENDING", consentAt: null, answeredAt: null, createdAt: now, ...data };
       contacts.set(contact.id, contact);
       return contact;
     },
@@ -389,13 +395,19 @@ export function createMemoryServiceStore(): MemoryServiceStore {
         if (contact) contacts.set(id, { ...contact, appAccess });
       }
     },
+    async findUserIdByAddress(channel, address) {
+      return [...people].find(([, p]) => (channel === "email" ? p.email : p.phone) === address)?.[0] ?? null;
+    },
+    async listSupportReplies(userId, since) {
+      return (supportReplies.get(userId) ?? []).filter((r) => r.at >= since);
+    },
     async listContactsByAddress(addressHash) {
       return [...contacts.values()].filter((c) => c.addressHash === addressHash);
     },
-    async setContactStatus(ids, status, consentAt) {
+    async setContactStatus(ids, status, { consentAt, answeredAt }) {
       for (const id of ids) {
         const contact = contacts.get(id);
-        if (contact) contacts.set(id, { ...contact, status, consentAt });
+        if (contact) contacts.set(id, { ...contact, status, consentAt, answeredAt });
       }
     },
     async deleteContact(id) {

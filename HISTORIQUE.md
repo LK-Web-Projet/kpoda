@@ -37,9 +37,49 @@
 
 ## Journal
 
+### 2026-12-14 · Réveil automatique activé en ligne
+**Type** : Configuration
+**Commit** : non commité (documents seulement)
+
+**Quoi** : `pnpm reveil activer https://kpoda.vercel.app`, sur la base hébergée. La base appelle le site toutes les 15 minutes ; le site vérifie les factures et envoie les rappels.
+**Pourquoi** : sans worker ni réveil, aucun rappel ne partait. 27 nouvelles attendaient depuis le 2026-12-12.
+**Résultat** : premier passage à 15 h 34 UTC, toutes les tâches réussies ; 27 nouvelles traitées, 4 messages envoyés, aucun échec.
+**Points d'attention** : l'adresse doit rester celle de `APP_URL` ; si le site change d'adresse, relancer la commande avec la nouvelle. Arrêt immédiat : `pnpm reveil couper`. Suivi : `pnpm reveil etat`, ou back-office, « Tâches ».
+
+---
+
+### 2026-12-14 · Notifications immédiates entre personnes
+**Type** : Fonctionnalité · Correction
+**Commit** : `dd7d6da` – add: Notifications immédiates entre personnes
+
+**Quoi** : un partage proposé ou accepté, un ajout comme proche et une réponse du service client préviennent tout de suite la personne sur ses appareils, sans attendre le worker ni le réveil. La cloche montre en plus les réponses du service client, les ajouts comme proche et les réponses aux rappels (accepté, refusé, STOP, « Ne plus recevoir »).
+- Noyau : `src/core/notifications/alerts.ts` (qui prévenir, quand, avec quels mots) ; les cas d'usage annoncent par `ServiceDeps.announce`, donc le site et le bot ont le même comportement. Envoi après la réponse : `src/server/notifications/announce.ts` (`after()` de Next.js).
+- Refus, départ, STOP : cloche seulement. Rien de 20 h à 8 h, sauf une réponse du service client. Aucun prénom sur l'écran verrouillé sans le choix fait dans Réglages.
+- Plafond `personAlertPerPairDay` : deux par jour entre deux personnes pour les ajouts et les partages.
+- Cloche : se met à jour à l'arrivée d'une notification, et au retour dans Kpoda après une minute.
+- Migration `20261214180000_reponses_proches` (`Contact.answeredAt`, date de la réponse du proche) : une colonne ajoutée, appliquée à la base hébergée, garde-fous 13 sur 13.
+
+**Pourquoi** : seules les factures pouvaient déclencher une notification, et seulement quand le réveil tourne. Le réveil n'étant pas encore activé en ligne, rien ne partait, sauf l'essai de Réglages.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| La notification arrive, mais sans fenêtre, ni son, ni vibration | Deux notifications de même marque (`tag`) : le navigateur remplace la première en silence. C'est le cas de « M'envoyer un essai » touché deux fois | `renotify: true` et vibration dans `public/sw.js` |
+| Un appareil manqué n'était jamais réessayé quand un autre avait reçu le message | L'envoi compte comme réussi dès le premier appareil atteint | Second essai après une seconde, par appareil, pour un refus passager (`src/lib/push/transport.ts`) |
+| Build : `encountered URL data usePathname() in a Client Component outside of <Suspense>` | La cloche est dans le cadre commun, préparé avant de connaître la page | Adresse lue au moment de l'événement (`window.location`) |
+| Migration : `P1001`, base injoignable | Coupure passagère du réseau | Relancée, appliquée au second essai |
+
+**Vérifié** : 576 tests, types, lint, build ; essai complet sur une base PostgreSQL jetable ; parcours à deux comptes dans Chrome (envois captés, rien n'est sorti), en clair, en sombre et à 320, 390 et 1280 px.
+
+**Reste à faire / points d'attention**
+- Mettre cette version en ligne, puis essayer sur de vrais appareils.
+- Un téléphone ou un PC peut masquer une notification (« Ne pas déranger », économie de batterie, navigateur fermé sur PC, iPhone sans Kpoda sur l'écran d'accueil) : la cloche reste le filet de sécurité.
+
+---
+
 ### 2026-12-14 · Proches : partager dans les deux sens
 **Type** : Fonctionnalité · Correction
-**Commit** : non commité
+**Commit** : `79f16b6` – add: Proches – partage dans les deux sens
 
 **Quoi** : quand une personne partage ses services avec moi et que j'accepte, elle apparaît aussi dans ma page Proches. Un bouton « Partager aussi mes services avec Awa » lui propose les miens, sans saisir d'adresse ; je choisis lesquels, elle accepte ou non. Sur le site et dans le bot WhatsApp.
 - Noyau : `listReceivedPeople`, `shareBack`, `shareBackBlock` ; nouveau type de proche `account` (connu par son compte). Pas de migration.

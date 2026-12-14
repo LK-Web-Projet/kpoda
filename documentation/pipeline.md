@@ -25,7 +25,7 @@
 | 9 | **Back-office** | Administration, service client | 8 |
 | 9 bis | **Partage avec les proches** | Services choisis pour chaque proche, puis lecture dans son propre compte | 7, 8, 9 ; worker en ligne pour les envois |
 | 9 ter | **Application installable** | Kpoda s'installe depuis le navigateur (PWA) | 6 |
-| 9 quater | **Notifications dans l'application** | Cloche, réveil automatique sans worker, notifications sur le téléphone | 7, 9 ter |
+| 9 quater | **Notifications dans l'application** | Cloche, réveil automatique sans worker, notifications sur le téléphone, notifications immédiates entre personnes | 7, 9 ter |
 | 10 | **Données** | Consentements, analytics, Metabase, droits des personnes | 6, 8 |
 | 11 | **Mise en production** | Serveur durci, sauvegardes, supervision, test d'intrusion | toutes |
 | 12 | **Bêta puis lancement** | Premiers utilisateurs réels | 11 |
@@ -273,7 +273,7 @@ Décidée le 2026-12-13 (décision D16 de [idéé.md](idéé.md)). À réaliser 
 - [x] Partage accepté : la personne apparaît aussi dans la page Proches de celui qui reçoit ; avant l'accord, seulement la proposition
 - [x] Voir les services de quelqu'un ne lui montre **jamais** les siens : rien n'est partagé en retour d'office
 - [x] « Partager aussi mes services avec Awa » : proposé juste après « Accepter », puis dans Proches ; ni email ni numéro à saisir, et ils ne sont jamais montrés (ni dans l'export)
-- [x] L'autre le voit dans son compte et dans la cloche, et accepte ou non ; aucun email ni WhatsApp ne part pour cette proposition
+- [x] L'autre le voit dans son compte et dans la cloche, et accepte ou non ; aucun email ni WhatsApp ne part pour cette proposition (notification sur ses appareils depuis le 2026-12-14, étape 9 quater, partie 4)
 - [x] Une seule fiche par personne, avec « Vous partagez » et « Partage avec vous » ; chacun arrête son côté sans couper l'autre
 - [x] Même chose dans le bot WhatsApp
 - [x] Pas de migration : un proche connu par son compte est une ligne `Contact` de type `account`
@@ -314,7 +314,7 @@ Décidée le 2026-12-13 (décision D17 de [idéé.md](idéé.md)). À réaliser 
 - [x] Le worker tourne : le réveil ne fait rien, sans rien couper à la main ; le worker s'arrête : le réveil reprend
 - [x] Visible dans le back-office (« Tâches » et tableau de bord), avec « Lancer » au prochain réveil
 - [x] Migration `20261213230000_reveil` appliquée à la base hébergée (2026-12-13)
-- [ ] Activé en ligne, après le déploiement : `pnpm reveil activer https://adresse-du-site` (la même que `APP_URL`)
+- [x] Activé en ligne le 2026-12-14 : `pnpm reveil activer https://adresse-du-site` (la même que `APP_URL`) ; à relancer si l'adresse change
 
 **Partie 3 – Notifications sur le téléphone** (web push, 2026-12-13)
 `src/core/push` · `src/lib/push` · `src/components/kpoda/push-notices.tsx` · `public/sw.js`
@@ -327,6 +327,25 @@ Décidée le 2026-12-13 (décision D17 de [idéé.md](idéé.md)). À réaliser 
 - [x] Clés de signature créées toutes seules et gardées chiffrées en base : rien à ajouter chez l'hébergeur
 - [x] Migration `20261214000000_notifications_telephone` appliquée à la base hébergée (2026-12-13)
 - [ ] Essai sur de vrais téléphones (Android, iPhone installé), une fois le site en ligne
+
+**Partie 4 – Notifications immédiates entre personnes** (2026-12-14)
+`src/core/notifications/alerts.ts` · `src/server/notifications/announce.ts` · `src/core/use-cases/inbox.ts`
+
+| Action | Cloche | Sur l'appareil |
+|---|---|---|
+| Partage proposé (ou proposé en retour), accès ouvert plus tard | oui, « À répondre » | oui |
+| Partage accepté, rappels acceptés sur WhatsApp | oui | oui |
+| Ajout comme proche, sans partage à accepter | oui | oui |
+| Réponse du service client | oui | oui, même la nuit |
+| Partage refusé ou quitté ; rappels refusés ; STOP ou « Ne plus recevoir » | oui | non : l'annoncer en grand mettrait le proche mal à l'aise |
+
+- [x] Partent de l'action elle-même, sur le site comme dans le bot : ni worker ni réveil nécessaires ; une panne d'envoi ne bloque jamais l'action
+- [x] Rien de 20 h à 8 h, sauf une réponse du service client ; le reste attend dans la cloche
+- [x] Aucun prénom sur l'écran verrouillé, sauf choix dans Réglages ; deux par jour au plus entre deux personnes pour les ajouts et partages
+- [x] Cloche à jour sans recharger : à l'arrivée d'une notification, et au retour dans Kpoda après une minute
+- [x] Deux notifications de même sujet s'affichent bien deux fois (la seconde remplaçait la première en silence) ; un refus passager du service d'envoi a droit à un second essai, appareil par appareil
+- [x] Migration `20261214180000_reponses_proches` appliquée à la base hébergée (2026-12-14)
+- [ ] Essai sur de vrais appareils, une fois cette version en ligne
 
 **Fini quand** : une facture qui arrive à échéance apparaît dans la cloche et sur le téléphone, application fermée, sans worker, une seule fois.
 

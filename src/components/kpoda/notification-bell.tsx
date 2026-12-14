@@ -1,11 +1,9 @@
 import "server-only";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
-import { getProfile } from "@/core/profile";
-import { countNews } from "@/core/use-cases";
 import { logger } from "@/lib/logger";
 import { requireMember } from "@/server/auth/session";
-import { profileDeps, serviceDeps } from "@/server/services/deps";
+import { bellCount } from "@/server/notifications/bell";
 import { NotificationBellLink } from "./notification-bell-link";
 
 /** Cloche de l'en-tête : le nombre arrive après la page, sans jamais la retarder ni la casser. */
@@ -24,9 +22,7 @@ async function CountedBell() {
 
 async function countFor(userId: string) {
   try {
-    const { notifications } = await getProfile(profileDeps(), userId);
-    const { unread, waiting, now } = await countNews(serviceDeps(), { userId, preferences: notifications });
-    return { unread, waiting, countedAt: now.getTime() };
+    return await bellCount(userId);
   } catch (error) {
     unstable_rethrow(error);
     logger.error("Cloche : nombre indisponible", { error: error instanceof Error ? error.message : String(error) });

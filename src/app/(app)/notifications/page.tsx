@@ -1,4 +1,4 @@
-import { BellRing, Settings, Users } from "lucide-react";
+import { BellRing, Headset, Settings, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -37,7 +37,7 @@ export default function Page() {
 }
 
 const TONES: Record<InboxTone, string> = { late: "text-late", soon: "text-soon", ok: "text-ok", info: "text-muted-foreground" };
-const TARGETS = { offer: "/accueil", contacts: "/destinataires" } as const;
+const TARGETS = { offer: "/accueil", contacts: "/destinataires", support: "/aide#demandes" } as const;
 
 async function Inbox() {
   const session = await requireMember();
@@ -51,7 +51,7 @@ async function Inbox() {
           <BellRing aria-hidden className="size-10 text-primary" />
           <p className="text-lg font-semibold">Rien de nouveau pour le moment</p>
           <p className="text-base text-muted-foreground">
-            Nouvelle facture, date limite qui approche, facture réglée : tout s&apos;affichera ici.
+            Nouvelle facture, date limite qui approche, facture réglée, réponse d&apos;un proche ou du service client : tout s&apos;affichera ici.
           </p>
         </section>
       ) : (
@@ -75,19 +75,15 @@ async function Inbox() {
 
 function Row({ item, now }: { item: InboxItem; now: Date }) {
   const { target } = item;
-  return (
-    <Link
-      href={target.kind === "due" ? `/echeances/${target.dueId}` : TARGETS[target.kind]}
-      className={cn(
-        "flex min-h-16 items-start gap-3 p-4 outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
-        item.unread && "bg-accent/40",
-      )}
-    >
+  const Icon = target.kind === "support" ? Headset : Users;
+  const look = cn("flex min-h-16 items-start gap-3 p-4", item.unread && "bg-accent/40");
+  const content = (
+    <>
       {item.service ? (
         <CategoryIcon category={item.service.category} providerCode={item.service.providerCode} size="sm" />
       ) : (
         <span aria-hidden className="inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-accent text-accent-foreground">
-          <Users className="size-[18px]" />
+          <Icon className="size-[18px]" />
         </span>
       )}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -107,6 +103,16 @@ function Row({ item, now }: { item: InboxItem; now: Date }) {
           <span className="sr-only">Nouveau</span>
         </span>
       ) : null}
+    </>
+  );
+  // Simple information : rien à ouvrir.
+  if (target.kind === "none") return <div className={look}>{content}</div>;
+  return (
+    <Link
+      href={target.kind === "due" ? `/echeances/${target.dueId}` : TARGETS[target.kind]}
+      className={cn(look, "outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset")}
+    >
+      {content}
     </Link>
   );
 }

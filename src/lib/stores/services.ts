@@ -29,6 +29,7 @@ import {
   type SyncStatus,
 } from "@/core/use-cases/types";
 import { Prisma } from "@/generated/prisma/client";
+import { emailIndex, phoneIndex } from "@/lib/crypto";
 import type { Db } from "@/lib/db";
 
 const isUniqueViolation = (error: unknown) =>
@@ -242,6 +243,7 @@ const CONTACT_SELECT = {
   label: true,
   status: true,
   consentAt: true,
+  answeredAt: true,
   createdAt: true,
   allServices: true,
   appAccess: true,
@@ -273,6 +275,8 @@ type ServicesDb = Pick<
   | "contactService"
   | "serviceShare"
   | "paymentLink"
+  | "supportTicket"
+  | "message"
 >;
 
 export function prismaServiceStore(db: ServicesDb): ServiceStore {
@@ -377,6 +381,10 @@ export function prismaServiceStore(db: ServicesDb): ServiceStore {
     async displayNameOf(userId) {
       return (await db.user.findUnique({ where: { id: userId }, select: { displayName: true } }))?.displayName ?? null;
     },
+    async findUserIdByAddress(channel, address) {
+      const proof = channel === "email" ? { emailHash: emailIndex(address), emailVerifiedAt: { not: null } } : { phoneHash: phoneIndex(address), phoneVerifiedAt: { not: null } };
+      return (await db.user.findFirst({ where: { ...proof, status: "active", deletedAt: null }, select: { id: true } }))?.id ?? null;
+    },
     async listSharesGiven(ownerId) {
       const rows = await db.serviceShare.findMany({ where: { ownerId }, select: SHARE_SELECT, orderBy: { answeredAt: "asc" }, take: 100 });
       return rows.map(toShare);
@@ -451,6 +459,20 @@ export function prismaServiceStore(db: ServicesDb): ServiceStore {
     },
     async markInboxSeen(userId, at) {
       await db.user.updateMany({ where: { id: userId, OR: [{ inboxSeenAt: null }, { inboxSeenAt: { lt: at } }] }, data: { inboxSeenAt: at } });
+    },
+    async listSupportReplies(userId, since) {
+      const tickets = await db.supportTicket.findMany({ where: { userId }, select: { id: true, subject: true }, orderBy: { createdAt: "desc" }, take: 20 });
+      if (tickets.length === 0) return [];
+      const last = await db.message.groupBy({
+        by: ["ticketId"],
+        // Une réponse qui n'est pas partie n'est pas montrée non plus sur la page Aide.
+        where: { ticketId: { in: tickets.map((t) => t.id) }, author: "staff", direction: "out", status: { notIn: ["queued", "failed"] }, createdAt: { gte: since } },
+        _max: { createdAt: true },
+      });
+      return last.flatMap(({ ticketId, _max }) => {
+        const ticket = tickets.find((t) => t.id === ticketId);
+        return ticket && _max.createdAt ? [{ ticketId: ticket.id, subject: ticket.subject, at: _max.createdAt }] : [];
+      });
     },
     async applyChanges(accountId, result, extra, now) {
       return db.$transaction(async (tx) => {
@@ -611,8 +633,8 @@ export function prismaServiceStore(db: ServicesDb): ServiceStore {
       const rows = await db.contact.findMany({ where: { addressHash }, select: CONTACT_SELECT, take: 200 });
       return rows.map(toContact);
     },
-    async setContactStatus(ids, status: ContactStatus, consentAt) {
-      await db.contact.updateMany({ where: { id: { in: [...ids] } }, data: { status, consentAt } });
+    async setContactStatus(ids, status: ContactStatus, { consentAt, answeredAt }) {
+      await db.contact.updateMany({ where: { id: { in: [...ids] } }, data: { status, consentAt, answeredAt } });
     },
     async deleteContact(id) {
       await db.contact.deleteMany({ where: { id } });
