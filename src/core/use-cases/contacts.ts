@@ -249,6 +249,7 @@ export async function inviteContact(
     { via: input.via, channels: created.map((c) => c.channel) },
     { source: input.via, userId: input.userId, now },
   );
+  deps.announce?.({ kind: "contact", ownerId: input.userId, personId: key, added: true });
   return group(created, [])[0]!;
 }
 
@@ -301,6 +302,7 @@ export async function shareBack(deps: ServiceDeps, input: { userId: string; shar
     metadata: { channel: "account" },
   });
   await track(deps.analytics, "contact.invited", { via: input.via, channels: ["account"] }, { source: input.via, userId: input.userId, now });
+  deps.announce?.({ kind: "contact", ownerId: input.userId, personId: row.id, added: true });
   return group([row], [])[0]!;
 }
 
@@ -388,6 +390,7 @@ async function changeAccess(
     { via: input.via, open: input.appAccess },
     { source: input.via, userId: input.userId, now: deps.now() },
   );
+  if (input.appAccess) deps.announce?.({ kind: "contact", ownerId: input.userId, personId: input.personId, added: false });
 }
 
 /** Ouvre ou ferme l'accès d'un proche dans l'app. */
@@ -415,8 +418,9 @@ export async function answerContactInvitation(
 
   const now = deps.now();
   const status: ContactStatus = input.accept ? "ACTIVE" : "DECLINED";
-  await deps.store.setContactStatus([contact.id], status, input.accept ? now : null);
+  await deps.store.setContactStatus([contact.id], status, { consentAt: input.accept ? now : null, answeredAt: now });
   await track(deps.analytics, "contact.answered", { accepted: input.accept }, { source: "whatsapp", now });
+  if (input.accept) deps.announce?.({ kind: "accepted", ownerId: contact.userId, personId: personKey(contact), what: "reminders" });
   return { status };
 }
 
@@ -431,7 +435,7 @@ async function stopAddress(deps: ServiceDeps, hash: string, source: "whatsapp" |
   const ids = rows.map((c) => c.id);
   if (ids.length === 0) return { stopped: 0 };
   const now = deps.now();
-  await deps.store.setContactStatus(ids, "STOPPED", null);
+  await deps.store.setContactStatus(ids, "STOPPED", { consentAt: null, answeredAt: now });
   // Ce proche a un compte et voit ces services : ils ne l'alertent plus non plus par son compte.
   await muteSharedServices(deps, rows);
   await track(deps.analytics, "contact.stopped", {}, { source, now });

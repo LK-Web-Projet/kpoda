@@ -40,7 +40,7 @@ function setup(respond: () => Response | Promise<Response>, appUrl = "https://kp
     calls.push({ url, init });
     return respond();
   }) as unknown as typeof fetch;
-  return { calls, transport: createPushTransport({ keys: async () => keys, appUrl, fetch: fake }) };
+  return { calls, transport: createPushTransport({ keys: async () => keys, appUrl, fetch: fake, retryAfterMs: 0 }) };
 }
 
 describe("remise d'une notification", () => {
@@ -72,6 +72,26 @@ describe("remise d'une notification", () => {
     }
     const down = setup(() => Promise.reject(new TypeError(`fetch failed ${device.endpoint}`)));
     await expect(down.transport.send(device, message, 60)).rejects.toThrow(/^service de notification injoignable$/);
+  });
+
+  it("refus passager : un second essai, un seul ; refus définitif ou délai dépassé : aucun", async () => {
+    const answers = (...list: Array<number | Error>) =>
+      setup(() => {
+        const next = list.shift()!;
+        return typeof next === "number" ? new Response(null, { status: next }) : Promise.reject(next);
+      });
+    for (const first of [503, 429, new TypeError("fetch failed")]) {
+      const t = answers(first, 201);
+      expect(await t.transport.send(device, message, 60)).toBe("sent");
+      expect(t.calls).toHaveLength(2);
+    }
+    const twice = answers(503, 503, 201);
+    await expect(twice.transport.send(device, message, 60)).rejects.toThrow("refus HTTP 503");
+    const late = answers(new DOMException("trop long", "TimeoutError"), 201);
+    await expect(late.transport.send(device, message, 60)).rejects.toThrow("injoignable");
+    const refused = answers(403, 201);
+    await expect(refused.transport.send(device, message, 60)).rejects.toThrow("refus HTTP 403");
+    expect([twice, late, refused].map((t) => t.calls.length)).toEqual([2, 1, 1]);
   });
 });
 

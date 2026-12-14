@@ -108,7 +108,7 @@ Un client inscrit par le web reçoit un message d'accueil WhatsApp qui lui prés
 | D15 | **Connexion par Google, par code email (6 chiffres) ou par WhatsApp**, avec des **sessions maison** et la bibliothèque **Arctic** pour Google | Chacun choisit ce qu'il connaît, sans mot de passe. Sessions maison plutôt qu'une solution toute faite : un client inscrit par WhatsApp peut n'avoir aucun email, les jetons sont hachés en base, et la vérification par message au bot est de toute façon spécifique. Le numéro WhatsApp vérifié reste nécessaire pour les rappels |
 | D16 | **Partage des services avec les proches** (2026-12-13) : services choisis pour chaque proche, puis lecture seule dans son propre compte, après son accord | Un proche n'a pas à recevoir toutes les factures. Lecture seule, sans « J'ai payé » : ce bouton règle la facture pour tous ceux qui suivent le compteur. Une seule liste pour les rappels et la lecture. Détail : [pipeline.md](pipeline.md), étape 9 bis |
 | D18 | **Partage dans les deux sens** (2026-12-14) : qui partage avec moi apparaît dans mes proches, et je peux partager en retour d'un bouton ; jamais d'office | Accepter de voir les factures de quelqu'un ne veut pas dire lui montrer les siennes. Le lien se voit des deux côtés, les factures seulement avec l'accord de chacun. Détail : [pipeline.md](pipeline.md), étape 9 bis, partie 3 |
-| D17 | **Notifications dans l'application** (2026-12-13) : cloche, puis notifications sur le téléphone, en plus de l'email et de WhatsApp ; réveil par la base hébergée en attendant le worker | Être prévenu ne doit dépendre ni d'un seul canal ni d'un seul serveur. La cloche lit les événements des échéances au lieu de les recopier : toujours à jour, et un service retiré en disparaît. Texte discret sur l'écran verrouillé, car un téléphone se voit. Détail : [pipeline.md](pipeline.md), étape 9 quater |
+| D17 | **Notifications dans l'application** (2026-12-13) : cloche, puis notifications sur le téléphone, en plus de l'email et de WhatsApp ; réveil par la base hébergée en attendant le worker | Être prévenu ne doit dépendre ni d'un seul canal ni d'un seul serveur. La cloche lit les événements des échéances au lieu de les recopier : toujours à jour, et un service retiré en disparaît. Entre personnes (partage, ajout, réponse du service client), la notification part de l'action elle-même ; un refus ou un départ reste dans la cloche. Texte discret sur l'écran verrouillé, car un téléphone se voit. Détail : [pipeline.md](pipeline.md), étape 9 quater |
 
 ---
 
@@ -1351,7 +1351,7 @@ Un message part seulement si le type est activé dans les Réglages **et** la ca
 | **Service** (ex. SONEB – Maison Calavi) | État actuel (`display` du fournisseur), échéances en cours, **statistiques sur 12 mois** (total, moyenne, paiements à temps, plus haute / plus basse) avec [Voir toutes les statistiques], **historique**, [Actualiser] [Payer] |
 | **Mes dépenses** (`/depenses`) | Filtres : un service ou tous, période (3, 6, 12 mois, année en cours). Dépenses de la période et reste à payer, moyenne par mois et tendance par rapport à la période d'avant, facture la plus haute / la plus basse, paiements à temps, graphique mois par mois (avec détail), répartition par service. Accès depuis l'accueil et depuis chaque service |
 | **Échéance** | Montant, solde, période, dates, chronologie des événements, [J'ai payé] pour une échéance manuelle |
-| **Notifications** (`/notifications`, cloche en haut à droite) | 30 derniers jours, par jour : une ligne par facture selon son état du jour, partages avec les proches ; la pastille s'efface à l'ouverture |
+| **Notifications** (`/notifications`, cloche en haut à droite) | 30 derniers jours, par jour : une ligne par facture selon son état du jour, partages et réponses des proches, réponses du service client ; la pastille s'efface à l'ouverture |
 | **Destinataires** | Ajouter (invitation WhatsApp), services reçus (tous, ou choisis), statut (en attente / actif / refusé), retirer |
 | **Réglages** (`/parametres`) | Une liste de rubriques, avec l'état de chacune (« Par email, à 8 h ») : Mon profil, Rappels, Notifications, Mes proches, Apparence, Installer Kpoda, Sécurité, Mes données, Aide ; puis « Se déconnecter » |
 | **Réglages → Mon profil** | Prénom, nom, commune, foyer ; email et numéro WhatsApp (ajouter, changer) |
@@ -1651,7 +1651,7 @@ L'ordre de réalisation complet, étape par étape, avec le critère « **Fini q
 | 9 | Back-office et service client | À faire |
 | 9 bis | Partage des services avec les proches | Code fait (2026-12-13) ; envois en attente du worker en ligne |
 | 9 ter | Application installable (PWA) | Code fait (2026-12-13) ; essai sur de vrais téléphones et logo à faire |
-| 9 quater | Notifications dans l'application | Cloche, réveil automatique et téléphone : code fait (2026-12-13) ; réveil à activer en ligne, essai sur de vrais téléphones |
+| 9 quater | Notifications dans l'application | Cloche, réveil automatique, téléphone et notifications immédiates entre personnes : code fait (2026-12-14) ; réveil à activer en ligne, essai sur de vrais téléphones |
 | 10 | Données (consentements, analytics, Metabase) | Code fait (2026-12-14) ; Metabase à installer avec le serveur |
 | 11 | Mise en production | À faire |
 | 12 | Bêta puis lancement | À faire |

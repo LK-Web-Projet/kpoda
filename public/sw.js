@@ -6,7 +6,8 @@
  * Il ne touche qu'à l'ouverture des pages ; le reste (données, formulaires, images) passe sans lui.
  *
  * Il affiche aussi les notifications, même Kpoda fermé : le texte arrive déjà prêt du serveur
- * (src/core/push), discret par défaut, et n'est pas gardé ici.
+ * (src/core/push), discret par défaut, et n'est pas gardé ici. Les pages de Kpoda déjà ouvertes sont averties
+ * d'une nouvelle, sans son contenu : leur cloche se met à jour seule.
  *
  * Après une modification de hors-ligne.html : changer le numéro de version ci-dessous.
  */
@@ -57,14 +58,20 @@ self.addEventListener("push", (event) => {
   }
   // Toujours afficher quelque chose : un navigateur coupe les notifications d'un site qui reste muet.
   event.waitUntil(
-    self.registration.showNotification(message.title || "Kpoda", {
-      body: message.body || "Du nouveau dans vos factures.",
-      icon: "/icones/icone-192.png",
-      badge: "/icones/badge-96.png",
-      lang: "fr",
-      tag: message.tag || "kpoda",
-      data: { path: message.path },
-    }),
+    (async () => {
+      await self.registration.showNotification(message.title || "Kpoda", {
+        body: message.body || "Du nouveau dans vos factures.",
+        icon: "/icones/icone-192.png",
+        badge: "/icones/badge-96.png",
+        lang: "fr",
+        tag: message.tag || "kpoda",
+        // Sans cela, un message de même marque remplace l'ancien EN SILENCE : ni fenêtre, ni son, ni vibration.
+        renotify: true,
+        vibrate: [200, 100, 200],
+        data: { path: message.path },
+      });
+      for (const client of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) client.postMessage({ type: "kpoda-nouvelle" });
+    })(),
   );
 });
 

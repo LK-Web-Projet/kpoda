@@ -47,19 +47,25 @@ export async function contactHashesOf(deps: ServiceDeps, userId: string): Promis
   ];
 }
 
-/** Partages proposés à cette personne, et pas encore répondus. */
-async function findOffers(deps: ServiceDeps, userId: string): Promise<Offer[]> {
+/** Les fiches où d'autres l'ont mise dans leurs proches : clé du proche → ses lignes. */
+async function findMentions(deps: ServiceDeps, userId: string): Promise<Map<string, ContactRecord[]>> {
   const matching = new Map<string, ContactRecord[]>();
   for (const hash of await contactHashesOf(deps, userId)) {
     for (const row of await deps.store.listContactsByAddress(hash)) {
       // Refusé ou STOP : cette personne ne veut rien recevoir de ce côté, on ne la sollicite pas.
-      if (row.userId === userId || !row.appAccess || (row.status !== "PENDING" && row.status !== "ACTIVE")) continue;
+      if (row.userId === userId || (row.status !== "PENDING" && row.status !== "ACTIVE")) continue;
       matching.set(personKey(row), [...(matching.get(personKey(row)) ?? []), row]);
     }
   }
+  return matching;
+}
+
+/** Partages proposés à cette personne, et pas encore répondus. */
+async function findOffers(deps: ServiceDeps, userId: string, mentions?: ReadonlyMap<string, readonly ContactRecord[]>): Promise<Offer[]> {
   const offers: Offer[] = [];
-  for (const [id, rows] of matching) {
+  for (const [id, rows] of mentions ?? (await findMentions(deps, userId))) {
     const first = rows[0]!;
+    if (!first.appAccess) continue;
     if ((await deps.store.listSharesGiven(first.userId)).some((s) => s.contactId === id)) continue;
     const services = (await deps.store.listFollows(first.userId)).filter((f) => contactReceives(first, f.id)).length;
     if (services === 0) continue;
@@ -70,6 +76,25 @@ async function findOffers(deps: ServiceDeps, userId: string): Promise<Offer[]> {
 
 export async function listShareOffers(deps: ServiceDeps, input: { userId: string }): Promise<ShareOffer[]> {
   return (await findOffers(deps, input.userId)).map(({ id, ownerName, services }) => ({ id, ownerName, services }));
+}
+
+/** Quelqu'un l'a ajoutée à ses proches, sans partage à accepter : elle recevra seulement ses rappels. */
+export type AddedBy = { readonly id: string; readonly ownerName: string | null; readonly at: Date };
+
+/** Pour la cloche : partages proposés, et ajouts comme proche depuis `since` (en une seule lecture des fiches). */
+export async function listMentions(deps: ServiceDeps, input: { userId: string; since: Date }): Promise<{ readonly offers: readonly ShareOffer[]; readonly added: readonly AddedBy[] }> {
+  const mentions = await findMentions(deps, input.userId);
+  const offers = (await findOffers(deps, input.userId, mentions)).map(({ id, ownerName, services }) => ({ id, ownerName, services }));
+  const added: AddedBy[] = [];
+  for (const [id, rows] of mentions) {
+    const at = rows.reduce((first, r) => (r.createdAt < first ? r.createdAt : first), rows[0]!.createdAt);
+    const ownerId = rows[0]!.userId;
+    if (at < input.since || offers.some((o) => o.id === id)) continue;
+    // Partage accepté, refusé ou quitté : la personne a déjà répondu, rien à lui apprendre.
+    if ((await deps.store.listSharesGiven(ownerId)).some((s) => s.contactId === id)) continue;
+    added.push({ id, ownerName: await deps.store.displayNameOf(ownerId), at });
+  }
+  return { offers, added };
 }
 
 /** Partages acceptés : de qui cette personne voit les services. */
@@ -132,7 +157,7 @@ export async function answerShareOffer(
   if (input.accept) {
     // Son adresse est vérifiée et il vient d'accepter : pas besoin de lui envoyer encore l'invitation.
     const pending = offer.rows.filter((r) => r.status === "PENDING").map((r) => r.id);
-    if (pending.length > 0) await deps.store.setContactStatus(pending, "ACTIVE", now);
+    if (pending.length > 0) await deps.store.setContactStatus(pending, "ACTIVE", { consentAt: now, answeredAt: null });
     await reconcileViewer(deps, input.userId);
   }
   await recordAudit(deps.audit, {
@@ -148,6 +173,7 @@ export async function answerShareOffer(
     { via: input.via, accepted: input.accept, services: offer.services },
     { source: input.via, userId: input.userId, now },
   );
+  if (input.accept) deps.announce?.({ kind: "accepted", ownerId: offer.ownerId, personId: offer.id, what: "share" });
   return { accepted: input.accept, ownerName: offer.ownerName, services: offer.services, shareId };
 }
 

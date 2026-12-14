@@ -5,17 +5,18 @@
  * - Rien n'est recopié : la liste est lue dans les événements des échéances (DueEvent). Elle marche donc sans
  *   aucun envoi (email, WhatsApp), et un service retiré en disparaît aussitôt.
  * - Une échéance = une ligne : son événement le plus récent encore vrai. Réglée, ses rappels disparaissent.
+ * - Entre personnes : partages proposés, réponses de ses proches, ajout comme proche, réponse du service client.
+ *   Lus eux aussi là où ils sont, sans copie.
  * - Mêmes choix que pour les messages : types décochés dans Réglages, service coupé, cases du service.
  * - « Nouveau » : arrivé depuis la dernière ouverture (User.inboxSeenAt).
  */
-import type { DueNews, FollowRecord, ServiceDeps } from "./types";
+import { type DueNews, type FollowRecord, personKey, type ServiceDeps } from "./types";
 import { calendarDaysFrom, DUE_DATE_PENDING, formatDueHint, formatFcfa, formatFullDate } from "../format";
 import { followSwitchFor, isNewsFor, isStillTrue, preferenceFor } from "../notifications/compose";
 import type { NotificationType } from "../profile";
 import type { ProviderCategory } from "../providers/contract";
-import { listContacts } from "./contacts";
 import { serviceName } from "./services";
-import { listShareOffers, sharedByLabel } from "./sharing";
+import { listMentions, sharedByLabel } from "./sharing";
 import { loadAccount } from "./sync";
 
 export const INBOX_DAYS = 30;
@@ -37,7 +38,7 @@ export type InboxItem = {
   /** null : attend une réponse (partage proposé), sans date. */
   readonly at: Date | null;
   readonly unread: boolean;
-  readonly target: { readonly kind: "due"; readonly dueId: string } | { readonly kind: "offer" } | { readonly kind: "contacts" };
+  readonly target: { readonly kind: "due"; readonly dueId: string } | { readonly kind: "offer" | "contacts" | "support" | "none" };
   readonly service: { readonly category: ProviderCategory; readonly providerCode: string } | null;
 };
 
@@ -60,14 +61,16 @@ const isOwnDoing = (news: DueNews, follow: FollowRecord) => news.type === "settl
 
 async function collect(deps: ServiceDeps, { userId, preferences }: Input) {
   const now = deps.now();
-  const [own, shared, seenAt, offers, answers] = await Promise.all([
+  const since = new Date(now.getTime() - INBOX_DAYS * DAY_MS);
+  const [own, shared, seenAt, { offers, added }, answers, contacts, replies] = await Promise.all([
     deps.store.listFollows(userId),
     deps.store.listSharedFollows(userId),
     deps.store.inboxSeenAt(userId),
-    listShareOffers(deps, { userId }),
+    listMentions(deps, { userId, since }),
     deps.store.listSharesGiven(userId),
+    deps.store.listContacts(userId),
+    deps.store.listSupportReplies(userId, since),
   ]);
-  const since = new Date(now.getTime() - INBOX_DAYS * DAY_MS);
   const follows = new Map([...own, ...shared].map((f) => [f.serviceAccountId, f]));
   const isNew = (at: Date) => seenAt === null || at > seenAt;
 
@@ -84,14 +87,34 @@ async function collect(deps: ServiceDeps, { userId, preferences }: Input) {
     told.add(news.due.id);
     dues.push({ news, follow, unread: isNew(news.occurredAt) });
   }
-  const shares = answers.filter((s) => s.answeredAt >= since).map((share) => ({ share, unread: isNew(share.answeredAt) }));
-  return { now, dues, shares, offers };
+
+  const person = (id: string, at: Date, title: string, about: Pick<InboxItem, "text" | "tone">, target: "contacts" | "support" | "none"): InboxItem => ({
+    id,
+    title,
+    ...about,
+    note: null,
+    at,
+    unread: isNew(at),
+    target: { kind: target },
+    service: null,
+  });
+  const labelOf = (personId: string) => contacts.find((c) => personKey(c) === personId && c.label)?.label ?? "Votre proche";
+  const people = [
+    ...answers.filter((s) => s.answeredAt >= since).map((s) => person(`partage-${s.id}`, s.answeredAt, labelOf(s.contactId), ANSWERS[s.status], "contacts")),
+    ...contacts.flatMap((c) => {
+      const about = c.status === "PENDING" ? null : REMINDER_ANSWERS[c.status];
+      return about && c.answeredAt && c.answeredAt >= since ? [person(`proche-${c.id}`, c.answeredAt, labelOf(personKey(c)), about, "contacts")] : [];
+    }),
+    ...added.map((a) => person(`ajout-${a.id}`, a.at, a.ownerName ?? "Quelqu'un", ADDED, "none")),
+    ...replies.map((r) => person(`aide-${r.ticketId}`, r.at, "Service client", { text: `A répondu à votre demande${r.subject ? ` : ${r.subject}` : ""}`, tone: "info" }, "support")),
+  ];
+  return { now, dues, people, offers };
 }
 
 /** Pastille de la cloche : `unread` s'efface à l'ouverture de la liste, `waiting` (partages proposés) à la réponse. */
 export async function countNews(deps: ServiceDeps, input: Input): Promise<{ readonly unread: number; readonly waiting: number; readonly now: Date }> {
-  const { now, dues, shares, offers } = await collect(deps, input);
-  return { unread: dues.filter((d) => d.unread).length + shares.filter((s) => s.unread).length, waiting: offers.length, now };
+  const { now, dues, people, offers } = await collect(deps, input);
+  return { unread: dues.filter((d) => d.unread).length + people.filter((p) => p.unread).length, waiting: offers.length, now };
 }
 
 /** Phrase et couleur d'une nouvelle, selon la date d'AUJOURD'HUI (un rappel d'hier dit « en retard » s'il l'est). */
@@ -138,10 +161,18 @@ const ANSWERS = {
   left: { text: "A quitté le partage : ne voit plus vos services", tone: "info" },
 } as const;
 
+/** Réponse d'un proche à propos des messages de rappel (bouton ou STOP sur WhatsApp, lien de l'email). */
+const REMINDER_ANSWERS = {
+  ACTIVE: { text: "A accepté de recevoir vos rappels", tone: "ok" },
+  DECLINED: { text: "Ne souhaite pas recevoir vos rappels", tone: "info" },
+  STOPPED: { text: "Ne souhaite plus recevoir vos rappels", tone: "info" },
+} as const;
+
+const ADDED = { text: "Vous a ajouté à ses proches, pour vous envoyer ses rappels de factures", tone: "info" } as const;
+
 /** Liste de la page « Notifications » : ce qui attend une réponse, puis du plus récent au plus ancien. */
 export async function listInbox(deps: ServiceDeps, input: Input): Promise<{ readonly items: readonly InboxItem[]; readonly now: Date }> {
-  const { now, dues, shares, offers } = await collect(deps, input);
-  const people = shares.length > 0 ? await listContacts(deps, { userId: input.userId }) : [];
+  const { now, dues, people, offers } = await collect(deps, input);
 
   const pending = offers.map(
     (o): InboxItem => ({
@@ -153,18 +184,6 @@ export async function listInbox(deps: ServiceDeps, input: Input): Promise<{ read
       at: null,
       unread: true,
       target: { kind: "offer" },
-      service: null,
-    }),
-  );
-  const answered = shares.map(
-    ({ share, unread }): InboxItem => ({
-      id: `partage-${share.id}`,
-      ...ANSWERS[share.status],
-      title: people.find((p) => p.id === share.contactId)?.label ?? "Votre proche",
-      note: null,
-      at: share.answeredAt,
-      unread,
-      target: { kind: "contacts" },
       service: null,
     }),
   );
@@ -189,7 +208,7 @@ export async function listInbox(deps: ServiceDeps, input: Input): Promise<{ read
     ];
   });
   // Arrivées à la même vérification : ce qui reste à payer passe avant ce qui est réglé.
-  const dated = [...answered, ...bills]
+  const dated = [...people, ...bills]
     .sort((a, b) => b.at!.getTime() - a.at!.getTime() || Number(a.tone === "ok") - Number(b.tone === "ok"))
     .slice(0, INBOX_MAX);
   return { items: [...pending, ...dated], now };

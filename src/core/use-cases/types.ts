@@ -122,6 +122,8 @@ export type ContactRecord = {
   readonly label: string | null;
   readonly status: ContactStatus;
   readonly consentAt: Date | null;
+  /** Sa réponse à lui : invitation WhatsApp acceptée ou refusée, STOP, « Ne plus recevoir ». null : aucune. */
+  readonly answeredAt: Date | null;
   readonly createdAt: Date;
   /** Peut aussi voir ces services dans son propre compte, après son accord. */
   readonly appAccess: boolean;
@@ -190,6 +192,19 @@ export type DueNews = {
   };
 };
 
+export type SupportReplyNews = { readonly ticketId: string; readonly subject: string | null; readonly at: Date };
+
+/**
+ * Ce qu'une personne vient de faire et qui en concerne une autre, sur le site ou dans le bot
+ * (src/core/notifications/alerts.ts décide qui prévenir, et comment).
+ */
+export type PersonNews =
+  /** Proche ajouté (`added`), ou accès dans l'app ouvert. personId = personKey. */
+  | { readonly kind: "contact"; readonly ownerId: string; readonly personId: string; readonly added: boolean }
+  /** Le proche a accepté le partage dans son compte, ou les rappels sur WhatsApp. */
+  | { readonly kind: "accepted"; readonly ownerId: string; readonly personId: string; readonly what: "share" | "reminders" }
+  | { readonly kind: "support_reply"; readonly userId: string; readonly ticketId: string };
+
 export type PaymentLinkRecord = {
   /** Empreinte du jeton : le jeton lui-même n'est jamais stocké. */
   readonly tokenHash: string;
@@ -237,6 +252,8 @@ export interface ServiceStore {
   /** Email et numéro VÉRIFIÉS de la personne, en clair. */
   verifiedAddresses(userId: string): Promise<{ readonly email: string | null; readonly phone: string | null }>;
   displayNameOf(userId: string): Promise<string | null>;
+  /** Compte ACTIF dont c'est l'email ou le numéro vérifié. */
+  findUserIdByAddress(channel: ContactChannel, address: string): Promise<string | null>;
   listSharesGiven(ownerId: string): Promise<ShareRecord[]>;
   /** Du plus ancien au plus récent. */
   listSharesReceived(viewerId: string): Promise<ShareRecord[]>;
@@ -268,6 +285,8 @@ export interface ServiceStore {
   inboxSeenAt(userId: string): Promise<Date | null>;
   /** N'avance que vers l'avant. */
   markInboxSeen(userId: string, at: Date): Promise<void>;
+  /** Dernière réponse du service client à chacune de ses demandes, depuis `since`. */
+  listSupportReplies(userId: string, since: Date): Promise<SupportReplyNews[]>;
   /**
    * Applique un résultat de moteur EN UNE TRANSACTION : créations, mises à jour, événements
    * (un événement dont la dedupeKey existe déjà est ignoré), et en même temps la mise à jour
@@ -308,7 +327,8 @@ export interface ServiceStore {
   setContactAccess(ids: readonly string[], appAccess: boolean): Promise<void>;
   /** Toutes les lignes adressées à ce numéro ou à cette adresse (tous comptes confondus ; l'empreinte dépend du moyen). */
   listContactsByAddress(addressHash: string): Promise<ContactRecord[]>;
-  setContactStatus(ids: readonly string[], status: ContactStatus, consentAt: Date | null): Promise<void>;
+  /** `answeredAt` : date de la réponse du proche ; null quand le changement ne vient pas d'une réponse de sa part. */
+  setContactStatus(ids: readonly string[], status: ContactStatus, dates: { consentAt: Date | null; answeredAt: Date | null }): Promise<void>;
   deleteContact(id: string): Promise<void>;
 }
 
@@ -338,6 +358,8 @@ export type ServiceDeps = {
   /** Registre des fournisseurs (remplaçable dans les tests). */
   readonly findProvider: (code: string) => ProviderDefinition | undefined;
   readonly now: () => Date;
+  /** Prévient tout de suite la personne concernée. Ne bloque ni ne fait jamais échouer l'action. Absent : personne. */
+  readonly announce?: (news: PersonNews) => void;
   readonly limits?: ServiceLimits;
   /** Réglage du disjoncteur « réglée » (back-office) ; absent : valeurs par défaut. */
   readonly breakerRule?: (providerCode: string) => Promise<{

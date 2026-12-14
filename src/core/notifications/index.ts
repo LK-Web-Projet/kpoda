@@ -7,3 +7,4 @@ export * from "./templates";
 export * from "./tracking";
 export * from "./on-demand";
 export * from "./summary-report";
+export * from "./alerts";

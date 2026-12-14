@@ -143,6 +143,8 @@ export type SupportDeps = {
   readonly audit: AuditStore;
   readonly analytics: Tracker;
   readonly now?: () => Date;
+  /** Réponse partie : prévient tout de suite la personne sur ses appareils. Absent : personne. */
+  readonly announce?: (news: { kind: "support_reply"; userId: string; ticketId: string }) => void;
 };
 
 export const supportNow = (deps: Pick<SupportDeps, "now">): Date => deps.now?.() ?? new Date();

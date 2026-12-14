@@ -17,6 +17,7 @@ import { prismaAuditStore, prismaRateLimitStore } from "@/lib/stores/security";
 import { breakerResetAt } from "@/lib/stores/ops";
 import { prismaProfileStore } from "@/lib/stores/profile";
 import { prismaAnalyticsStore, prismaServiceStore } from "@/lib/stores/services";
+import { announce } from "@/server/notifications/announce";
 import { currentSettings } from "@/server/ops/settings";
 
 const log = logger.child({ module: "services" });
@@ -60,6 +61,7 @@ export function serviceDeps(): ServiceDeps {
       providerContext: (code) => http.forProvider(code),
       findProvider,
       now: () => new Date(),
+      announce,
       allowedCallingCodes: getConfig().allowedCallingCodes,
       async breakerRule(code) {
         const settings = await currentSettings();
