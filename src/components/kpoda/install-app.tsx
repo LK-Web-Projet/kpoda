@@ -166,7 +166,7 @@ export function InstallSettings() {
   return (
     <section aria-labelledby="application" className="flex flex-col gap-3 rounded-card bg-card p-4 ring-1 ring-border">
       <h2 id="application" className="font-heading text-lg font-bold">
-        Application Kpoda
+        Sur cet appareil
       </h2>
       {mode === "installed" ? (
         <p className="flex items-center gap-2 text-base">

@@ -37,9 +37,33 @@
 
 ## Journal
 
+### 2026-12-14 · Réglages : une rubrique par sujet
+**Type** : Design · Fonctionnalité · Correction
+**Commit** : non commité
+
+**Quoi** : la longue page Réglages devient une liste de rubriques, chacune sur sa page (cadre commun : `src/components/kpoda/settings-page.tsx`).
+- **Mon compte** : Mon profil (identité, email, numéro WhatsApp).
+- **Mes messages** : Rappels (où, jour, heure, types de messages), Notifications (sur cet appareil), Mes proches.
+- **Application** : Apparence, Installer Kpoda.
+- **Sécurité et données** : Sécurité (« Mes appareils »), Mes données.
+- **Besoin d'aide** : Aide. Puis « Se déconnecter ».
+- Chaque ligne dit où on en est : « Par email, à 8 h », « 2 appareils connectés », et en orange « Vous ne recevez aucun rappel pour le moment ».
+- Liens de l'accueil, de la cloche, des emails et de l'aide : ils mènent à la bonne rubrique. L'ancienne adresse `/parametres/appareils` mène à Sécurité.
+
+**Pourquoi** : tout était sur une seule page, difficile à parcourir. Même présentation que la maquette iPhone, sur tous les appareils.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Email décoché pendant la pause de WhatsApp : « Choix enregistrés », sans prévenir qu'aucun rappel ne partira | La vérification regardait les cases cochées, pas les moyens vraiment disponibles | Même règle que l'envoi (`effectiveChannels`) |
+
+**Vérifié** : vraie application dans Chrome : chaque rubrique en 390 px, la liste en 320 px et sur grand écran, en clair et en sombre ; formulaires, thème et déconnexion d'un autre appareil.
+
+---
+
 ### 2026-12-14 · iPhone : barre du bas en verre
 **Type** : Design · Fonctionnalité
-**Commit** : non commité
+**Commit** : `480f220` – add!liquide glass stype pour iphone  iPhone : barre du bas en verre
 
 **Quoi** : sur iPhone, la barre du bas flotte au-dessus du trait d'accueil et laisse passer les couleurs floutées.
 - Quatre onglets (icône + mot) dans une capsule, « + » seul dans un rond de 56 px à droite (nom « Ajouter un service » pour les lecteurs d'écran). Une pastille glisse vers l'onglet touché (`src/components/kpoda/app-nav.tsx`).
@@ -64,7 +88,7 @@
 
 ### 2026-12-13 · CI : correction du contrôle Semgrep
 **Type** : Correction · Sécurité
-**Commit** : non commité
+**Commit** : `480f220` (avec la barre en verre)
 
 **Quoi** : dans `tests/lib/push-transport.test.ts`, le déchiffrement de contrôle précise maintenant la longueur du sceau (`authTagLength: 16`).
 **Pourquoi** : le contrôle Semgrep échouait sur la pull request et sur `main` ; les trois autres contrôles étaient au vert.

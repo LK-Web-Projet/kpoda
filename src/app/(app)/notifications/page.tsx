@@ -21,7 +21,7 @@ export default function Page() {
       <div className="flex items-center justify-between gap-3">
         <h1 className="font-heading text-2xl font-bold">Notifications</h1>
         <Link
-          href="/parametres"
+          href="/parametres/rappels"
           className="inline-flex min-h-12 items-center gap-2 text-base font-semibold text-primary underline-offset-4 hover:underline"
         >
           <Settings aria-hidden className="size-5" />

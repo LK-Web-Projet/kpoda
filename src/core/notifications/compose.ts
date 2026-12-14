@@ -199,7 +199,7 @@ export function userMessage(input: {
   const parts = [input.displayName ? `Bonjour ${input.displayName} 👋` : "Bonjour 👋"];
   if (input.summary) parts.push(summaryText(input.summary, input.now, timeZone));
   if (input.lines.length > 0) parts.push(linesText(input.lines, input.now, timeZone, input.appUrl).join("\n\n"));
-  parts.push(`Vos factures : ${input.appUrl}/accueil\nChoisir vos messages : ${input.appUrl}/parametres`);
+  parts.push(`Vos factures : ${input.appUrl}/accueil\nChoisir vos messages : ${input.appUrl}/parametres/rappels`);
   return parts.join("\n\n");
 }
 

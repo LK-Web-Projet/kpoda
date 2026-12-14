@@ -70,7 +70,7 @@ const postpone = () => {
   changed();
 };
 
-const REFUSED = "Vous avez refusé les notifications. Vous pourrez changer d'avis dans Réglages.";
+const REFUSED = "Vous avez refusé les notifications. Vous pourrez changer d'avis dans Réglages, « Notifications ».";
 const messageOf = (error: unknown) => (error instanceof PushDeviceError ? error.message : "Activation impossible. Vérifiez votre connexion, puis réessayez.");
 
 /** Abonne l'appareil et l'enregistre ; l'accord du navigateur est déjà donné. */

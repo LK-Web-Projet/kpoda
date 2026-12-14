@@ -21,6 +21,8 @@ const host = publicHost();
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // Ancienne adresse de « Mes appareils », maintenant dans Réglages → Sécurité.
+  redirects: async () => [{ source: "/parametres/appareils", destination: "/parametres/securite", permanent: false }],
   ...(host ? { allowedDevOrigins: [host], experimental: { serverActions: { allowedOrigins: [host] } } } : {}),
   turbopack: {
     rules: {

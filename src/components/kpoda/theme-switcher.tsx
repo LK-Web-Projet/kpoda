@@ -16,13 +16,13 @@ const OPTIONS: { value: ThemePreference; label: string; hint: string; icon: Luci
   { value: "dark", label: "Sombre", hint: "Fond nuit", icon: Moon },
 ];
 
-export function ThemeSwitcher({ className }: { className?: string }) {
+export function ThemeSwitcher({ legend = "Apparence", className }: { legend?: string; className?: string }) {
   const [preference, setPreference] = useThemePreference();
   const name = useId();
 
   return (
     <fieldset className={cn("flex flex-col gap-3", className)}>
-      <legend className="mb-1 font-heading text-lg font-bold">Apparence</legend>
+      <legend className="mb-1 font-heading text-lg font-bold">{legend}</legend>
       <div className="grid grid-cols-3 gap-2">
         {OPTIONS.map(({ value, label, hint, icon: Icon }) => (
           <label

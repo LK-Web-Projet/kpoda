@@ -1,8 +1,7 @@
-import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { EmailChange } from "@/components/kpoda/email-change";
+import { SettingsPage } from "@/components/kpoda/settings-page";
 import { Skeleton } from "@/components/ui/skeleton";
 import { maskEmail } from "@/core/auth";
 import { getProfile } from "@/core/profile";
@@ -14,21 +13,15 @@ export const metadata: Metadata = { title: "Mon adresse email" };
 /** Ajouter ou changer son adresse email (Mon profil) : un code est envoyé à la nouvelle adresse. */
 export default function Page() {
   return (
-    <div className="flex flex-col gap-6 py-2">
-      <Link href="/parametres" className="inline-flex min-h-12 items-center gap-2 self-start text-base font-semibold text-primary underline-offset-4 hover:underline">
-        <ArrowLeft aria-hidden className="size-5" />
-        Réglages
-      </Link>
-      <header className="flex flex-col gap-2">
-        <h1 className="font-heading text-3xl font-bold">Mon adresse email</h1>
-        <p className="text-base text-muted-foreground">
-          Pour recevoir vos rappels par email et vous connecter avec un code. Nous vérifions l&apos;adresse avec un code à 6 chiffres.
-        </p>
-      </header>
+    <SettingsPage
+      title="Mon adresse email"
+      intro="Pour recevoir vos rappels par email et vous connecter avec un code. Nous vérifions l'adresse avec un code à 6 chiffres."
+      back={{ href: "/parametres/profil", label: "Mon profil" }}
+    >
       <Suspense fallback={<Skeleton className="h-40 w-full rounded-card" />}>
         <Current />
       </Suspense>
-    </div>
+    </SettingsPage>
   );
 }
 
@@ -43,7 +36,7 @@ async function Current() {
           l&apos;ancienne ne servira plus à vous connecter.
         </p>
       ) : null}
-      <EmailChange doneHref="/parametres" hasEmail={profile.email !== null} />
+      <EmailChange doneHref="/parametres/profil" hasEmail={profile.email !== null} />
     </>
   );
 }

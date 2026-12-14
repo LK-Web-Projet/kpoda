@@ -1,9 +1,10 @@
-import { ArrowLeft, Download, TriangleAlert } from "lucide-react";
+import { Download, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { FieldWithHelp } from "@/components/kpoda/field-with-help";
 import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
+import { SettingsPage } from "@/components/kpoda/settings-page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getConsents, OPTIONAL_PURPOSES, type OptionalPurpose } from "@/core/profile";
@@ -20,25 +21,22 @@ const check =
 /** Consentements par finalité, export, suppression du compte (documentation/donnees-et-ia.md). */
 export default function Page({ searchParams }: PageProps<"/parametres/donnees">) {
   return (
-    <div className="flex flex-col gap-6 py-2">
-      <Link href="/parametres" className="inline-flex min-h-12 items-center gap-2 self-start text-base font-semibold text-primary underline-offset-4 hover:underline">
-        <ArrowLeft aria-hidden className="size-5" />
-        Réglages
-      </Link>
-      <header className="flex flex-col gap-2">
-        <h1 className="font-heading text-3xl font-bold">Mes données</h1>
-        <p className="text-base text-muted-foreground">
+    <SettingsPage
+      title="Mes données"
+      intro={
+        <>
           Vos données vous appartiennent. Kpoda ne les vend jamais. Plus de détails dans la{" "}
           <Link href="/confidentialite" className="font-semibold text-primary underline underline-offset-4">
             politique de confidentialité
           </Link>
           .
-        </p>
-      </header>
+        </>
+      }
+    >
       <Suspense fallback={<Skeleton className="h-64 w-full rounded-card" />}>
         <Data searchParams={searchParams} />
       </Suspense>
-    </div>
+    </SettingsPage>
   );
 }
 

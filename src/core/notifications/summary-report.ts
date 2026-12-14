@@ -130,7 +130,7 @@ export async function buildSummaryReport(
     toPay: services.filter((s) => s.bills.length > 0),
     upToDate: services.filter((s) => s.bills.length === 0),
     homeUrl: `${base}/accueil`,
-    settingsUrl: `${base}/parametres`,
+    settingsUrl: `${base}/parametres/rappels`,
   };
 }
 
