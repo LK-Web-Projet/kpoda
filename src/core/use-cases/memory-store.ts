@@ -8,6 +8,7 @@ import {
   type AccountRecord,
   type ContactRecord,
   DuplicateFollowError,
+  DuplicateContactError,
   DuplicateShareError,
   type DueEventRecord,
   type DueNews,
@@ -371,6 +372,7 @@ export function createMemoryServiceStore(): MemoryServiceStore {
       return [...contacts.values()].find((c) => c.userId === userId && c.channel === channel && c.addressHash === addressHash) ?? null;
     },
     async createContact(data, now) {
+      if ([...contacts.values()].some((c) => c.userId === data.userId && c.channel === data.channel && c.addressHash === data.addressHash)) throw new DuplicateContactError(data.channel);
       const contact: ContactRecord = { id: nextId("con"), status: "PENDING", consentAt: null, createdAt: now, ...data };
       contacts.set(contact.id, contact);
       return contact;

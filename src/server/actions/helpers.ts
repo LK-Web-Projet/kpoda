@@ -10,6 +10,7 @@ import "server-only";
 import { unstable_rethrow } from "next/navigation";
 import { isDomainError } from "@/core/errors";
 import { enforce } from "@/core/security";
+import type { ServiceChoice } from "@/core/use-cases";
 import { logger } from "@/lib/logger";
 import { requireMember } from "@/server/auth/session";
 import { serviceDeps } from "@/server/services/deps";
@@ -48,6 +49,13 @@ export function toActionState(error: unknown, context: string): ActionState {
 export function text(formData: FormData, name: string, max = 200): string | undefined {
   const value = formData.get(name);
   return typeof value === "string" ? value.slice(0, max) : undefined;
+}
+
+/** Services à partager (ServiceChoice) : « Tous » (aussi quand le choix n'est pas affiché), ou les cases cochées ; null : identifiant mal formé. */
+export function servicesFrom(formData: FormData): ServiceChoice | null {
+  if (formData.get("services") !== "some") return "all";
+  const ids = formData.getAll("serviceId").slice(0, 100);
+  return ids.every((id): id is string => typeof id === "string" && /^[a-z0-9]{10,40}$/.test(id)) ? ids : null;
 }
 
 /** Identifiant interne (cuid) reçu d'un formulaire : forme stricte, sinon null. */

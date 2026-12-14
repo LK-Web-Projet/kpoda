@@ -97,6 +97,9 @@ export const BOT_COPY = {
   removeContactRow: "➖ Retirer un proche",
   menuRow: "🏠 Menu",
   contactGets: (what: string) => `🧾 Reçoit : ${what}`,
+  contactSharedWith: (what: string) => `🧾 Vous partagez : ${what}`,
+  contactByAccount: "par son compte Kpoda",
+  contactSharesToo: (services: number) => `🤝 Partage aussi ${services === 1 ? "1 service" : `${services} services`} avec vous`,
   contactSees: {
     accepted: "📱 Voit ces services dans son compte Kpoda",
     waiting: "📱 Peut les voir dans son compte Kpoda, s'il accepte",
@@ -118,8 +121,18 @@ export const BOT_COPY = {
   shareDeclined: "D'accord : vous ne verrez pas ces factures ici.",
   sharedTitle: (who: string | null) => `👥 *Partagé par ${who ?? "un proche"}* (lecture seule)`,
   receivedShares: (names: string) => `🤝 *Partagent leurs services avec vous* : ${names}`,
-  leaveShareRow: (who: string | null) => `🚪 Quitter : ${who ?? "un proche"}`,
-  leaveShareHint: "Ne plus voir ses services",
+  // Partager les siens en retour
+  receivedRow: (who: string | null) => `🤝 ${who ?? "Un proche"}`,
+  receivedHint: "Partage ses services avec vous",
+  receivedPerson: (who: string | null, services: number) =>
+    `🤝 *${who ?? "Un proche"}* partage ${services === 0 ? "ses services" : services === 1 ? "1 service" : `${services} services`} avec vous, en lecture seule.`,
+  leaveShareButton: "🚪 Quitter",
+  shareBackButton: "🤝 Partager aussi",
+  shareBackHint: "Vos services ne lui sont pas montrés. Pour les partager aussi, touchez « Partager aussi ».",
+  shareBackChoose: (who: string | null) =>
+    `🤝 *Partager aussi mes services avec ${who ?? "ce proche"}*\n\nTouchez « Tous mes services », ou un premier service : vous pourrez en ajouter d'autres juste après.\n\nCette personne choisira d'accepter ou non, et ne pourra que regarder.`,
+  shareBackDone: (who: string | null) => `C'est proposé ✅ *${who ?? "Votre proche"}* le verra dans son compte Kpoda et choisira d'accepter ou non.`,
+  shareBackFull: (max: number) => `Vous partagez déjà vos services avec ${max} proches, le maximum. Retirez-en un pour en ajouter un autre.`,
   confirmLeaveShare: (who: string | null) => `Ne plus voir les services partagés par *${who ?? "votre proche"}* ? Vous n'en recevrez plus les rappels non plus.`,
   confirmLeaveYes: "✅ Oui, quitter",
   shareLeft: "C'est fait : vous ne voyez plus ces services.",

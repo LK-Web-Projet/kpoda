@@ -12,6 +12,10 @@
  * UNE SEULE fonction crée et retire ces suivis : reconcileViewer. Elle recalcule ce que le proche doit
  * voir à partir des partages acceptés, et n'écrit que la différence ; l'appeler deux fois ne change
  * rien. Un service partagé n'est jamais repartagé : seuls les services À la personne comptent.
+ *
+ * DANS LES DEUX SENS : accepter ne partage rien en retour. La personne voit qui partage avec elle dans
+ * ses proches (listReceivedPeople) et peut partager les siens à son tour (contacts.ts, shareBack) :
+ * l'autre doit accepter aussi, et chacun arrête son côté sans couper l'autre.
  */
 import { track } from "../analytics";
 import { ConflictError, NotFoundError } from "../errors";
@@ -33,13 +37,20 @@ export type ShareOffer = {
 
 type Offer = ShareOffer & { readonly ownerId: string; readonly rows: readonly ContactRecord[] };
 
+/** Empreintes sous lesquelles cette personne peut être le proche de quelqu'un : adresses vérifiées, et son compte. */
+export async function contactHashesOf(deps: ServiceDeps, userId: string): Promise<string[]> {
+  const { email, phone } = await deps.store.verifiedAddresses(userId);
+  return [
+    ...(email ? [deps.crypto.index("contact:email", email)] : []),
+    ...(phone ? [deps.crypto.index("contact:whatsapp", phone)] : []),
+    deps.crypto.index("contact:account", userId),
+  ];
+}
+
 /** Partages proposés à cette personne, et pas encore répondus. */
 async function findOffers(deps: ServiceDeps, userId: string): Promise<Offer[]> {
-  const { email, phone } = await deps.store.verifiedAddresses(userId);
-  const hashes = [email ? deps.crypto.index("contact:email", email) : null, phone ? deps.crypto.index("contact:whatsapp", phone) : null];
   const matching = new Map<string, ContactRecord[]>();
-  for (const hash of hashes) {
-    if (!hash) continue;
+  for (const hash of await contactHashesOf(deps, userId)) {
     for (const row of await deps.store.listContactsByAddress(hash)) {
       // Refusé ou STOP : cette personne ne veut rien recevoir de ce côté, on ne la sollicite pas.
       if (row.userId === userId || !row.appAccess || (row.status !== "PENDING" && row.status !== "ACTIVE")) continue;
@@ -66,11 +77,44 @@ export async function listReceivedShares(deps: ServiceDeps, input: { userId: str
   return (await deps.store.listSharesReceived(input.userId)).filter((s) => s.status === "accepted").map(({ id, ownerName }) => ({ id, ownerName }));
 }
 
+/** Une personne qui partage ses services avec moi, pour la page Proches. */
+export type ReceivedPerson = {
+  readonly shareId: string;
+  readonly ownerId: string;
+  readonly ownerName: string | null;
+  readonly services: number;
+  /** Elle est aussi dans mes proches : clé de sa fiche (ContactView.id). null : je ne partage rien avec elle. */
+  readonly contactId: string | null;
+};
+
+export async function listReceivedPeople(deps: ServiceDeps, input: { userId: string }): Promise<ReceivedPerson[]> {
+  const received = (await deps.store.listSharesReceived(input.userId)).filter((s) => s.status === "accepted");
+  if (received.length === 0) return [];
+  const mine = await deps.store.listContacts(input.userId);
+  const given = await deps.store.listSharesGiven(input.userId);
+  const people = new Map<string, ReceivedPerson>();
+  for (const share of received) {
+    if (people.has(share.ownerId)) continue; // la même personne m'a ajouté deux fois (email, puis numéro)
+    const hashes = await contactHashesOf(deps, share.ownerId);
+    const row = mine.find((c) => hashes.includes(c.addressHash));
+    const theirs = (await deps.store.listContacts(share.ownerId)).find((c) => personKey(c) === share.contactId);
+    const services = theirs?.appAccess ? (await deps.store.listFollows(share.ownerId)).filter((f) => contactReceives(theirs, f.id)).length : 0;
+    people.set(share.ownerId, {
+      shareId: share.id,
+      ownerId: share.ownerId,
+      ownerName: share.ownerName,
+      services,
+      contactId: row ? personKey(row) : (given.find((s) => s.viewerId === share.ownerId)?.contactId ?? null),
+    });
+  }
+  return [...people.values()];
+}
+
 /** [Accepter] ou [Refuser]. L'adresse vérifiée est recontrôlée ici : un identifiant deviné n'ouvre rien. */
 export async function answerShareOffer(
   deps: ServiceDeps,
   input: { userId: string; offerId: string; accept: boolean; via: Via },
-): Promise<{ accepted: boolean; ownerName: string | null; services: number }> {
+): Promise<{ accepted: boolean; ownerName: string | null; services: number; shareId: string }> {
   const offer = (await findOffers(deps, input.userId)).find((o) => o.id === input.offerId);
   if (!offer) throw new NotFoundError(`partage ${input.offerId}`);
   const now = deps.now();
@@ -104,7 +148,7 @@ export async function answerShareOffer(
     { via: input.via, accepted: input.accept, services: offer.services },
     { source: input.via, userId: input.userId, now },
   );
-  return { accepted: input.accept, ownerName: offer.ownerName, services: offer.services };
+  return { accepted: input.accept, ownerName: offer.ownerName, services: offer.services, shareId };
 }
 
 /** Le proche quitte le partage : il ne voit plus ces services, et n'en reçoit plus les rappels. */

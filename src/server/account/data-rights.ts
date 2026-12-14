@@ -13,7 +13,7 @@ import "server-only";
 import { enforce, recordAudit } from "@/core/security";
 import { DELETE_CONFIRMATION } from "@/core/staff";
 import { readableMessage } from "@/core/support";
-import { analyticsSubject } from "@/lib/crypto";
+import { analyticsSubject, indexValue } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { anonymizeUnfollowedAccounts } from "@/lib/stores/anonymize";
 import { authDeps } from "@/server/auth/deps";
@@ -130,6 +130,8 @@ export async function exportUserData(userId: string, now: Date) {
       })),
     contacts: contacts.map(({ services, ...contact }) => ({
       ...contact,
+      // Partage en retour : le compte d'une autre personne, dont l'adresse n'a jamais été montrée.
+      address: contact.channel === "account" ? null : contact.address,
       services: services.map(({ follow }) => ({ label: follow.label, provider: follow.serviceAccount.providerCode })),
     })),
     notificationPreferences: preferences,
@@ -188,6 +190,8 @@ export async function deleteUserAccount(userId: string, now: Date, by?: { reques
     // Compteurs que plus personne ne suit : montants et dates gardés, plus rien n'y désigne la personne.
     await anonymizeUnfollowedAccounts(tx, accountIds);
     await tx.contact.deleteMany({ where: { userId } });
+    // Chez les autres : les partages en retour, qui désignent ce compte.
+    await tx.contact.deleteMany({ where: { channel: "account", addressHash: indexValue("contact:account", userId) } });
     await tx.notificationPreference.deleteMany({ where: { userId } });
     // Les appareils abonnés aux notifications partent avec leur connexion (PushDevice, en cascade).
     await tx.session.deleteMany({ where: { userId } });

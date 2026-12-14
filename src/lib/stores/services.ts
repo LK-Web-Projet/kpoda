@@ -18,6 +18,7 @@ import {
   type ContactRecord,
   type ContactStatus,
   type DueNews,
+  DuplicateContactError,
   DuplicateFollowError,
   DuplicateShareError,
   type FollowRecord,
@@ -251,7 +252,7 @@ const toContact = ({
   ...row
 }: Omit<ContactRecord, "channel" | "followIds"> & { channel: string; services: ReadonlyArray<{ followId: string }> }): ContactRecord => ({
   ...row,
-  channel: row.channel === "email" ? "email" : "whatsapp",
+  channel: row.channel === "email" || row.channel === "account" ? row.channel : "whatsapp",
   followIds: services.map((s) => s.followId),
 });
 
@@ -585,11 +586,16 @@ export function prismaServiceStore(db: ServicesDb): ServiceStore {
       return row ? toContact(row) : null;
     },
     async createContact({ followIds, ...data }, now) {
-      const row = await db.contact.create({
-        data: { ...data, createdAt: now, services: { create: followIds.map((followId) => ({ followId })) } },
-        select: CONTACT_SELECT,
-      });
-      return toContact(row);
+      try {
+        const row = await db.contact.create({
+          data: { ...data, createdAt: now, services: { create: followIds.map((followId) => ({ followId })) } },
+          select: CONTACT_SELECT,
+        });
+        return toContact(row);
+      } catch (error) {
+        if (isUniqueViolation(error)) throw new DuplicateContactError(data.channel);
+        throw error;
+      }
     },
     async setContactServices(ids, { allServices, followIds }) {
       await db.$transaction(async (tx) => {

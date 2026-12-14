@@ -242,7 +242,14 @@ export default async function Page({ params }: PageProps<"/admin/utilisateurs/[i
                     <span>
                       {contact.label ?? "Sans nom"}{" "}
                       <span className="text-sm text-muted-foreground tabular-nums">
-                        {contact.channel === "email" ? "email" : "WhatsApp"} · {contact.maskedAddress} ·{" "}
+                        {contact.channel === "account" ? (
+                          <Link href={`/admin/utilisateurs/${contact.maskedAddress}`} prefetch={false} className="font-semibold text-primary underline-offset-4 hover:underline">
+                            partage en retour
+                          </Link>
+                        ) : (
+                          `${contact.channel === "email" ? "email" : "WhatsApp"} · ${contact.maskedAddress}`
+                        )}{" "}
+                        ·{" "}
                         {contact.allServices ? "tous les services" : `${contact.serviceCount} service${contact.serviceCount > 1 ? "s" : ""} choisi${contact.serviceCount > 1 ? "s" : ""}`}
                         {contact.appAccess || contact.share ? ` · app : ${contact.share ? (SHARE_STATUS[contact.share] ?? contact.share) : "proposé, sans réponse"}` : ""}
                       </span>

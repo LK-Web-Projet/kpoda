@@ -22,6 +22,10 @@
  * Accès dans l'app (partie 2, sharing.ts) : si la personne l'ouvre, un proche qui a un compte Kpoda
  * peut voir ces MÊMES services, en lecture seule, après son accord. Il est alors prévenu par son
  * compte, plus par la liste des proches : jamais deux fois le même rappel.
+ *
+ * Partage en retour (shareBack) : une personne qui partage ses services avec moi devient mon proche
+ * sans que j'aie à saisir son adresse, ni à la connaître. Tout se passe dans son compte : elle y voit
+ * la proposition, et aucun message ne part tant qu'elle n'a pas accepté.
  */
 import { track } from "../analytics";
 import { maskEmail, normalizeEmail } from "../auth/identity";
@@ -29,14 +33,16 @@ import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { isAllowedPhoneCountry, maskPhone, normalizePhone } from "../format/phone";
 import { enforce, recordAudit } from "../security";
 import { cleanLabel, serviceName } from "./services";
-import { muteSharedServices, reconcileViewer } from "./sharing";
+import { contactHashesOf, listReceivedPeople, muteSharedServices, reconcileViewer } from "./sharing";
 import { loadAccount } from "./sync";
 import {
   type ContactChannel,
+  type ContactKind,
   type ContactRecord,
   type ContactServices,
   type ContactStatus,
   DEFAULT_LIMITS,
+  DuplicateContactError,
   personKey,
   type ServiceDeps,
   type ShareRecord,
@@ -58,6 +64,8 @@ export type ContactView = {
   readonly label: string | null;
   readonly email: ContactWay | null;
   readonly whatsapp: ContactWay | null;
+  /** Désigné par son compte Kpoda (partage en retour) : ni email ni numéro à montrer. */
+  readonly account: ContactWay | null;
   /** Peut voir ces services dans son propre compte Kpoda. */
   readonly appAccess: boolean;
   /** Sa réponse ; null : il n'a pas encore répondu (ou n'a pas de compte). */
@@ -67,11 +75,8 @@ export type ContactView = {
 /** Choix des services d'un proche : tous, ou ces suivis (Follow.id). */
 export type ServiceChoice = "all" | readonly string[];
 
-const way = (c: ContactRecord): ContactWay => ({
-  id: c.id,
-  masked: c.channel === "email" ? maskEmail(c.address) : maskPhone(c.address),
-  status: c.status,
-});
+const MASKED: Record<ContactKind, (address: string) => string> = { email: maskEmail, whatsapp: maskPhone, account: () => "Compte Kpoda" };
+const way = (c: ContactRecord): ContactWay => ({ id: c.id, masked: MASKED[c.channel](c.address), status: c.status });
 
 function group(rows: readonly ContactRecord[], shares: readonly ShareRecord[]): ContactView[] {
   const people = new Map<string, ContactView>();
@@ -82,13 +87,14 @@ function group(rows: readonly ContactRecord[], shares: readonly ShareRecord[]): 
       label: row.label,
       email: null,
       whatsapp: null,
+      account: null,
       allServices: row.allServices,
       followIds: row.followIds,
       appAccess: row.appAccess,
       share: shares.find((s) => s.contactId === key)?.status ?? null,
     };
     const label = current.label ?? row.label;
-    people.set(key, row.channel === "email" ? { ...current, label, email: way(row) } : { ...current, label, whatsapp: way(row) });
+    people.set(key, { ...current, label, [row.channel]: way(row) });
   }
   return [...people.values()];
 }
@@ -154,10 +160,28 @@ const REFUSED_MESSAGE = {
   email: "Cette adresse a choisi de ne plus recevoir de rappels. La personne peut nous écrire si elle change d'avis.",
 } as const satisfies Record<ContactChannel, string>;
 
+const DUPLICATE_PERSON = "Cette personne est déjà dans vos proches.";
 const DUPLICATE_MESSAGE = {
   whatsapp: "Ce numéro est déjà dans vos proches.",
   email: "Cette adresse est déjà dans vos proches.",
 } as const satisfies Record<ContactChannel, string>;
+
+/** Enregistre une ligne ; déjà là (double clic, deux onglets) : le même message que si on l'avait vue avant. */
+async function createRow(deps: ServiceDeps, data: Parameters<ServiceDeps["store"]["createContact"]>[0], now: Date): Promise<ContactRecord> {
+  try {
+    return await deps.store.createContact(data, now);
+  } catch (error) {
+    if (error instanceof DuplicateContactError) {
+      throw new ConflictError(data.channel === "account" ? DUPLICATE_PERSON : DUPLICATE_MESSAGE[data.channel], "destinataire en double");
+    }
+    throw error;
+  }
+}
+
+async function requireRoom(deps: ServiceDeps, userId: string): Promise<void> {
+  const max = (deps.limits ?? DEFAULT_LIMITS).maxContactsPerUser;
+  if (new Set((await deps.store.listContacts(userId)).map(personKey)).size >= max) throw new ValidationError(`${max} proches au plus pour le moment.`);
+}
 
 /**
  * Ajoute un proche : son email, son numéro WhatsApp, ou les deux (au moins l'un).
@@ -194,19 +218,21 @@ export async function inviteContact(
     }
     if (existing) throw new ConflictError(DUPLICATE_MESSAGE[w.channel], "destinataire en double");
   }
-
-  const limits = deps.limits ?? DEFAULT_LIMITS;
-  const people = new Set((await deps.store.listContacts(input.userId)).map(personKey));
-  if (people.size >= limits.maxContactsPerUser) {
-    throw new ValidationError(`${limits.maxContactsPerUser} proches au plus pour le moment.`);
+  // Déjà mon proche par son compte (partage en retour) : l'ajouter encore lui enverrait tout deux fois.
+  for (const row of await deps.store.listContacts(input.userId)) {
+    if (row.channel !== "account") continue;
+    const hashes = await contactHashesOf(deps, row.address);
+    if (ways.some((w) => hashes.includes(w.hash))) throw new ConflictError(DUPLICATE_PERSON, "destinataire en double");
   }
+
+  await requireRoom(deps, input.userId);
   await enforce(deps.rateLimits, [["contactInvitePerUserDay", input.userId]], now);
 
   const created: ContactRecord[] = [];
   for (const w of ways) {
     const personId = created[0]?.id ?? null;
     created.push(
-      await deps.store.createContact({ userId: input.userId, channel: w.channel, personId, address: w.address, addressHash: w.hash, label, appAccess: input.appAccess === true, ...services }, now),
+      await createRow(deps, { userId: input.userId, channel: w.channel, personId, address: w.address, addressHash: w.hash, label, appAccess: input.appAccess === true, ...services }, now),
     );
   }
   const key = personKey(created[0]!);
@@ -226,6 +252,58 @@ export async function inviteContact(
   return group(created, [])[0]!;
 }
 
+/** Ce qui empêche de partager en retour avec cette personne ; null : possible. */
+export type ShareBackBlock = "already" | "no_service" | "full";
+
+export async function shareBackBlock(deps: ServiceDeps, input: { userId: string; shareId: string }): Promise<ShareBackBlock | null> {
+  const person = (await listReceivedPeople(deps, { userId: input.userId })).find((p) => p.shareId === input.shareId);
+  if (!person || person.contactId) return "already";
+  if ((await deps.store.listFollows(input.userId)).length === 0) return "no_service";
+  const people = new Set((await deps.store.listContacts(input.userId)).map(personKey));
+  return people.size >= (deps.limits ?? DEFAULT_LIMITS).maxContactsPerUser ? "full" : null;
+}
+
+/**
+ * « Partager aussi mes services avec Awa » : seulement avec quelqu'un dont j'ai ACCEPTÉ le partage.
+ * Rien n'est visible pour elle avant son accord, comme pour tout proche.
+ */
+export async function shareBack(deps: ServiceDeps, input: { userId: string; shareId: string; services: ServiceChoice; via: Via }): Promise<ContactView> {
+  const person = (await listReceivedPeople(deps, { userId: input.userId })).find((p) => p.shareId === input.shareId);
+  // Partage d'une autre personne, proposé, refusé ou terminé : même réponse.
+  if (!person) throw new NotFoundError(`partage ${input.shareId}`);
+  if (person.contactId) throw new ConflictError(DUPLICATE_PERSON, "destinataire en double");
+  if ((await deps.store.listFollows(input.userId)).length === 0) throw new ValidationError("Ajoutez d'abord un service, puis partagez-le.", "services");
+  const services = await parseServices(deps, input.userId, input.services);
+  await requireRoom(deps, input.userId);
+  const now = deps.now();
+  await enforce(deps.rateLimits, [["contactInvitePerUserDay", input.userId]], now);
+
+  const row = await createRow(
+    deps,
+    {
+      userId: input.userId,
+      channel: "account",
+      personId: null,
+      address: person.ownerId,
+      addressHash: deps.crypto.index("contact:account", person.ownerId),
+      label: cleanLabel(person.ownerName),
+      appAccess: true,
+      ...services,
+    },
+    now,
+  );
+  await recordAudit(deps.audit, {
+    action: "contact.add",
+    actorType: "user",
+    actorId: input.userId,
+    targetType: "contact",
+    targetId: row.id,
+    metadata: { channel: "account" },
+  });
+  await track(deps.analytics, "contact.invited", { via: input.via, channels: ["account"] }, { source: input.via, userId: input.userId, now });
+  return group([row], [])[0]!;
+}
+
 /**
  * Change les services d'un proche (tous ses moyens à la fois) : ceux de ses rappels, et ceux qu'il
  * voit dans son compte s'il a accepté le partage.
@@ -242,6 +320,7 @@ export async function setContactServices(
   },
 ): Promise<ContactView> {
   const rows = await requirePerson(deps, input.userId, input.personId);
+  if (input.appAccess === false) refuseAccountClosing(rows);
   const services = await parseServices(deps, input.userId, input.services);
   await deps.store.setContactServices(rows.map((r) => r.id), services);
   const before = rows[0]!.appAccess;
@@ -268,6 +347,11 @@ export async function setContactServices(
     rows.map((r) => ({ ...r, ...services, appAccess })),
     await deps.store.listSharesGiven(input.userId),
   )[0]!;
+}
+
+/** Connu seulement par son compte : fermer l'accès ne laisserait rien. Le partage s'arrête en retirant le proche. */
+function refuseAccountClosing(rows: readonly ContactRecord[]): void {
+  if (rows.some((r) => r.channel === "account")) throw new ConflictError("Pour arrêter ce partage, retirez cette personne de vos proches.", "accès d'un compte");
 }
 
 async function shareOf(deps: ServiceDeps, userId: string, personId: string): Promise<ShareRecord | null> {
@@ -312,6 +396,7 @@ export async function setContactAccess(
   input: { userId: string; personId: string; appAccess: boolean; via: Via },
 ): Promise<void> {
   const rows = await requirePerson(deps, input.userId, input.personId);
+  if (!input.appAccess) refuseAccountClosing(rows);
   if (rows[0]!.appAccess !== input.appAccess) await changeAccess(deps, input, rows);
 }
 

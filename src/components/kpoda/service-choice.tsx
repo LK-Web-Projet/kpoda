@@ -21,12 +21,16 @@ export function ServiceChoice({
   services,
   allServices = true,
   followIds = [],
+  legend = "Les services qu'il reçoit",
+  laterHint = "Un service ajouté plus tard ne sera pas envoyé",
 }: {
   /** Distingue les formulaires de la page (groupes de boutons radio). */
   id: string;
   services: readonly Pick<ShareableService, "followId" | "name" | "providerCode">[];
   allServices?: boolean;
   followIds?: readonly string[];
+  legend?: string;
+  laterHint?: string;
 }) {
   const [all, setAll] = useState(allServices);
   const [chosen, setChosen] = useState<readonly string[]>(followIds);
@@ -36,7 +40,7 @@ export function ServiceChoice({
 
   return (
     <fieldset ref={ref}>
-      <legend className="mb-2 text-base font-semibold">Les services qu&apos;il reçoit</legend>
+      <legend className="mb-2 text-base font-semibold">{legend}</legend>
       <input type="hidden" name="services" value={all ? "all" : "some"} />
       {all ? null : chosen.map((followId) => <input key={followId} type="hidden" name="serviceId" value={followId} />)}
 
@@ -52,7 +56,7 @@ export function ServiceChoice({
           <input type="radio" name={`choix-${id}`} checked={!all} onChange={() => setAll(false)} className={box} />
           <span className="flex flex-col">
             <span className="text-base font-medium">Seulement ceux que je choisis</span>
-            <span className="text-sm text-muted-foreground">Un service ajouté plus tard ne sera pas envoyé</span>
+            <span className="text-sm text-muted-foreground">{laterHint}</span>
           </span>
         </label>
         {all ? null : (

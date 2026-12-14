@@ -97,18 +97,26 @@ export type SyncRunInput = {
   readonly error: string | null;
 };
 
+/** Moyens d'envoyer un message à un proche. */
 export type ContactChannel = "whatsapp" | "email";
+
+/**
+ * Façons de désigner un proche. `account` : une personne qui partage déjà ses services avec moi, et à
+ * qui je partage les miens en retour. L'adresse est alors l'identifiant de son compte : son email et
+ * son numéro ne me sont jamais montrés, et rien ne lui est envoyé hors de son compte.
+ */
+export type ContactKind = ContactChannel | "account";
 
 export type ContactRecord = {
   readonly id: string;
   readonly userId: string;
-  readonly channel: ContactChannel;
+  readonly channel: ContactKind;
   /**
    * Un proche peut avoir un email ET un numéro : une ligne par moyen, reliées par personId
    * (l'id de la première ligne). null : la ligne est seule (son id sert de clé).
    */
   readonly personId: string | null;
-  /** Numéro E.164 ou adresse email normalisée, en clair une fois lu (chiffré en base). */
+  /** Numéro E.164, adresse email normalisée ou identifiant de compte, en clair une fois lu (chiffré en base). */
   readonly address: string;
   readonly addressHash: string;
   readonly label: string | null;
@@ -137,6 +145,11 @@ export type ShareRecord = {
 
 export class DuplicateShareError extends Error {
   override readonly name = "DuplicateShareError";
+}
+
+/** Cette personne est déjà dans les proches (double clic, deux onglets) : la base n'en garde qu'une. */
+export class DuplicateContactError extends Error {
+  override readonly name = "DuplicateContactError";
 }
 
 /** Services dont un proche reçoit les rappels (le même choix sur toutes ses lignes). */
@@ -284,7 +297,8 @@ export interface ServiceStore {
   // ── Destinataires ──
   listContacts(userId: string): Promise<ContactRecord[]>;
   getContact(id: string): Promise<ContactRecord | null>;
-  findContact(userId: string, channel: ContactChannel, addressHash: string): Promise<ContactRecord | null>;
+  findContact(userId: string, channel: ContactKind, addressHash: string): Promise<ContactRecord | null>;
+  /** DuplicateContactError si ce proche existe déjà. */
   createContact(
     data: Pick<ContactRecord, "userId" | "channel" | "personId" | "address" | "addressHash" | "label" | "allServices" | "followIds" | "appAccess">,
     now: Date,

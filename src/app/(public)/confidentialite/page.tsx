@@ -16,7 +16,7 @@ export default function Page() {
         <li>Les numéros et adresses email des proches que vous ajoutez, leur accord (WhatsApp) ou leur demande d&apos;arrêt.</li>
         <li>
           Si vous le choisissez, un proche voit dans son propre compte les services que vous partagez et leurs factures, en lecture seule et
-          jamais le nom du titulaire. Vous pouvez l&apos;arrêter à tout moment.
+          jamais le nom du titulaire. Vous pouvez l&apos;arrêter à tout moment. Voir les services d&apos;un proche ne lui montre pas les vôtres.
         </li>
         <li>
           Si vous activez les notifications sur un appareil : l&apos;adresse technique donnée par son navigateur, chiffrée, jusqu&apos;à ce que

@@ -241,6 +241,7 @@ export type CustomerRecord = Omit<CustomerRow, "phone" | "email" | "phoneHash" |
 
 /** Destinataire masqué selon son canal. */
 function maskAddress(channel: string, address: string): string {
+  if (channel === "account") return address; // identifiant du compte : mène à sa fiche, ne dit rien de plus
   return channel === "email" ? maskEmail(address) : maskPhone(address);
 }
 

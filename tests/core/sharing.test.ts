@@ -24,6 +24,8 @@ import {
   inviteContact,
   leaveShare,
   listContacts,
+  listInbox,
+  listReceivedPeople,
   listReceivedShares,
   listShareableServices,
   listShareOffers,
@@ -35,6 +37,8 @@ import {
   type ServiceDeps,
   setContactAccess,
   setContactServices,
+  shareBack,
+  shareBackBlock,
   stopContact,
   unfollowService,
   updateFollow,
@@ -372,6 +376,129 @@ describe("le partage suit les choix d'Awa", () => {
     await t.remindersOn7th();
     expect(t.emails.filter((m) => m.to === MAMAN)).toEqual([]);
     await expect(leaveShare(t.deps, { userId: "u2", shareId: received!.id, via: "web" })).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe("partage en retour", () => {
+  /** Maman a accepté le partage d'Awa, et a elle-même une tontine et une scolarité. */
+  async function mutual() {
+    const t = await setup();
+    await t.share([t.soneb, t.loyer]);
+    const tontine = await t.manual("u2", "TONTINE", "Tontine de Maman");
+    const ecole = await t.manual("u2", "SCOLARITE", "École");
+    const [awa] = await listReceivedPeople(t.deps, { userId: "u2" });
+    return { ...t, tontine, ecole, awa: awa! };
+  }
+
+  it("accepter montre Awa à Maman, sans rien partager en retour", async () => {
+    const t = await setup();
+    const person = await inviteContact(t.deps, { userId: "u1", email: MAMAN, label: "Maman", appAccess: true, via: "web" });
+    // Avant l'accord : Awa n'apparaît pas, et rien ne peut lui être partagé d'office.
+    expect(await listReceivedPeople(t.deps, { userId: "u2" })).toEqual([]);
+    const { shareId } = await answerShareOffer(t.deps, { userId: "u2", offerId: person.id, accept: true, via: "web" });
+    expect(await listReceivedPeople(t.deps, { userId: "u2" })).toEqual([{ shareId, ownerId: "u1", ownerName: "Awa", services: 3, contactId: null }]);
+    expect(await shareBackBlock(t.deps, { userId: "u2", shareId })).toBe("no_service");
+    expect(await t.view("u1")).toEqual([]);
+    expect(await listShareOffers(t.deps, { userId: "u1" })).toEqual([]);
+  });
+
+  it("Maman partage en retour un service : Awa accepte, chacune voit l'autre une seule fois", async () => {
+    const t = await mutual();
+    const person = await shareBack(t.deps, { userId: "u2", shareId: t.awa.shareId, services: [t.ecole], via: "web" });
+    // L'adresse d'Awa n'est jamais montrée : seulement son prénom.
+    expect(person).toMatchObject({ label: "Awa", email: null, whatsapp: null, account: { masked: "Compte Kpoda", status: "PENDING" }, share: null });
+    expect(JSON.stringify(person)).not.toMatch(/awa@|u1/);
+    expect(await t.view("u1")).toEqual([]);
+
+    const [offer] = await listShareOffers(t.deps, { userId: "u1" });
+    expect(offer).toMatchObject({ ownerName: "Maman", services: 1 });
+    expect((await listInbox(t.deps, { userId: "u1", preferences: {} })).items[0]).toMatchObject({ title: "Maman", target: { kind: "offer" } });
+    const { shareId } = await answerShareOffer(t.deps, { userId: "u1", offerId: offer!.id, accept: true, via: "web" });
+    expect(await t.view("u1")).toEqual(["École"]);
+    expect(await t.view("u2")).toEqual(["Loyer", "Maison"]);
+
+    // Une seule fiche par personne, des deux côtés ; plus rien à proposer en retour.
+    const [mamanForAwa] = await listContacts(t.deps, { userId: "u1" });
+    expect((await listReceivedPeople(t.deps, { userId: "u1" }))[0]).toMatchObject({ ownerName: "Maman", services: 1, contactId: mamanForAwa!.id });
+    expect((await listReceivedPeople(t.deps, { userId: "u2" }))[0]).toMatchObject({ ownerName: "Awa", contactId: person.id });
+    expect(await shareBackBlock(t.deps, { userId: "u1", shareId })).toBe("already");
+    await expect(shareBack(t.deps, { userId: "u1", shareId, services: "all", via: "web" })).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it("rien ne part hors du compte : ni invitation, ni rappel avant l'accord ; ensuite, une seule fois", async () => {
+    const t = await mutual();
+    await shareBack(t.deps, { userId: "u2", shareId: t.awa.shareId, services: "all", via: "web" });
+    expect(await sendContactInvitations(t.notificationDeps)).toMatchObject({ sent: 0 });
+    await t.remindersOn7th();
+    expect(t.emails.filter((e) => e.to === "awa@exemple.test" && /École|Maman/.test(e.text))).toEqual([]);
+
+    const u = await mutual();
+    await shareBack(u.deps, { userId: "u2", shareId: u.awa.shareId, services: [u.ecole], via: "web" });
+    const [offer] = await listShareOffers(u.deps, { userId: "u1" });
+    await answerShareOffer(u.deps, { userId: "u1", offerId: offer!.id, accept: true, via: "web" });
+    await u.remindersOn7th();
+    const toAwa = u.emails.filter((e) => e.to === "awa@exemple.test" && /École/.test(e.text));
+    expect(toAwa).toHaveLength(1);
+    expect(toAwa[0]!.text).not.toMatch(/Tontine de Maman/);
+  });
+
+  it("chacune arrête son côté sans couper l'autre", async () => {
+    const t = await mutual();
+    const person = await shareBack(t.deps, { userId: "u2", shareId: t.awa.shareId, services: [t.ecole], via: "web" });
+    const [offer] = await listShareOffers(t.deps, { userId: "u1" });
+    await answerShareOffer(t.deps, { userId: "u1", offerId: offer!.id, accept: true, via: "web" });
+    // Maman quitte les services d'Awa : Awa voit toujours ceux de Maman.
+    await leaveShare(t.deps, { userId: "u2", shareId: t.awa.shareId, via: "web" });
+    expect(await t.view("u2")).toEqual([]);
+    expect(await t.view("u1")).toEqual(["École"]);
+    // Puis Maman retire Awa : Awa ne voit plus rien.
+    await removeContact(t.deps, { userId: "u2", personId: person.id, via: "web" });
+    expect(await t.view("u1")).toEqual([]);
+  });
+
+  it("seulement avec un partage accepté, à soi, et avec ses propres services", async () => {
+    const t = await mutual();
+    const { shareId } = t.awa;
+    const mine = (userId: string, services: "all" | string[] = "all") => shareBack(t.deps, { userId, shareId, services, via: "web" });
+    await expect(mine("u3")).rejects.toBeInstanceOf(NotFoundError); // identifiant deviné
+    await expect(mine("u1")).rejects.toBeInstanceOf(NotFoundError); // le partage est donné, pas reçu
+    await expect(mine("u2", [t.soneb])).rejects.toBeInstanceOf(NotFoundError); // service d'Awa
+    const received = (await getSummary(t.deps, { userId: "u2", via: "web" })).shared[0]!;
+    await expect(mine("u2", [received.followId])).rejects.toBeInstanceOf(NotFoundError); // reçu, donc pas repartageable
+    await leaveShare(t.deps, { userId: "u2", shareId, via: "web" });
+    await expect(mine("u2")).rejects.toBeInstanceOf(NotFoundError); // partage terminé
+    expect(await listContacts(t.deps, { userId: "u2" })).toEqual([]);
+  });
+
+  it("double clic : une seule proposition, et un message clair", async () => {
+    const t = await mutual();
+    const both = await Promise.allSettled([1, 2].map(() => shareBack(t.deps, { userId: "u2", shareId: t.awa.shareId, services: "all", via: "web" })));
+    expect(both.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(both.find((r) => r.status === "rejected")).toMatchObject({ reason: { userMessage: "Cette personne est déjà dans vos proches." } });
+    expect(await listContacts(t.deps, { userId: "u2" })).toHaveLength(1);
+  });
+
+  it("compte dans la limite de 2 proches ; recevoir ne compte pas", async () => {
+    const t = await mutual();
+    await inviteContact(t.deps, { userId: "u2", email: "un@exemple.test", via: "web" });
+    expect(await shareBackBlock(t.deps, { userId: "u2", shareId: t.awa.shareId })).toBeNull();
+    await inviteContact(t.deps, { userId: "u2", email: "deux@exemple.test", via: "web" });
+    expect(await shareBackBlock(t.deps, { userId: "u2", shareId: t.awa.shareId })).toBe("full");
+    await expect(shareBack(t.deps, { userId: "u2", shareId: t.awa.shareId, services: "all", via: "web" })).rejects.toThrow(/2 proches/);
+  });
+
+  it("déjà proche par son email : même fiche ; proche par son compte : pas d'ajout en double", async () => {
+    const t = await mutual();
+    const byEmail = await inviteContact(t.deps, { userId: "u2", email: "awa@exemple.test", via: "web" });
+    expect((await listReceivedPeople(t.deps, { userId: "u2" }))[0]!.contactId).toBe(byEmail.id);
+    await removeContact(t.deps, { userId: "u2", personId: byEmail.id, via: "web" });
+
+    const byAccount = await shareBack(t.deps, { userId: "u2", shareId: t.awa.shareId, services: "all", via: "web" });
+    await expect(inviteContact(t.deps, { userId: "u2", email: "awa@exemple.test", via: "web" })).rejects.toBeInstanceOf(ConflictError);
+    // Il n'y a pas d'accès à fermer : on le retire. Les services, eux, se changent.
+    await expect(setContactAccess(t.deps, { userId: "u2", personId: byAccount.id, appAccess: false, via: "web" })).rejects.toBeInstanceOf(ConflictError);
+    await expect(setContactServices(t.deps, { userId: "u2", personId: byAccount.id, services: "all", appAccess: false, via: "web" })).rejects.toBeInstanceOf(ConflictError);
+    expect((await setContactServices(t.deps, { userId: "u2", personId: byAccount.id, services: [t.ecole], via: "web" })).followIds).toEqual([t.ecole]);
   });
 });
 

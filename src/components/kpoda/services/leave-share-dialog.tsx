@@ -7,11 +7,22 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { leaveShareAction } from "@/server/actions/sharing";
 
-export function LeaveShareDialog({ shareId, ownerName }: { shareId: string; ownerName: string | null }) {
+export function LeaveShareDialog({
+  shareId,
+  ownerName,
+  from = "services",
+  size,
+}: {
+  shareId: string;
+  ownerName: string | null;
+  /** Page où revenir ensuite. */
+  from?: "services" | "proches";
+  size?: "sm";
+}) {
   const who = ownerName ?? "votre proche";
   return (
     <Dialog>
-      <DialogTrigger render={<Button variant="destructive" />}>
+      <DialogTrigger render={<Button variant={from === "proches" ? "outline" : "destructive"} size={size} />}>
         <LogOut aria-hidden />
         Quitter ce partage
       </DialogTrigger>
@@ -22,7 +33,7 @@ export function LeaveShareDialog({ shareId, ownerName }: { shareId: string; owne
             Ils disparaîtront de votre compte et vous n&apos;en recevrez plus les rappels. Pour revenir, il faudra lui demander de vous ajouter de nouveau.
           </DialogDescription>
         </DialogHeader>
-        <ActionForm action={leaveShareAction} hidden={{ shareId }}>
+        <ActionForm action={leaveShareAction} hidden={{ shareId, from }}>
           <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <DialogClose render={<Button variant="outline" />}>Annuler</DialogClose>
             <SubmitButton variant="destructive" pendingLabel="Un instant…">
