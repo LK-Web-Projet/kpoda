@@ -6,6 +6,7 @@
  * - les liens ne pointent que vers Kpoda (appUrl), construits par le cœur.
  */
 import { DUE_DATE_PENDING, formatFcfa } from "@/core/format";
+import { sharedCountLabel, sharedMoreLabel, sharedStatusLabel, type SharedDigest } from "@/core/shared-digest";
 import { reportHeadline, type ReportBill, type ReportService, type SummaryReport } from "@/core/notifications";
 import type { DueDisplayStatus } from "@/core/due-display";
 
@@ -109,6 +110,27 @@ function upToDateBlock(services: readonly ReportService[]): string {
 </td></tr></table>`;
 }
 
+/** « Chez vos proches » : une ligne par personne, hors du total. */
+function sharedBlock(shared: SharedDigest): string {
+  if (shared.lines.length === 0) return "";
+  const rows = shared.lines
+    .map((l) => {
+      const { fg, bg } = PILL[l.status];
+      const detail = `${sharedCountLabel(l)}${l.openCount > 0 && l.amount !== null ? ` · ${formatFcfa(l.amount)}` : ""}`;
+      return `<tr><td style="padding:8px 0;font-size:15px;color:${INK}"><strong>${esc(l.who)}</strong> <span style="color:${MUTED};font-size:13px">· ${esc(detail)}</span></td>
+<td align="right" style="padding:8px 0;white-space:nowrap"><span style="display:inline-block;padding:3px 10px;border-radius:999px;background:${bg};color:${fg};font-size:12px;font-weight:700">${esc(sharedStatusLabel(l))}</span></td></tr>`;
+    })
+    .join("\n");
+  const more = sharedMoreLabel(shared.more);
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-radius:14px;background:#EEF2FF;border:1px solid #C7D2FE;margin:0 0 16px;border-collapse:separate">
+<tr><td style="padding:14px 18px">
+<div style="font-size:14px;font-weight:800;color:${BRAND}">👥 Chez vos proches</div>
+<div style="font-size:13px;color:${MUTED};margin-bottom:4px">Pour information : pas compté dans votre total.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>
+${more ? `<div style="font-size:13px;color:${MUTED};margin-top:4px">${esc(more)}</div>` : ""}
+</td></tr></table>`;
+}
+
 function statChip(label: string, value: string): string {
   return `<td align="center" style="padding:0 6px"><div style="font-size:20px;font-weight:800;color:#ffffff">${esc(value)}</div><div style="font-size:11px;color:#C7D2FE;text-transform:uppercase;letter-spacing:1px;margin-top:2px">${esc(label)}</div></td>`;
 }
@@ -150,6 +172,7 @@ ${hero}
 ${report.toPay.length > 0 ? `<div style="font-size:13px;font-weight:800;color:${MUTED};text-transform:uppercase;letter-spacing:1px;margin:0 0 12px">🧾 Le détail, service par service</div>` : ""}
 ${report.toPay.map((s) => serviceCard(s, base)).join("\n")}
 ${upToDateBlock(report.upToDate)}
+${sharedBlock(report.shared)}
 </td></tr>
 <tr><td align="center" style="padding:8px 28px 28px">
 <a href="${home}" style="display:inline-block;background:${BRAND_LIGHT};color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px">👉 Voir et payer mes factures</a>

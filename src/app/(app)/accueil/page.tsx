@@ -10,6 +10,7 @@ import { ShareOffers } from "@/components/kpoda/services/share-offers";
 import { SharedServices } from "@/components/kpoda/services/shared-services";
 import { SyncStamp } from "@/components/kpoda/sync-stamp";
 import { TotalCard } from "@/components/kpoda/total-card";
+import { sharedDigest } from "@/core/shared-digest";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { effectiveChannels, getProfile } from "@/core/profile";
@@ -103,6 +104,7 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
         total={summary.amountDue}
         openCount={summary.openDues}
         lateCount={lateCount}
+        shared={sharedDigest(summary.shared)}
         action={
           whatsapp ? (
             <a

@@ -27,6 +27,7 @@ import {
   applyDeliveryStatuses,
   buildSummaryReport,
   dispatchNotifications,
+  summaryReportText,
   type EmailNotificationSender,
   emailSubject,
   eventLine,
@@ -1151,5 +1152,19 @@ describe("« M'envoyer mon résumé » (email, à la demande)", () => {
     expect(html).not.toContain('href="https://piege.test');
     expect([...html.matchAll(/href="([^"]+)"/g)].every(([, url]) => url!.startsWith("https://kpoda.test/"))).toBe(true);
     expect(html).not.toContain(REF);
+    expect(report!.shared).toEqual({ lines: [], more: 0 });
+    expect(html).not.toContain("Chez vos proches");
+
+    // « Chez vos proches » : une ligne par personne, sous le détail, hors du total ; le prénom est échappé.
+    const withShared = {
+      ...report!,
+      shared: { lines: [{ key: "s1", who: "<i>Nadia</i>", openCount: 2, amount: 5000, lateCount: 1, status: "late" as const }], more: 2 },
+    };
+    const sharedHtml = summaryReportHtml(withShared, "https://kpoda.test");
+    expect(sharedHtml).toContain("Chez vos proches");
+    expect(sharedHtml).toContain("&lt;i&gt;Nadia&lt;/i&gt;");
+    expect(sharedHtml).toContain("et 2 autres personnes");
+    expect(sharedHtml).toContain(formatFcfa(10_454));
+    expect(summaryReportText(withShared)).toContain(`🔴 <i>Nadia</i> : 2 factures · ${formatFcfa(5000)} – En retard`);
   });
 });

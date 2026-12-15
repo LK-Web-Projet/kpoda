@@ -137,6 +137,11 @@
 - [x] Échéance saisie à la main : un seul nom, et les échéances déjà créées le suivent quand on le change
 - [x] « Autre échéance » : catégorie facultative (suggestions ou texte libre), sur le site et dans le bot, modifiable ensuite
 
+**Ajout du 2026-12-15 – « Chez vos proches » sous le total**
+`src/core/shared-digest.ts` · `src/components/kpoda/total-card.tsx`
+- [x] Carte du total de l'accueil : une ligne par personne qui vous partage ses services (nombre, montant, état), trois au plus ; la toucher mène à « Partagés avec vous » ; le total reste le vôtre
+- [x] La même chose dans le bot (« Mes factures », sous le total) et dans l'email du résumé
+
 ### Étape 7 – Automatisation
 `worker.ts` · `src/jobs/`
 - [x] pg-boss : synchronisation quotidienne, échéances manuelles, rappels (avec heures silencieuses), regroupement, résumé mensuel
