@@ -45,6 +45,7 @@ import { ACCOUNT_FREE_TEXT_STATES, accountChoice, accountFlow, accountMain, type
 import { BACK_BUTTONS, done, list, menuReply, type Step, text, type Turn, withButtons } from "./replies";
 import { isCancel, MAIN_IDS, type MainIntent, mainIntentOf, normalizeText } from "./router";
 import { sharedDigest, sharedDigestText } from "../shared-digest";
+import { CALENDAR_CHOICE, calendarReplies } from "./calendar";
 import { BOT_COPY, FREQUENCY_LABELS } from "./texts";
 import type { BotDeps, BotDraft, BotInput, BotReply, BotState } from "./types";
 
@@ -232,6 +233,8 @@ async function runMain(t: Turn, userId: string, intent: MainIntent): Promise<Acc
       return done([menuReply(BOT_COPY.greeting(t.user?.displayName ?? null)), ...(await shareOfferReplies(t, userId))]);
     case "bills":
       return done([...(await billsReplies(t, userId, { refresh: true })), ...(await shareOfferReplies(t, userId))]);
+    case "calendar":
+      return done(await calendarReplies(t, userId));
     case "refresh":
       return done(await refreshReplies(t, userId));
     case "add":
@@ -259,6 +262,7 @@ async function choiceStep(t: Turn, userId: string): Promise<Step | null> {
   let m: RegExpExecArray | null;
   if ((m = PROVIDER_CHOICE.exec(id))) return chooseProvider(t, userId, m[1]!);
   if ((m = PAY_CHOICE.exec(id))) return done(await payLinkReplies(t, userId, m[1]!));
+  if ((m = CALENDAR_CHOICE.exec(id))) return done(await calendarReplies(t, userId, m[1]!));
   if ((m = PAID_OK_CHOICE.exec(id))) return done(await markPaidReplies(t, userId, m[1]!));
   if ((m = PAID_CHOICE.exec(id))) return done(await confirmPaidReplies(t, userId, m[1]!));
   return null;

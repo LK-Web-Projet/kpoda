@@ -137,6 +137,14 @@
 - [x] Échéance saisie à la main : un seul nom, et les échéances déjà créées le suivent quand on le change
 - [x] « Autre échéance » : catégorie facultative (suggestions ou texte libre), sur le site et dans le bot, modifiable ensuite
 
+**Ajout du 2026-12-19 – Calendrier des échéances**
+`src/core/calendar.ts` · `src/core/use-cases/calendar.ts` · `src/app/(app)/calendrier/` · `src/core/bot/calendar.ts` · `src/core/calendar-ics.ts`
+- [x] Page « Calendrier » : mois en grille ou en liste, bandeau du mois (reste à payer, payé, semaine la plus chargée), filtre Tout / Les miens / Mes proches, détail du jour avec [Payer] ou [J'ai payé] ; accès depuis l'accueil
+- [x] Dates prévues (échéances manuelles qui reviennent, pas encore créées) et estimées (SBEE, SONEB : jour et montant habituels, 3 mois au plus ; abonnement : fin connue puis un réabonnement par mois)
+- [x] Bot : « 📅 Calendrier » dans le menu (à la place de « Actualiser »), mois d'avant et d'après en boutons
+- [x] « Ajouter à mon agenda » : fichier .ics des 12 prochains mois, dates sûres seulement, rappel la veille
+- [ ] Essai sur de vrais téléphones (ouverture du fichier .ics sur iPhone et Android)
+
 **Ajout du 2026-12-15 – « Chez vos proches » sous le total**
 `src/core/shared-digest.ts` · `src/components/kpoda/total-card.tsx`
 - [x] Carte du total de l'accueil : une ligne par personne qui vous partage ses services (nombre, montant, état), trois au plus ; la toucher mène à « Partagés avec vous » ; le total reste le vôtre

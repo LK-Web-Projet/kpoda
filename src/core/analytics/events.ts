@@ -43,6 +43,10 @@ export const ANALYTICS_EVENTS = {
   "summary.viewed": z.strictObject({ via, services: z.number().int().min(0), openDues: z.number().int().min(0) }),
   /** « M'envoyer mon résumé » : résumé envoyé tout de suite, à la demande de la personne. */
   "summary.requested": z.strictObject({ channel: z.enum(["email"]), openDues: z.number().int().min(0) }),
+  /** Calendrier des échéances (site ou bot) : écart en mois avec le mois en cours. */
+  "calendar.viewed": z.strictObject({ via, offset: z.number().int().min(-12).max(12) }),
+  /** Fichier pour l'agenda du téléphone : nombre de dates mises dedans. */
+  "calendar.exported": z.strictObject({ via, events: z.number().int().min(0) }),
   /** Page « Mes dépenses » ou récap d'un service : période choisie, filtre sur un service ou non. */
   "spending.viewed": z.strictObject({
     via,
