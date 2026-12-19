@@ -275,7 +275,7 @@ describe("menu, mes factures, ajout d'un service automatique", () => {
     expect(textOf(menu)).toMatch(/Bonjour Awa/);
     expect(choicesOf(menu)).toEqual([
       "bot:factures",
-      "bot:actualiser",
+      "bot:calendrier",
       "bot:ajouter",
       "bot:payer",
       "bot:proches",
@@ -756,6 +756,8 @@ describe("aiguillage et dates", () => {
     expect(intent("Je veux PAYER")).toBe("pay");
     expect(intent("mes factures svp")).toBe("bills");
     expect(intent("Actualiser")).toBe("refresh");
+    expect(intent("calendrier")).toBe("calendar");
+    expect(intent("mon agenda du mois prochain")).toBe("calendar");
     expect(intent("ouvrir le site")).toBe("site");
     expect(intent("aide")).toBe("help");
     expect(intent("Mes proches")).toBe("contacts");
@@ -773,5 +775,25 @@ describe("aiguillage et dates", () => {
     expect(parseDueDate("5-1-27", today)).toBe("2027-01-05");
     expect(parseDueDate("29/02/2027", today)).toBeNull();
     expect(parseDueDate("demain", today)).toBeNull();
+  });
+});
+
+describe("calendrier", () => {
+  it("le mois en cours, jour par jour, puis le mois suivant ; vide sans service", async () => {
+    const userId = await signUp();
+    const empty = await tap("bot:calendrier");
+    expect(textOf(empty)).toMatch(/calendrier est vide/);
+
+    const { addService } = await import("@/core/use-cases");
+    await addService(services, { userId, providerCode: "LOYER", fields: { name: "Boutique" }, via: "web", schedule: { amount: 25_000, frequency: "monthly", firstDueDate: "2026-12-20" } });
+    const dec = await send("calendrier");
+    expect(textOf(dec)).toMatch(/Calendrier – décembre 2026/);
+    expect(textOf(dec)).toMatch(/\*Dim\. 20\*\n🧾 Boutique · 25\s000\sFCFA – À payer/u);
+    expect(choicesOf(dec)).toEqual(["bot:cal:2026-11", "bot:cal:2027-01", "bot:menu"]);
+
+    const jan = await tap("bot:cal:2027-01");
+    expect(textOf(jan)).toMatch(/Calendrier – janvier 2027/);
+    expect(textOf(jan)).toMatch(/\*Mer\. 20\*/);
+    expect(choicesOf(jan)).toEqual(["bot:cal:2026-12", "bot:cal:2027-02", "bot:menu"]);
   });
 });

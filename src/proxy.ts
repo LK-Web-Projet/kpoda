@@ -19,7 +19,7 @@ const STAFF_COOKIE = `${production ? "__Host-" : ""}kpoda-staff`;
 /** Hôte du back-office en production (sans port), ex. admin.kpoda.bj. Absent : back-office fermé. */
 const ADMIN_HOST = process.env.ADMIN_HOST?.trim().toLowerCase() || null;
 
-const PROTECTED_PREFIXES = ["/accueil", "/services", "/depenses", "/echeances", "/notifications", "/destinataires", "/parametres", "/aide", "/bienvenue"];
+const PROTECTED_PREFIXES = ["/accueil", "/services", "/depenses", "/calendrier", "/echeances", "/notifications", "/destinataires", "/parametres", "/aide", "/bienvenue"];
 
 const isProtected = (pathname: string) =>
   PROTECTED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));

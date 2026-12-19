@@ -37,7 +37,8 @@ export function list(body: string, button: string, rows: readonly BotListRow[]):
 /** Menu principal : les 10 lignes de documentation/idéé.md, section 11.4 (le maximum d'une liste). */
 export const MENU_ROWS: readonly BotListRow[] = [
   { id: MAIN_IDS.bills, title: "📋 Mes factures", description: "Ce qu'il reste à payer" },
-  { id: MAIN_IDS.refresh, title: "🔄 Actualiser", description: "Vérifier maintenant chez SBEE, SONEB…" },
+  // « Actualiser » reste un bouton de « Mes factures » et un mot-clé.
+  { id: MAIN_IDS.calendar, title: "📅 Calendrier", description: "Vos échéances du mois, jour par jour" },
   { id: MAIN_IDS.add, title: "➕ Ajouter un service", description: "Compteur, loyer, abonnement…" },
   { id: MAIN_IDS.pay, title: "💳 Payer", description: "Le lien vers le site officiel, ou « J'ai payé »" },
   { id: MAIN_IDS.contacts, title: "👥 Mes proches", description: "Qui reçoit aussi vos rappels" },

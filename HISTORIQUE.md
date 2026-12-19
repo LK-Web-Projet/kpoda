@@ -37,9 +37,36 @@
 
 ## Journal
 
-### 2026-12-15 · « Chez vos proches » sous le total
+### 2026-12-19 · Calendrier des échéances (site, bot, agenda du téléphone)
 **Type** : Fonctionnalité
 **Commit** : non commité
+
+**Quoi**
+- Page « Calendrier » (`/calendrier`), ouverte depuis l'accueil : le mois en grille ou en liste, de 12 mois en arrière à 12 mois en avant. Chaque jour prend la couleur de son état le plus urgent, avec l'icône de chaque échéance. Toucher un jour montre ses échéances, avec [Payer] ou [J'ai payé]. Filtre Tout / Les miens / Mes proches.
+- Bandeau du mois, vos services seulement : reste à payer, déjà payé, semaine la plus chargée, retards des mois précédents.
+- Trois sortes de dates : réelles ; prévues (loyer, scolarité… qui reviennent, créés seulement 7 jours avant) ; estimées (SBEE, SONEB : jour et montant habituels des mois précédents, 3 mois au plus ; abonnement : fin connue puis un réabonnement par mois). Les estimées sont marquées « ≈ » et en pointillés. Rien n'est enregistré : tout est recalculé à chaque lecture (`src/core/calendar.ts`, `src/core/use-cases/calendar.ts`).
+- Bot : « 📅 Calendrier » dans le menu, à la place de « 🔄 Actualiser » (qui reste un bouton de « Mes factures » et un mot-clé ; la liste est limitée à 10 lignes). Boutons pour le mois d'avant et d'après ; les échéances réglées sont seulement comptées (`src/core/bot/calendar.ts`).
+- « Ajouter à mon agenda » : fichier .ics des 12 prochains mois, dates sûres seulement, rappel la veille à 9 h, sans référence ni nom de titulaire. POST depuis le site seulement, comme l'export de « Mes données » (`src/core/calendar-ics.ts`, `src/app/(app)/calendrier/agenda/route.ts`).
+- Analytics : `calendar.viewed` (écart en mois) et `calendar.exported` (nombre de dates) ; aucune donnée personnelle.
+
+**Pourquoi** : demande du porteur du projet, maquette validée le 2026-12-19. Voir d'un coup d'œil quand payer, et voir venir les semaines chargées.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `Type '"/calendrier"' does not satisfy the constraint 'AppRoutes'` | Types des routes générés au build | `next typegen` |
+| ESLint `react-hooks/static-components` sur l'icône des cases | Composant choisi par un appel de fonction pendant l'affichage | Composant `CategoryGlyph` dans category-icon.tsx |
+| Sur ordinateur, les icônes d'un jour s'empilaient | Rangée d'icônes à la largeur de son contenu | Rangée sur toute la largeur de la case |
+| En sombre, la semaine la plus chargée se voyait mal | Couleur « bientôt » sombre en mode sombre | Ambre fixe sur le bandeau indigo |
+| Totaux de la liste plus hauts que le bandeau | Les services des proches y étaient comptés | Totaux « à vous » seulement, comme partout |
+
+**Vérifications** : 603 tests réussis (dont `tests/core/calendar.test.ts` et le calendrier du bot), types, ESLint et build sans erreur. Essai dans Chrome avec une vraie base d'essai : mois, jour touché, liste, filtres, mois suivant, mois hors plage, fichier d'agenda (200, text/calendar) ; 320, 390 et 1280 pixels, clair et sombre. Pas encore essayé : ouverture du fichier .ics sur un vrai iPhone et un vrai Android, et le bot sur un vrai téléphone.
+
+---
+
+### 2026-12-15 · « Chez vos proches » sous le total
+**Type** : Fonctionnalité
+**Commit** : `7cc5c2f` – add: Accueil – résumé « Chez vos proches »
 
 **Quoi**
 - Accueil, carte « Total à payer » : quand des proches vous partagent leurs services, une partie « Chez vos proches » s'ajoute dessous. Une ligne par personne : prénom, nombre de factures, montant, et l'état le plus urgent (couleur, icône et mot). Trois personnes au plus, puis « et N autres personnes ». Toucher une ligne descend à « Partagés avec vous ».
@@ -60,7 +87,7 @@
 
 ### 2026-12-14 · Services : filtres, recherche et catégories
 **Type** : Fonctionnalité · Correction
-**Commit** : non commité
+**Commit** : `7bd26e3` – add: Services – filtres, recherche et catégories
 
 **Quoi**
 - Page Services : un bouton par type présent (Loyer, SONEB, Abonnement, catégories personnelles…) avec le nombre, et une recherche par nom, type, catégorie, référence ou prénom du proche. Accents et majuscules sans importance. Les services partagés sont compris. Avec un seul service, rien de tout cela ne s'affiche. Code : `src/core/service-filter.ts`, `src/components/kpoda/services/service-browser.tsx`.

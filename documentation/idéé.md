@@ -108,6 +108,7 @@ Un client inscrit par le web reçoit un message d'accueil WhatsApp qui lui prés
 | D15 | **Connexion par Google, par code email (6 chiffres) ou par WhatsApp**, avec des **sessions maison** et la bibliothèque **Arctic** pour Google | Chacun choisit ce qu'il connaît, sans mot de passe. Sessions maison plutôt qu'une solution toute faite : un client inscrit par WhatsApp peut n'avoir aucun email, les jetons sont hachés en base, et la vérification par message au bot est de toute façon spécifique. Le numéro WhatsApp vérifié reste nécessaire pour les rappels |
 | D16 | **Partage des services avec les proches** (2026-12-13) : services choisis pour chaque proche, puis lecture seule dans son propre compte, après son accord | Un proche n'a pas à recevoir toutes les factures. Lecture seule, sans « J'ai payé » : ce bouton règle la facture pour tous ceux qui suivent le compteur. Une seule liste pour les rappels et la lecture. Détail : [pipeline.md](pipeline.md), étape 9 bis |
 | D18 | **Partage dans les deux sens** (2026-12-14) : qui partage avec moi apparaît dans mes proches, et je peux partager en retour d'un bouton ; jamais d'office | Accepter de voir les factures de quelqu'un ne veut pas dire lui montrer les siennes. Le lien se voit des deux côtés, les factures seulement avec l'accord de chacun. Détail : [pipeline.md](pipeline.md), étape 9 bis, partie 3 |
+| D19 | **Calendrier des échéances** (2026-12-19) : le mois jour par jour, sur le site, dans le bot et dans l'agenda du téléphone ; dates sûres, prévues (échéances manuelles qui reviennent) et estimées (SBEE, SONEB, réabonnement, d'après les mois précédents) | Savoir quand payer d'un coup d'œil, et voir venir les semaines chargées. Une estimation est toujours dite (« ≈ », pointillés) et jamais mise dans l'agenda du téléphone, où elle resterait fausse quand la vraie facture arrive à un autre jour. Rien n'est enregistré : tout est recalculé à chaque lecture. Détail : [pipeline.md](pipeline.md), ajout du 2026-12-19 |
 | D17 | **Notifications dans l'application** (2026-12-13) : cloche, puis notifications sur le téléphone, en plus de l'email et de WhatsApp ; réveil par la base hébergée en attendant le worker | Être prévenu ne doit dépendre ni d'un seul canal ni d'un seul serveur. La cloche lit les événements des échéances au lieu de les recopier : toujours à jour, et un service retiré en disparaît. Entre personnes (partage, ajout, réponse du service client), la notification part de l'action elle-même ; un refus ou un départ reste dans la cloche. Texte discret sur l'écran verrouillé, car un téléphone se voit. Détail : [pipeline.md](pipeline.md), étape 9 quater |
 
 ---
@@ -1183,7 +1184,7 @@ Le modèle `invitation_destinataire` (« Jean vous a ajouté pour recevoir les r
 **Menu principal** (liste interactive) :
 ```
 📋 Mes factures et échéances
-🔄 Actualiser maintenant
+📅 Calendrier (le mois, jour par jour)
 ➕ Ajouter un service
 💳 Payer
 👥 Destinataires
@@ -1193,7 +1194,7 @@ Le modèle `invitation_destinataire` (« Jean vous a ajouté pour recevoir les r
 ❓ Aide
 🙋 Parler à un conseiller
 ```
-(10 lignes : c'est le maximum d'une liste interactive WhatsApp.)
+(10 lignes : c'est le maximum d'une liste interactive WhatsApp. Depuis le 2026-12-19, « 📅 Calendrier » remplace « 🔄 Actualiser maintenant », qui reste un bouton de « Mes factures » et un mot-clé.)
 
 **Exemple « Mes factures »** :
 ```
@@ -1355,6 +1356,7 @@ Un message part seulement si le type est activé dans les Réglages **et** la ca
 | **Accueil** | Total à payer (en très grand) et, dessous, « Chez vos proches » si on vous partage des services ; alertes de retard, une carte par service, prochaine échéance, bouton « Recevoir sur WhatsApp » |
 | **Services** | Liste + bouton central « Ajouter ». Dès deux services : recherche (nom, type, catégorie, référence, prénom du proche) et un bouton par type présent, avec le nombre. Tout se passe dans la page : ce qu'on cherche n'est envoyé nulle part |
 | **Service** (ex. SONEB – Maison Calavi) | État actuel (`display` du fournisseur), échéances en cours, **statistiques sur 12 mois** (total, moyenne, paiements à temps, plus haute / plus basse) avec [Voir toutes les statistiques], **historique**, [Actualiser] [Payer] |
+| **Calendrier** (`/calendrier`) | Le mois en grille ou en liste, de 12 mois en arrière à 12 mois en avant. Bandeau : reste à payer à vous, déjà payé, semaine la plus chargée, retards des mois précédents. Filtre Tout / Les miens / Mes proches. Le jour touché montre ses échéances avec [Payer] ou [J'ai payé]. Dates estimées en pointillés (≈). Bouton « Ajouter à mon agenda » (fichier .ics des 12 prochains mois, dates sûres seulement, rappel la veille à 9 h). Accès depuis l'accueil |
 | **Mes dépenses** (`/depenses`) | Filtres : un service ou tous, période (3, 6, 12 mois, année en cours). Dépenses de la période et reste à payer, moyenne par mois et tendance par rapport à la période d'avant, facture la plus haute / la plus basse, paiements à temps, graphique mois par mois (avec détail), répartition par service. Accès depuis l'accueil et depuis chaque service |
 | **Échéance** | Montant, solde, période, dates, chronologie des événements, [J'ai payé] pour une échéance manuelle |
 | **Notifications** (`/notifications`, cloche en haut à droite) | 30 derniers jours, par jour : une ligne par facture selon son état du jour, partages et réponses des proches, réponses du service client ; la pastille s'efface à l'ouverture |

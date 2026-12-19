@@ -22,6 +22,13 @@ const CATEGORIES: Record<ServiceCategory, { icon: LucideIcon; label: string; cla
 /** Icônes propres à certains fournisseurs (ex. la tontine, de catégorie « autre »). */
 const PROVIDER_ICONS: Partial<Record<string, LucideIcon>> = { TONTINE: Handshake };
 
+/** Icône seule d'un service, sans pastille (petites cases du calendrier). */
+export function CategoryGlyph({ category, providerCode, className }: { category: ServiceCategory; providerCode?: string; className?: string }) {
+  const { icon } = CATEGORIES[category];
+  const Icon = (providerCode && PROVIDER_ICONS[providerCode]) || icon;
+  return <Icon aria-hidden className={className} strokeWidth={2.25} />;
+}
+
 export function categoryLabel(category: ServiceCategory): string {
   return CATEGORIES[category].label;
 }

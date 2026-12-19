@@ -11,6 +11,7 @@ import type { BotInput } from "./types";
 export type MainIntent =
   | "menu"
   | "bills"
+  | "calendar"
   | "refresh"
   | "add"
   | "pay"
@@ -26,6 +27,7 @@ export type MainIntent =
 export const MAIN_IDS: Record<MainIntent, string> = {
   menu: "bot:menu",
   bills: "bot:factures",
+  calendar: "bot:calendrier",
   refresh: "bot:actualiser",
   add: "bot:ajouter",
   pay: "bot:payer",
@@ -50,6 +52,7 @@ const KEYWORDS: ReadonlyArray<readonly [MainIntent, RegExp]> = [
   ["contacts", /\b(proches?|destinataires?|mes proches)\b/],
   ["settings", /\b(reglages?|parametres?|jour du rappel|heure du rappel)\b/],
   ["paid", /\b(j ai paye|jai paye|deja paye|c est paye|regle|reglee)\b/],
+  ["calendar", /\b(calendrier|agenda|planning|ce mois|mois prochain)\b/],
   ["bills", /\b(factures?|echeances?|mes factures|combien|solde|dette)\b/],
   ["refresh", /\b(actualiser|actualise|mise a jour|mettre a jour|rafraichir|verifier)\b/],
   ["add", /\b(ajouter|ajoute|nouveau service|ajout)\b/],
