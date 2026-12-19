@@ -67,6 +67,22 @@
  * s'adaptent donc tout seuls au mode sombre.
  */
 @theme {
+  /* Page d'accueil : la troupe tremble (sans Kpoda) ou sautille (avec), les messages arrivent. */
+  --animate-tremble: kp-tremble 0.28s linear infinite;
+  --animate-hop: kp-hop 2.6s ease-in-out infinite;
+  --animate-arrive: kp-arrive 0.35s ease-out;
+  @keyframes kp-tremble {
+    0%, 100% { translate: 0 0; }
+    25% { translate: -2px 1px; }
+    75% { translate: 2px -1px; }
+  }
+  @keyframes kp-hop {
+    0%, 100% { translate: 0 0; }
+    50% { translate: 0 -7px; }
+  }
+  @keyframes kp-arrive {
+    from { opacity: 0; transform: translateY(-12px) scale(0.97); }
+  }
   /* Marque */
   --color-brand-50: #eef2ff;
   --color-brand-600: #4338ca;
