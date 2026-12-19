@@ -37,6 +37,27 @@
 
 ## Journal
 
+### 2026-12-15 · « Chez vos proches » sous le total
+**Type** : Fonctionnalité
+**Commit** : non commité
+
+**Quoi**
+- Accueil, carte « Total à payer » : quand des proches vous partagent leurs services, une partie « Chez vos proches » s'ajoute dessous. Une ligne par personne : prénom, nombre de factures, montant, et l'état le plus urgent (couleur, icône et mot). Trois personnes au plus, puis « et N autres personnes ». Toucher une ligne descend à « Partagés avec vous ».
+- Le total reste le vôtre : les factures des proches n'y sont jamais ajoutées, et c'est écrit (« pas compté dans votre total »).
+- Même résumé dans le bot (« Mes factures », sous le total, seulement si on suit aussi ses propres services) et dans l'email du résumé.
+- Règle unique : `src/core/shared-digest.ts` (ordre : en retard, bientôt, à payer, à jour ; puis le plus gros montant). Affichage : `src/components/kpoda/total-card.tsx`, `src/core/bot/conversation.ts`, `src/core/notifications/summary-report.ts`, `src/channels/email/summary.ts`.
+
+**Pourquoi** : demande du porteur du projet, proposition validée le 2026-12-15. Les services partagés étaient tout en bas de l'accueil : on ne voyait pas d'un coup d'œil si un proche avait une facture en retard.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| En 320 pixels, « FCFA » passait seul à la ligne sous le montant d'un proche | Espace ordinaire avant « FCFA » | Espace insécable |
+
+**Vérifications** : 592 tests réussis, types et build sans erreur. Essai dans Chrome avec une vraie base d'essai : ligne « Nadia · 2 factures · 40 000 FCFA » sous le total de Yao, total inchangé, le toucher descend à « Partagés avec vous » ; rien chez Nadia, qui ne reçoit aucun partage ; 320, 390 et 1280 pixels, clair et sombre. Le bot et l'email sont couverts par les tests automatiques.
+
+---
+
 ### 2026-12-14 · Services : filtres, recherche et catégories
 **Type** : Fonctionnalité · Correction
 **Commit** : non commité

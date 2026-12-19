@@ -1169,6 +1169,7 @@ Le modèle `invitation_destinataire` (« Jean vous a ajouté pour recevoir les r
 - Accepté : un suivi `viewer` par service choisi, tenu à jour à chaque changement. Même liste que pour les rappels.
 - Il peut voir les factures et l'historique, ouvrir le lien de paiement, régler ses propres alertes, quitter. Il ne peut pas cliquer sur « J'ai payé », modifier, supprimer, repartager, ni voir le nom du titulaire.
 - Prévenu par son propre compte, plus par la liste des proches : jamais deux fois. Hors du total à payer et de la limite de 20 services.
+- **« Chez vos proches » (2026-12-15)** : sous le total, une ligne par personne qui partage (prénom, nombre de factures, montant, état le plus urgent), trois au plus puis « et N autres personnes ». Le total reste le sien. Même règle sur le site (la ligne mène à « Partagés avec vous »), dans le bot « Mes factures » et dans l'email du résumé (`src/core/shared-digest.ts`).
 - Retrait, service supprimé ou compte supprimé : l'accès disparaît aussitôt.
 
 **Proches par email (2026-12-06).** Un proche a un email, un numéro WhatsApp, ou les deux (cases « Par email » / « Sur WhatsApp » ; une ligne `Contact` par moyen, reliées par `personId` ; il compte pour un seul proche).
@@ -1351,7 +1352,7 @@ Un message part seulement si le type est activé dans les Réglages **et** la ca
 
 | Page | Contenu |
 |---|---|
-| **Accueil** | Total à payer (en très grand), alertes de retard, une carte par service, prochaine échéance, bouton « Recevoir sur WhatsApp » |
+| **Accueil** | Total à payer (en très grand) et, dessous, « Chez vos proches » si on vous partage des services ; alertes de retard, une carte par service, prochaine échéance, bouton « Recevoir sur WhatsApp » |
 | **Services** | Liste + bouton central « Ajouter ». Dès deux services : recherche (nom, type, catégorie, référence, prénom du proche) et un bouton par type présent, avec le nombre. Tout se passe dans la page : ce qu'on cherche n'est envoyé nulle part |
 | **Service** (ex. SONEB – Maison Calavi) | État actuel (`display` du fournisseur), échéances en cours, **statistiques sur 12 mois** (total, moyenne, paiements à temps, plus haute / plus basse) avec [Voir toutes les statistiques], **historique**, [Actualiser] [Payer] |
 | **Mes dépenses** (`/depenses`) | Filtres : un service ou tous, période (3, 6, 12 mois, année en cours). Dépenses de la période et reste à payer, moyenne par mois et tendance par rapport à la période d'avant, facture la plus haute / la plus basse, paiements à temps, graphique mois par mois (avec détail), répartition par service. Accès depuis l'accueil et depuis chaque service |

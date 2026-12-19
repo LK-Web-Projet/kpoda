@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { formatAmount } from "@/core/format/money";
+import { sharedCountLabel, sharedMoreLabel, sharedStatusLabel, type SharedDigest } from "@/core/shared-digest";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "./status-badge";
 
@@ -12,6 +13,7 @@ export function TotalCard({
   openCount,
   lateCount,
   action,
+  shared,
   className,
 }: {
   total: number;
@@ -21,6 +23,8 @@ export function TotalCard({
   lateCount: number;
   /** Action principale, ex. bouton « Recevoir sur WhatsApp ». */
   action?: ReactNode;
+  /** « Chez vos proches » : les services qu'on vous partage, hors du total. */
+  shared?: SharedDigest;
   className?: string;
 }) {
   const nothingToPay = openCount === 0;
@@ -49,6 +53,38 @@ export function TotalCard({
         ) : null}
       </div>
       {action ? <div className="mt-5">{action}</div> : null}
+      {shared && shared.lines.length > 0 ? <SharedLines shared={shared} /> : null}
     </section>
+  );
+}
+
+/** Une ligne par proche ; la toucher descend à « Partagés avec vous ». */
+function SharedLines({ shared }: { shared: SharedDigest }) {
+  const more = sharedMoreLabel(shared.more);
+  return (
+    <div className="mt-5 border-t border-hero-foreground/20 pt-4">
+      <h3 className="text-sm font-semibold opacity-90">Chez vos proches</h3>
+      <p className="text-xs opacity-75">Pour information : pas compté dans votre total.</p>
+      <ul className="mt-2 flex flex-col">
+        {shared.lines.map((line) => (
+          <li key={line.key}>
+            <a
+              href="#partages-avec-vous"
+              className="-mx-2 flex min-h-11 items-center justify-between gap-3 rounded-lg px-2 py-1.5 hover:bg-hero-foreground/10 focus-visible:outline-2 focus-visible:outline-hero-foreground"
+            >
+              <span className="min-w-0">
+                <span className="block truncate font-semibold">{line.who}</span>
+                <span className="block text-sm tabular-nums opacity-85">
+                  {sharedCountLabel(line)}
+                  {line.openCount > 0 && line.amount !== null ? ` · ${formatAmount(line.amount)}\u00A0FCFA` : null}
+                </span>
+              </span>
+              <StatusBadge status={line.status} label={sharedStatusLabel(line)} className="shrink-0" />
+            </a>
+          </li>
+        ))}
+      </ul>
+      {more ? <p className="mt-1 text-sm opacity-80">{more}</p> : null}
+    </div>
   );
 }

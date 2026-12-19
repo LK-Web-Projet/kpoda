@@ -44,6 +44,7 @@ import {
 import { ACCOUNT_FREE_TEXT_STATES, accountChoice, accountFlow, accountMain, type AccountStep, shareOfferReplies } from "./account-flows";
 import { BACK_BUTTONS, done, list, menuReply, type Step, text, type Turn, withButtons } from "./replies";
 import { isCancel, MAIN_IDS, type MainIntent, mainIntentOf, normalizeText } from "./router";
+import { sharedDigest, sharedDigestText } from "../shared-digest";
 import { BOT_COPY, FREQUENCY_LABELS } from "./texts";
 import type { BotDeps, BotDraft, BotInput, BotReply, BotState } from "./types";
 
@@ -318,10 +319,13 @@ async function billsReplies(t: Turn, userId: string, options: { refresh?: boolea
   }
   const lines = summary.services.map((s) => serviceLine(s, t.now));
   const footer = summary.amountDue > 0 ? BOT_COPY.total(formatFcfa(summary.amountDue)) : BOT_COPY.allPaid;
+  // « Chez vos proches » : sous le total, une ligne par personne (le détail suit plus bas).
+  const digest = lines.length > 0 ? sharedDigestText(sharedDigest(summary.shared)) : null;
   const body = [
     BOT_COPY.billsTitle(t.user?.displayName ?? null),
     // Le total ne compte que ses propres services.
     ...(lines.length > 0 ? [`${lines.join("\n")}\n─────────\n${footer}`] : []),
+    ...(digest ? [digest] : []),
     ...shared,
   ].join("\n\n");
   return withButtons(

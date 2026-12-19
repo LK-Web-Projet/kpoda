@@ -8,6 +8,7 @@
  */
 import { type DueDisplayStatus, DUE_STATUS_EMOJI } from "../due-display";
 import { DEFAULT_TIMEZONE, DUE_DATE_PENDING, formatDueHint, formatFcfa, formatFullDate, formatMonthYear, formatSyncStamp, formatTime } from "../format";
+import { sharedDigest, sharedDigestText, type SharedDigest } from "../shared-digest";
 import { loadAccount } from "../use-cases/sync";
 import { serviceView } from "../use-cases/services";
 import type { ServiceDeps } from "../use-cases/types";
@@ -55,6 +56,8 @@ export type SummaryReport = {
   readonly toPay: readonly ReportService[];
   /** Services à jour : rien à payer. */
   readonly upToDate: readonly ReportService[];
+  /** « Chez vos proches » : une ligne par personne qui vous partage ses services, hors du total. */
+  readonly shared: SharedDigest;
   readonly homeUrl: string;
   readonly settingsUrl: string;
 };
@@ -116,6 +119,11 @@ export async function buildSummaryReport(
       firstDue: Math.min(...view.openDues.map((d) => d.dueDate?.getTime() ?? Infinity), Infinity),
     });
   }
+  const sharedViews = [];
+  for (const follow of await deps.store.listSharedFollows(input.userId)) {
+    const { account, provider } = await loadAccount(deps, follow.serviceAccountId);
+    sharedViews.push(serviceView(follow, account, provider, await deps.store.listDues(account.id), now));
+  }
   const services = ranked.sort((a, b) => a.urgency - b.urgency || a.firstDue - b.firstDue).map((r) => r.service);
   const bills = services.flatMap((s) => s.bills);
 
@@ -129,6 +137,7 @@ export async function buildSummaryReport(
     soonCount: bills.filter((b) => b.status === "soon").length,
     toPay: services.filter((s) => s.bills.length > 0),
     upToDate: services.filter((s) => s.bills.length === 0),
+    shared: sharedDigest(sharedViews),
     homeUrl: `${base}/accueil`,
     settingsUrl: `${base}/parametres/rappels`,
   };
@@ -169,6 +178,8 @@ export function summaryReportText(report: SummaryReport): string {
   if (report.upToDate.length > 0) {
     parts.push(["✅ *À jour, rien à payer*", ...report.upToDate.map((s) => `   ${s.icon} ${s.name} (${s.providerLabel})`)].join("\n"));
   }
+  const shared = sharedDigestText(report.shared);
+  if (shared) parts.push(shared);
   parts.push(`Voir et payer vos factures : ${report.homeUrl}\nChoisir vos messages : ${report.settingsUrl}`);
   return parts.join("\n\n");
 }
