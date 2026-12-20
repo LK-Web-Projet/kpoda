@@ -137,6 +137,13 @@
 - [x] Échéance saisie à la main : un seul nom, et les échéances déjà créées le suivent quand on le change
 - [x] « Autre échéance » : catégorie facultative (suggestions ou texte libre), sur le site et dans le bot, modifiable ensuite
 
+**Ajout du 2026-12-19 bis – Nouvelle page de présentation**
+`src/app/(vitrine)/` · `src/components/kpoda/landing/` · `src/components/kpoda/public-footer.tsx`
+- [x] Modèle « la troupe » : personnages (SBEE, SONEB, Loyer, CanalBox, Scolarité, Tontine), « Sans / Avec Kpoda », compteur de dates, profils, graphique Entreprises, comment ça marche, questions, appel final
+- [x] Le mois de démonstration (calendrier + téléphone qui reçoit les rappels, « Lancer le mois ») repris de la maquette B
+- [x] Animations coupées si le téléphone demande moins de mouvement ; montants fictifs dits partout
+- [ ] Avis de quelques vrais utilisateurs (compréhension en moins de 10 secondes)
+
 **Ajout du 2026-12-19 – Calendrier des échéances**
 `src/core/calendar.ts` · `src/core/use-cases/calendar.ts` · `src/app/(app)/calendrier/` · `src/core/bot/calendar.ts` · `src/core/calendar-ics.ts`
 - [x] Page « Calendrier » : mois en grille ou en liste, bandeau du mois (reste à payer, payé, semaine la plus chargée), filtre Tout / Les miens / Mes proches, détail du jour avec [Payer] ou [J'ai payé] ; accès depuis l'accueil

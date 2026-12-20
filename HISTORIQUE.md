@@ -37,6 +37,37 @@
 
 ## Journal
 
+### 2026-12-19 · Nouvelle page de présentation « la troupe »
+**Type** : Design
+**Commit** : non commité
+
+**Quoi** : la page d'entrée publique (`/`) est refaite sur le modèle C choisi parmi trois maquettes, avec le mois de démonstration du modèle B.
+- `src/app/(vitrine)/layout.tsx` et `page.tsx` : nouveau groupe de routes, en-tête indigo (Kpoda., Pour qui ?, Entreprises, Comment ça marche, Questions, Se connecter). L'ancienne `src/app/(public)/page.tsx` est supprimée ; les autres pages publiques ne changent pas.
+- `src/components/kpoda/landing/` :
+  - `mascot.tsx` : six personnages (SBEE, SONEB, Loyer, CanalBox, Scolarité, Tontine), visage calme ou paniqué ;
+  - `hero.tsx` : « Sans Kpoda / Avec Kpoda » (bascule seule après 2,6 s si on n'a pas touché) ;
+  - `dates-counter.tsx` : « Combien de dates gardez-vous dans la tête ? » ;
+  - `month-demo.tsx` : décembre en grille, on choisit ses factures, « Lancer le mois » ou la réglette, les rappels arrivent sur un téléphone avec [J'ai payé] ;
+  - `profiles.tsx` : « Vous êtes plutôt… », six profils ;
+  - `energy-year.tsx` : électricité et eau sur l'année (barres empilées, un seul axe, montants fictifs) ;
+  - `sections.tsx` : comment ça marche, questions, appel final.
+- `src/components/kpoda/public-footer.tsx` : pied commun, repris par `(public)/layout.tsx`.
+- `src/app/globals.css` : animations `tremble`, `hop`, `arrive` (coupées si le téléphone demande moins de mouvement).
+- Textes corrigés par rapport aux maquettes : la tontine ne dit plus « du dimanche » (fréquences possibles : une fois, mois, trimestre, année) ; la question « Mon proche doit-il créer un compte ? » dit ce qui est vrai (rappels sans compte, factures avec un compte gratuit et le partage accepté) ; « pas un service officiel SBEE / SONEB » et « gratuit » restent.
+
+**Pourquoi** : notre public lit peu et doute des applications ; il doit voir en quelques secondes ce que Kpoda change, en touchant plutôt qu'en lisant. Décision D20 dans [documentation/idéé.md](documentation/idéé.md).
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| ESLint `react-hooks/set-state-in-effect` dans `month-demo.tsx` | « Lancer le mois » s'arrêtait par un `setState` appelé directement dans un effet | Un minuteur d'un jour relancé à chaque jour ; l'arrêt le 31 se fait dans son rappel |
+| ESLint `security/detect-unsafe-regex` dans `energy-year.tsx` | Expression régulière maison pour les espaces des milliers | `toLocaleString("fr-FR")` |
+| Étiquettes sombres sur le téléphone clair, en mode sombre | Les couleurs d'état de la charte changent avec le thème, pas le faux téléphone | Couleurs fixes claires pour le téléphone et les étiquettes du haut de page |
+
+**Vérifications** : typage 0, ESLint 0, construction 0 (`/` en prérendu partiel), 603 tests sur 603. Couleurs du téléphone corrigées après la construction (classes seulement) : typage et ESLint relancés, 0. Chrome : titre qui bascule après 2,6 s, aucun débordement à 390 et 320 px, 1280 px et mode sombre regardés, « Lancer le mois » va jusqu'au 31 et s'arrête, [J'ai payé] baisse le total, profils et graphique réagissent, 0 animation avec « moins de mouvement », avis « compte supprimé » toujours affiché, pied des pages légales inchangé.
+
+**Reste à faire / points d'attention** : faire essayer la page à quelques vrais utilisateurs ; le bouton « Continuer avec WhatsApp » n'apparaît que si WhatsApp n'est pas en pause.
+
 ### 2026-12-19 · Calendrier des échéances (site, bot, agenda du téléphone)
 **Type** : Fonctionnalité
 **Commit** : non commité
