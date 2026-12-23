@@ -137,6 +137,11 @@
 - [x] Échéance saisie à la main : un seul nom, et les échéances déjà créées le suivent quand on le change
 - [x] « Autre échéance » : catégorie facultative (suggestions ou texte libre), sur le site et dans le bot, modifiable ensuite
 
+**Ajout du 2026-12-23 ter – État des fournisseurs, complet**
+`src/server/services/health.ts` · `src/app/(app)/aide/page.tsx` · `src/app/(app)/services/[id]/page.tsx`
+- [x] Page Aide : l'état passe en haut ; un fournisseur arrêté par l'équipe reste affiché à qui le suit ; la pause générale des vérifications se voit ; dernière vérification réussie ; quoi faire en cas de souci
+- [x] Fiche d'un service : le même message quand son fournisseur répond mal, est en pause ou arrêté
+
 **Ajout du 2026-12-23 – Les personnages dans l'application**
 `src/components/kpoda/troupe.tsx` · `src/components/kpoda/mascot.tsx`
 - [x] Inscription : la troupe sur la connexion et les conditions, un personnage par étape

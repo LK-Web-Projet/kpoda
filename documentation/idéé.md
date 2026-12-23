@@ -1369,7 +1369,7 @@ Un message part seulement si le type est activé dans les Réglages **et** la ca
 | **Réglages → Notifications** | Sur cet appareil : activer, essayer, couper, détails sur l'écran verrouillé |
 | **Réglages → Sécurité** | « Mes appareils » : sessions actives, déconnexion à distance |
 | **Mes données** | Consentements par finalité, export de mes données, suppression du compte |
-| **Aide** | FAQ illustrée, statut des fournisseurs, « Nous contacter » (ticket) |
+| **Aide** | En haut, l'état des fournisseurs (ceux qu'on suit d'abord, dernière vérification réussie) : fonctionne normalement, répond mal, vérifications en pause, plus vérifié automatiquement ; en cas de souci, quoi faire. Puis la FAQ, « Mes demandes », « Nous contacter » (ticket). Le même souci est dit sur la fiche du service |
 | **Paiement** `/p/[token]` | Page publique minimale |
 | **Back-office** (`admin.<domaine>`) | Voir section 14 et [back-office.md](back-office.md) |
 

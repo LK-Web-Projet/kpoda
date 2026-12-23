@@ -20,6 +20,22 @@ export const PROVIDER_STATUSES = ["ACTIVE", "BETA", "DISABLED"] as const satisfi
 export const HEALTHY_RATIO = 0.8;
 export type ProviderHealth = "ok" | "degraded" | "unknown";
 
+/**
+ * État d'un fournisseur montré aux clients (page Aide, fiche d'un service). L'arrêt décidé par l'équipe
+ * passe avant la pause générale des vérifications, qui passe avant la santé mesurée sur 24 h : une santé
+ * « normale » ne veut rien dire si plus rien n'est vérifié.
+ */
+export type CustomerProviderState = ProviderHealth | "paused" | "stopped";
+
+export function customerProviderState(input: { status: ProviderStatusValue; syncPaused: boolean; health: ProviderHealth }): CustomerProviderState {
+  if (input.status === "DISABLED") return "stopped";
+  if (input.syncPaused) return "paused";
+  return input.health;
+}
+
+/** Faut-il le dire en haut de la page Aide et sur la fiche du service ? */
+export const isProviderTrouble = (state: CustomerProviderState): boolean => state === "degraded" || state === "paused" || state === "stopped";
+
 export function healthVerdict(counts: Readonly<Partial<Record<string, number>>>): ProviderHealth {
   const total = Object.values(counts).reduce<number>((n, c) => n + (c ?? 0), 0);
   if (total === 0) return "unknown";

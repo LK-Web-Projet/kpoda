@@ -32,6 +32,7 @@ import {
 } from "@/server/actions/services";
 import { requireMember } from "@/server/auth/session";
 import { serviceDeps } from "@/server/services/deps";
+import { providerStateOf } from "@/server/services/health";
 
 export const metadata: Metadata = { title: "Détail du service" };
 
@@ -68,6 +69,9 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
   const { service, history, averageAmount } = data;
   const now = new Date();
   const automatic = service.kind !== "MANUAL";
+  // Fournisseur arrêté, vérifications en pause ou site qui répond mal : on le dit ici aussi, pas seulement dans l'Aide.
+  const providerState = automatic ? await providerStateOf(service.providerCode, new Date()) : null;
+  const providerName = findProvider(service.providerCode)?.shortLabel ?? service.providerLabel;
   const subscription = service.kind === "SUBSCRIPTION";
   const bars = [...service.openDues, ...history]
     .filter((d): d is DueView & { amount: number; dueDate: Date } => d.amount !== null && d.dueDate !== null)
@@ -138,6 +142,16 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
             <p className="rounded-control bg-muted px-3.5 py-3 text-base">
               Le site du fournisseur ne répond pas : les montants affichés sont ceux de la dernière vérification réussie.
             </p>
+          ) : providerState === "degraded" ? (
+            <ProviderNotice>Le site de {providerName} répond mal en ce moment : le montant peut avoir quelques heures de retard.</ProviderNotice>
+          ) : null}
+          {providerState === "paused" ? (
+            <ProviderNotice>Les vérifications automatiques sont en pause pour le moment. Touchez « Actualiser » pour avoir le dernier montant.</ProviderNotice>
+          ) : providerState === "stopped" ? (
+            <ProviderNotice>
+              {providerName} n&apos;est plus vérifié automatiquement. Vos factures déjà connues restent ici ; pour le dernier montant,
+              voyez le site officiel.
+            </ProviderNotice>
           ) : null}
         </section>
       ) : null}
@@ -465,4 +479,9 @@ function SpendingRecap({ stats, followId }: { stats: SpendingStats; /** null : s
       ) : null}
     </section>
   );
+}
+
+/** Message sur l'état du fournisseur (même ton que l'Aide : ce qui se passe, puis quoi faire). */
+function ProviderNotice({ children }: { children: React.ReactNode }) {
+  return <p className="rounded-control bg-soon-bg px-3.5 py-3 text-base text-soon">{children}</p>;
 }

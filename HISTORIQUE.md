@@ -37,6 +37,28 @@
 
 ## Journal
 
+### 2026-12-23 · État des fournisseurs : ce qui manquait dans l'Aide
+**Type** : Fonctionnalité
+**Commit** : non commité
+
+**Quoi** : l'état des fournisseurs existait déjà en bas de la page Aide (vérifié). Complété :
+- `src/core/ops/providers.ts` : `customerProviderState` (arrêté > pause générale > santé sur 24 h) et `isProviderTrouble`.
+- `src/server/services/health.ts` : remplace `providerHealth` par `providerStatusLines` (fournisseurs proposés + ceux qu'on suit encore, même arrêtés ; dernière vérification réussie) et `providerStateOf` (pour une fiche).
+- Page Aide : le bloc passe **en haut** ; nouveaux états « Vérifications en pause » et « Plus vérifié automatiquement » ; « Vous le suivez · Dernière vérification réussie aujourd'hui à 14:05 » ; en cas de souci sur un fournisseur suivi, un encadré dit quoi faire (payer quand même avant la date limite, « Actualiser », site officiel).
+- Fiche d'un service : le même message quand son fournisseur répond mal, est en pause ou arrêté (le message « le site ne répond pas » de la dernière vérification reste).
+- `tests/core/ops.test.ts` : ordre des états.
+
+**Pourquoi** : trois trous. Un fournisseur arrêté par l'équipe disparaissait de l'Aide alors qu'on le suivait encore ; la pause générale des vérifications laissait afficher « Fonctionne normalement » ; et le bloc était en bas, sans dire quoi faire, alors qu'on vient sur l'Aide justement quand quelque chose ne va pas.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `SyntaxError: Invalid or unexpected token` dans mon script d'édition | Un retour à la ligne mis par `sed` au milieu d'une chaîne JavaScript | Script corrigé ; rien n'avait été modifié entre-temps |
+
+**Vérifications** : typage 0, ESLint 0, construction 0, 604 tests sur 604. Chrome à 360 px, base d'essai, trois situations simulées : SBEE qui répond mal (8 vérifications sur 10 sans réponse), pause générale, SBEE arrêtée ; Aide et fiche du service, en clair et en sombre ; un compte sans service ne voit pas la SBEE arrêtée.
+
+**Reste à faire** : tant que le worker n'est pas hébergé, seules les vérifications déclenchées par les clients (« Actualiser », ouverture de l'application, ajout d'un service) nourrissent cet état ; sans elles, il affiche « Pas encore vérifié aujourd'hui ».
+
 ### 2026-12-23 · Inspection de toute l'application à 360 px, en clair et en sombre
 **Type** : Design
 **Commit** : non commité
