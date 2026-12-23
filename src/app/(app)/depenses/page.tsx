@@ -91,7 +91,7 @@ async function Stats({ searchParams }: Pick<PageProps<"/depenses">, "searchParam
             </h2>
             <MonthlyChart months={stats.months} title={`Dépenses par mois – ${scope}`} />
             <details className="rounded-control bg-muted px-3.5 py-2">
-              <summary className="flex min-h-10 cursor-pointer list-none items-center font-semibold text-primary [&::-webkit-details-marker]:hidden">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center font-semibold text-primary [&::-webkit-details-marker]:hidden">
                 Voir le détail mois par mois
               </summary>
               <ul className="flex flex-col divide-y divide-border pb-1">

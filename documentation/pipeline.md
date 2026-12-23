@@ -74,7 +74,7 @@
 - [x] Composants Kpoda : `StatusBadge`, `Amount`, `TotalCard`, `ServiceCard`, `ProviderTile`, `FieldWithHelp`, `SyncStamp`, `BottomNav`
 - [x] Trois mises en page : pages publiques, connexion, application (avec la barre du bas)
 - [x] Page de démonstration des composants, visible en développement seulement (`/design`)
-- [ ] Validation visuelle : clair et sombre, à 360 px de large (à faire sur `/design`)
+- [x] Validation visuelle : clair et sombre, à 360 px de large — faite le 2026-12-23 sur toutes les pages de l'application, pas seulement `/design` (voir HISTORIQUE)
 
 **Fini quand** : chaque composant est validé dans les deux modes, sur un petit écran de téléphone (360 px de large).
 

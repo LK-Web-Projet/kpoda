@@ -29,7 +29,7 @@ export function SharePaymentLink({ followId, dueId = null, serviceName }: { foll
   if (!url) {
     return (
       <div className="flex flex-col gap-2">
-        <Button type="button" variant="outline" onClick={create} disabled={pending}>
+        <Button type="button" variant="outline" onClick={create} disabled={pending} className="h-auto min-h-12 py-2.5 text-center whitespace-normal">
           {pending ? <LoaderCircle aria-hidden className="animate-spin" /> : <Send aria-hidden />}
           Envoyer à quelqu&apos;un pour qu&apos;il paie
         </Button>

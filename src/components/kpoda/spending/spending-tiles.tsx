@@ -49,10 +49,13 @@ export function SpendingTiles({ stats }: { stats: SpendingStats }) {
       <Tile
         label={`Dépenses · ${stats.periodLabel.toLowerCase()}`}
         footer={
-          <span className="inline-flex items-center gap-1">
-            <Receipt aria-hidden className="size-4" />
-            {stats.bills} {stats.bills > 1 ? "factures" : "facture"}
-            {stats.toPay > 0 ? <>, dont <strong className="font-semibold text-foreground">{formatFcfa(stats.toPay)}</strong> encore à payer</> : null}
+          // Une phrase qui passe à la ligne normalement (en « inline-flex », elle se coupait en colonnes à 360 px).
+          <span className="flex items-start gap-1.5">
+            <Receipt aria-hidden className="mt-0.5 size-4 shrink-0" />
+            <span>
+              {stats.bills} {stats.bills > 1 ? "factures" : "facture"}
+              {stats.toPay > 0 ? <>, dont <strong className="font-semibold whitespace-nowrap text-foreground">{formatFcfa(stats.toPay)}</strong> encore à payer</> : null}
+            </span>
           </span>
         }
       >

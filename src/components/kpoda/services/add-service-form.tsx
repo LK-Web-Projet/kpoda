@@ -315,7 +315,7 @@ export function AddServiceForm({
             {fieldError("frequency") ? <FormError message={fieldError("frequency")} /> : null}
           </fieldset>
           <details className="rounded-control bg-muted px-3.5 py-2" open={Boolean(values.endsAt) || field === "endsAt"}>
-            <summary className="flex min-h-10 cursor-pointer list-none items-center font-semibold text-primary [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center font-semibold text-primary [&::-webkit-details-marker]:hidden">
               Ça s&apos;arrête à une date ? (facultatif)
             </summary>
             <div className="flex flex-col gap-2 pb-2 pt-1">

@@ -24,8 +24,8 @@ export function ServiceShares({ services, period }: { services: readonly Spendin
               <span className="flex items-center gap-3">
                 <CategoryIcon category={s.category} providerCode={s.providerCode} size="sm" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-base font-semibold">{s.name}</span>
-                  <span className="block truncate text-sm text-muted-foreground">
+                  <span className="block text-base font-semibold [overflow-wrap:anywhere]">{s.name}</span>
+                  <span className="block text-sm text-muted-foreground">
                     {s.providerLabel} · {s.bills} {s.bills > 1 ? "factures" : "facture"}
                   </span>
                 </span>

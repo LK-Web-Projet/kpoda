@@ -74,7 +74,7 @@ function SharedLines({ shared }: { shared: SharedDigest }) {
   return (
     <div className="mt-5 border-t border-hero-foreground/20 pt-4">
       <h3 className="text-sm font-semibold opacity-90">Chez vos proches</h3>
-      <p className="text-xs opacity-75">Pour information : pas compté dans votre total.</p>
+      <p className="text-sm opacity-80">Pour information : pas compté dans votre total.</p>
       <ul className="mt-2 flex flex-col">
         {shared.lines.map((line) => (
           <li key={line.key}>

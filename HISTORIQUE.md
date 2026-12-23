@@ -37,6 +37,33 @@
 
 ## Journal
 
+### 2026-12-23 · Inspection de toute l'application à 360 px, en clair et en sombre
+**Type** : Design
+**Commit** : non commité
+
+**Quoi** : chaque page vue sur un écran de 360 px (petit Android), en mode clair puis sombre : 35 pages, 70 passages, sur la base d'essai. Pour chacune, un script dans Chrome mesure : débordement sur le côté, contraste texte / fond (calculé), texte de moins de 14 px, texte coupé, taille des boutons et liens (44 px), nom lu par le lecteur d'écran, contour visible au clavier (30 appuis sur Tab), bouton caché sous la barre du bas. Puis les captures sont regardées à l'œil.
+
+**Résultat** : aucune page ne déborde, rien n'est caché sous la barre du bas, les champs ont tous un nom. Corrigé :
+- Boutons secondaires de 40 à 44 px (`size="sm"` et `icon-sm` dans `ui/button.tsx`) : « Payer », « J'ai payé », « Copier », « Actualiser », « Se connecter »… ; questions qui s'ouvrent (`summary`) de 40 à 44 px ; logo et liens du pied de page agrandis pour le doigt.
+- Bouton « Ne plus suivre ce service » et « Supprimer mon compte » en mode sombre : contraste 4,45 (il faut 4,5) ; fond rouge plus léger.
+- « Envoyer à quelqu'un pour qu'il paie » sortait de son cadre à 360 px : le texte passe à la ligne.
+- Mes dépenses : la ligne « 7 factures, dont … encore à payer » se coupait en trois colonnes ; noms des services coupés par « … » dans « Par service » ; étiquettes des mois en 12 px (14 px jusqu'à 6 mois).
+- Calendrier : jours de la semaine en 14 px ; une case chargée (8 échéances) empilait ses icônes : une icône puis « +7 » sur téléphone.
+- Carte du total : « Pour information : pas compté dans votre total » en 14 px. Page de présentation : lettres des mois du graphique en 14 px.
+
+**Laissé tel quel (choix)** : « +7 » du calendrier et pastille de la cloche en 12 px (compteurs, la case lue à voix haute donne tout) ; barres du graphique de la présentation de 22 px de large (espacées, au-dessus du minimum de 24 px avec l'écart).
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Alertes « sans nom » sur des listes et une date | Champs dans un bloc « détails » fermé : invisibles pour tout le monde | Le script les ignore ; vérifié ouverts |
+| Alertes de petites cibles sur les noms des services | Toute la carte est cliquable (lien étendu) | Le script ignore ces liens |
+| « Déborde » sur la première question de la présentation | La croix tournée de 45° dépasse sa boîte de 5 px, sans rien cacher | Rien à corriger |
+| « Contour absent » sur le champ de date | Mesure trompée ; la capture montre le contour | Rien à corriger |
+| Pages d'erreur (React #441) sur 4 pages au 2ᵉ passage | La base d'essai a décroché (3ᵉ fois) | Base relancée, ces pages refaites : rien à signaler |
+
+**Vérifications** : typage 0, ESLint 0, construction 0, 603 tests sur 603. 2ᵉ inspection après corrections : plus aucune alerte en dehors des choix ci-dessus. Le logo de la présentation agrandi en dernier (une classe) n'a pas été revu dans Chrome.
+
 ### 2026-12-23 · Les personnages de la présentation entrent dans l'application
 **Type** : Design
 **Commit** : non commité

@@ -114,7 +114,7 @@ export function EnergyYear() {
                       <span className={cn("bg-[#b45309] motion-safe:transition-[height]", water ? "" : "rounded-t-[4px]")} style={{ height: `${e}%` }} />
                     ) : null}
                   </span>
-                  <span aria-hidden className="text-center text-[13px] leading-[22px] font-semibold">
+                  <span aria-hidden className="text-center text-sm leading-[22px] font-semibold">
                     {name[0].toUpperCase()}
                   </span>
                 </button>

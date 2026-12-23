@@ -43,7 +43,7 @@ async function Step() {
       </p>
 
       <details className="rounded-card bg-card p-4 ring-1 ring-border">
-        <summary className="flex min-h-10 cursor-pointer list-none items-center font-semibold text-primary [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center font-semibold text-primary [&::-webkit-details-marker]:hidden">
           Quelques questions pour mieux vous servir (facultatif)
         </summary>
         <div className="flex flex-col gap-4 pt-4">

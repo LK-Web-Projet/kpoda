@@ -193,7 +193,7 @@ Utilisées uniquement pour la **pastille d'icône** des cartes. Elles ne coloren
 |---|---|
 | Arrondi des cartes | 16 px |
 | Arrondi des boutons et champs | 12 px |
-| Hauteur des boutons | 48 px (52 px pour l'action principale) |
+| Hauteur des boutons | 48 px (52 px pour l'action principale) ; 44 px au moins pour un bouton secondaire dans une carte (« Payer », « Copier », « J'ai payé »), un lien ou une question qui s'ouvre (inspection du 2026-12-23) |
 | Ombre des cartes | Très douce : `0 1px 2px rgb(0 0 0 / .04), 0 4px 12px rgb(0 0 0 / .04)` |
 | Espacement de base | Grille de 4 px ; 16 px de marge latérale sur mobile |
 | Navigation mobile (Android) | Barre du bas à 4 onglets, avec un bouton central ➕ en couleur principale |
