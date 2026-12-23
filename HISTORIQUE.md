@@ -37,6 +37,28 @@
 
 ## Journal
 
+### 2026-12-23 · Les personnages de la présentation entrent dans l'application
+**Type** : Design
+**Commit** : non commité
+
+**Quoi** : les personnages de la page de présentation (SBEE, SONEB, Loyer, CanalBox, Scolarité, Tontine) apparaissent là où l'on a besoin d'être rassuré ou guidé.
+- `src/components/kpoda/mascot.tsx` : déplacé depuis `landing/` (partagé), nouvelle humeur « repos » (yeux fermés, rien à signaler).
+- `src/components/kpoda/troupe.tsx` (nouveau) : `Troupe` (rangée de personnages), `MascotNote` (page vide : personnages, titre, phrase, action), `mascotFor` (personnage d'un service).
+- Inscription : la troupe sur « Connexion » et « Bienvenue sur Kpoda » ; un personnage par étape (`onboarding-steps.tsx`).
+- Pages vides : accueil sans service, Services, Notifications (personnage au repos), Calendrier, Mes dépenses, Proches.
+- Réussites : « Tout est prêt ! » après l'inscription (avec la troupe) ; carte du total quand tout est réglé (seulement si l'on suit au moins un service) ; ajout d'un service SBEE ou SONEB sans facture en cours.
+- Textes revus au passage (titres courts, une action claire) ; les emojis 👋 et 👍 de ces endroits sont remplacés par les personnages.
+
+**Pourquoi** : la page de présentation et l'application semblaient deux produits différents. Retrouver les mêmes personnages rassure un public qui doute des applications, et une page vide dit maintenant quoi faire.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Trop de personnages sur l'accueil d'un nouveau compte (10) | L'ampoule de la carte du total s'ajoutait à la page vide et au message de bienvenue | La carte du total ne montre son personnage que si l'on suit des services (`cheer`) |
+| « Minified React error #441 » et pages vides pendant l'essai Chrome | La base d'essai a décroché (« Connection terminated unexpectedly »), comme le 2026-12-19 | Base relancée ; essai refait sans erreur |
+
+**Vérifications** : typage 0, ESLint 0, construction 0, 603 tests sur 603. Chrome (390 px, clair et sombre, 320 px) : connexion, conditions, les 3 étapes, accueil vide, accueil tout réglé, message de bienvenue, Services, Notifications, Calendrier, Mes dépenses, Proches ; aucun débordement.
+
 ### 2026-12-19 · Nouvelle page de présentation « la troupe »
 **Type** : Design
 **Commit** : non commité
@@ -55,7 +77,7 @@
 - `src/app/globals.css` : animations `tremble`, `hop`, `arrive` (coupées si le téléphone demande moins de mouvement).
 - Textes corrigés par rapport aux maquettes : la tontine ne dit plus « du dimanche » (fréquences possibles : une fois, mois, trimestre, année) ; la question « Mon proche doit-il créer un compte ? » dit ce qui est vrai (rappels sans compte, factures avec un compte gratuit et le partage accepté) ; « pas un service officiel SBEE / SONEB » et « gratuit » restent.
 
-**Pourquoi** : notre public lit peu et doute des applications ; il doit voir en quelques secondes ce que Kpoda change, en touchant plutôt qu'en lisant. Décision D20 dans [documentation/idéé.md](documentation/idéé.md).
+**Pourquoi** : 
 
 **Problèmes rencontrés**
 | Erreur / symptôme | Cause | Solution |

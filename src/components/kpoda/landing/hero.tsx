@@ -9,7 +9,7 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
-import { Mascot, MASCOT_NAMES, MASCOTS, type MascotId } from "./mascot";
+import { Mascot, MASCOT_NAMES, MASCOTS, type MascotId } from "@/components/kpoda/mascot";
 
 /** Où chacun traîne quand rien n'est rangé. */
 const CHAOS: Record<MascotId, string> = {

@@ -212,6 +212,15 @@ Utilisées uniquement pour la **pastille d'icône** des cartes. Elles ne coloren
 
 ---
 
+## 7 bis. Les personnages (« la troupe »)
+
+Six personnages, un par type de facture : SBEE (ampoule), SONEB (goutte), Loyer (maison), CanalBox (box), Scolarité (cartable), Tontine (bourse). Composants : `src/components/kpoda/mascot.tsx` et `troupe.tsx` (décidé le 2026-12-19 pour la présentation, étendu à l'application le 2026-12-23).
+
+- **Humeurs** : calme (sourire, par défaut), panique (seulement sur la présentation, « sans Kpoda »), repos (yeux fermés : rien à signaler).
+- **Où** : inscription, pages vides, réussites. Jamais sur une alerte ou une erreur, pour ne pas en rire.
+- **Combien** : une rangée de six au plus dans un écran ; une à trois sur une page vide.
+- **Toujours décoratifs** (`aria-hidden`) : le texte à côté dit tout. Couleurs fixes, les mêmes en mode sombre.
+
 ## 8. Variables de thème (Tailwind v4 / shadcn)
 
 Source de vérité : **`src/app/globals.css`**. Le bloc ci-dessous résume le mode clair ; le bloc `.dark` du même fichier redéfinit les mêmes jetons avec les valeurs de la section 3 bis. Les utilitaires Tailwind (`bg-ok-bg`, `text-cat-water`, `bg-primary`…) basculent donc automatiquement d'un mode à l'autre.

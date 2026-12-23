@@ -137,6 +137,12 @@
 - [x] Échéance saisie à la main : un seul nom, et les échéances déjà créées le suivent quand on le change
 - [x] « Autre échéance » : catégorie facultative (suggestions ou texte libre), sur le site et dans le bot, modifiable ensuite
 
+**Ajout du 2026-12-23 – Les personnages dans l'application**
+`src/components/kpoda/troupe.tsx` · `src/components/kpoda/mascot.tsx`
+- [x] Inscription : la troupe sur la connexion et les conditions, un personnage par étape
+- [x] Pages vides avec personnages et une action : accueil, Services, Notifications, Calendrier, Mes dépenses, Proches
+- [x] Réussites : « Tout est prêt ! », total tout réglé, service ajouté sans facture en cours
+
 **Ajout du 2026-12-19 bis – Nouvelle page de présentation**
 `src/app/(vitrine)/` · `src/components/kpoda/landing/` · `src/components/kpoda/public-footer.tsx`
 - [x] Modèle « la troupe » : personnages (SBEE, SONEB, Loyer, CanalBox, Scolarité, Tontine), « Sans / Avec Kpoda », compteur de dates, profils, graphique Entreprises, comment ça marche, questions, appel final

@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { CodeRequestForm } from "@/components/kpoda/auth/code-request-form";
 import { FormError } from "@/components/kpoda/auth/form-error";
 import { GoogleLogo } from "@/components/kpoda/auth/google-logo";
+import { Troupe } from "@/components/kpoda/troupe";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getConfig } from "@/lib/config";
@@ -26,6 +27,7 @@ export default function Page({ searchParams }: PageProps<"/connexion">) {
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-2 text-center">
+        <Troupe className="mb-2" />
         <h1 className="font-heading text-3xl font-extrabold">Bienvenue</h1>
         <p className="text-lg text-muted-foreground">Suivez toutes vos factures au même endroit.</p>
       </header>

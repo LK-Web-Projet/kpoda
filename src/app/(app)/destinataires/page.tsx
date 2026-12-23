@@ -5,6 +5,8 @@ import { AppAccessChoice } from "@/components/kpoda/app-access-choice";
 import { ContactWays } from "@/components/kpoda/contact-ways";
 import { FieldWithHelp } from "@/components/kpoda/field-with-help";
 import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
+import { MascotNote } from "@/components/kpoda/troupe";
+
 import { ServiceChoice } from "@/components/kpoda/service-choice";
 import { ReceivedShare, ShareBack } from "@/components/kpoda/services/received-share";
 import { ShareOffers } from "@/components/kpoda/services/share-offers";
@@ -229,7 +231,9 @@ async function Contacts({ searchParams }: Pick<PageProps<"/destinataires">, "sea
           })}
         </ul>
       ) : (
-        <p className="rounded-card bg-card p-4 text-base ring-1 ring-border">Aucun proche pour le moment.</p>
+        <MascotNote ids={["loyer", "tontine"]} title="Aucun proche pour le moment">
+          Ajoutez quelqu&apos;un ci-dessous (un enfant, un conjoint…) : il recevra aussi vos rappels.
+        </MascotNote>
       )}
 
       {contacts.length < max ? (

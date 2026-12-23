@@ -17,6 +17,8 @@ import { SuggestionField } from "@/components/kpoda/services/suggestion-field";
 import { FieldWithHelp } from "@/components/kpoda/field-with-help";
 import { SubmitButton } from "@/components/kpoda/forms";
 import { Label } from "@/components/ui/label";
+import { Mascot } from "@/components/kpoda/mascot";
+import { mascotFor } from "@/components/kpoda/troupe";
 import { Input } from "@/components/ui/input";
 import { DUE_DATE_PENDING } from "@/core/format/date";
 import { type AddServiceState, addServiceFlowAction } from "@/server/actions/services";
@@ -149,7 +151,10 @@ export function AddServiceForm({
               <p>Nous vous préviendrons 7 jours, 3 jours et 1 jour avant la fin, puis le jour même.</p>
             </div>
           ) : preview.count === 0 ? (
-            <p className="text-base">Aucune facture à payer pour le moment. 👍 Nous vous préviendrons dès qu&apos;une nouvelle arrive.</p>
+            <p className="flex items-center gap-3 text-base">
+              {provider.code === "SBEE" || provider.code === "SONEB" ? <Mascot id={mascotFor("other", provider.code)} className="w-12 shrink-0" /> : null}
+              <span>Aucune facture à payer pour le moment. Nous vous préviendrons dès qu&apos;une nouvelle arrive.</span>
+            </p>
           ) : (
             <div className="flex flex-col gap-2">
               <p className="text-base">

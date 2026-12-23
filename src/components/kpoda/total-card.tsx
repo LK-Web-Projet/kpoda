@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { formatAmount } from "@/core/format/money";
 import { sharedCountLabel, sharedMoreLabel, sharedStatusLabel, type SharedDigest } from "@/core/shared-digest";
 import { cn } from "@/lib/utils";
+import { Mascot } from "./mascot";
 import { StatusBadge } from "./status-badge";
 
 /**
@@ -14,6 +15,7 @@ export function TotalCard({
   lateCount,
   action,
   shared,
+  cheer = false,
   className,
 }: {
   total: number;
@@ -25,6 +27,8 @@ export function TotalCard({
   action?: ReactNode;
   /** « Chez vos proches » : les services qu'on vous partage, hors du total. */
   shared?: SharedDigest;
+  /** Personnage content quand tout est réglé (seulement si l'on suit des services : sinon, rien n'est « réglé »). */
+  cheer?: boolean;
   className?: string;
 }) {
   const nothingToPay = openCount === 0;
@@ -33,13 +37,19 @@ export function TotalCard({
       aria-labelledby="total-a-payer"
       className={cn("rounded-card bg-hero p-5 text-hero-foreground shadow-card sm:p-6", className)}
     >
-      <h2 id="total-a-payer" className="text-base font-semibold opacity-90">
-        Total à payer
-      </h2>
-      <p className="mt-1 flex items-baseline gap-2 font-heading tabular-nums">
-        <span className="text-4xl font-extrabold sm:text-[2.5rem]">{formatAmount(total)}</span>
-        <span className="text-lg font-bold opacity-80">FCFA</span>
-      </p>
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <h2 id="total-a-payer" className="text-base font-semibold opacity-90">
+            Total à payer
+          </h2>
+          <p className="mt-1 flex items-baseline gap-2 font-heading tabular-nums">
+            <span className="text-4xl font-extrabold sm:text-[2.5rem]">{formatAmount(total)}</span>
+            <span className="text-lg font-bold opacity-80">FCFA</span>
+          </p>
+        </div>
+        {/* Rien à payer : un personnage content, comme sur la page de présentation. */}
+        {nothingToPay && cheer ? <Mascot id="sbee" className="-mb-2 w-14 shrink-0" /> : null}
+      </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {nothingToPay ? (
           <StatusBadge status="settled" label="Tout est réglé" />

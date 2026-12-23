@@ -1,4 +1,4 @@
-import { BellOff, CalendarDays, ChartColumn, ChevronRight, CircleCheck, Mail, MessageCircle, Plus, Send } from "lucide-react";
+import { BellOff, CalendarDays, ChartColumn, ChevronRight, Mail, MessageCircle, Plus, Send } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -12,6 +12,7 @@ import { SyncStamp } from "@/components/kpoda/sync-stamp";
 import { TotalCard } from "@/components/kpoda/total-card";
 import { sharedDigest } from "@/core/shared-digest";
 import { buttonVariants } from "@/components/ui/button";
+import { MascotNote, Troupe } from "@/components/kpoda/troupe";
 import { Skeleton } from "@/components/ui/skeleton";
 import { effectiveChannels, getProfile } from "@/core/profile";
 import { serviceStatus } from "@/core/service-status";
@@ -63,10 +64,10 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
       <h1 className="font-heading text-2xl font-bold">Bonjour{profile.displayName ? ` ${profile.displayName}` : ""} 👋</h1>
 
       {params.bienvenue === "1" ? (
-        <p role="status" className="flex items-start gap-2 rounded-control bg-ok-bg px-3.5 py-3 text-base font-medium text-ok">
-          <CircleCheck aria-hidden className="mt-0.5 size-5 shrink-0" />
-          Tout est prêt ! Nous surveillons vos factures et vous prévenons à temps.
-        </p>
+        <div role="status" className="flex flex-col items-center gap-3 rounded-card bg-ok-bg px-4 pt-5 pb-4 text-center text-ok">
+          <Troupe />
+          <p className="text-base font-semibold text-balance">Tout est prêt ! Nous surveillons vos factures et vous prévenons à temps.</p>
+        </div>
       ) : null}
 
       <ShareOffers offers={offers} />
@@ -105,6 +106,7 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
         openCount={summary.openDues}
         lateCount={lateCount}
         shared={sharedDigest(summary.shared)}
+        cheer={summary.services.length > 0}
         action={
           whatsapp ? (
             <a
@@ -121,13 +123,18 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
       />
 
       {summary.services.length === 0 ? (
-        <section className="flex flex-col items-center gap-4 rounded-card bg-card p-6 text-center ring-1 ring-border">
-          <p className="text-lg">Ajoutez votre première facture : électricité, eau, loyer…</p>
-          <Link href="/services/ajouter" className={buttonVariants({ size: "lg" })}>
-            <Plus aria-hidden />
-            Ajouter un service
-          </Link>
-        </section>
+        <MascotNote
+          ids={["sbee", "soneb", "loyer"]}
+          title="Présentez-nous votre première facture"
+          action={
+            <Link href="/services/ajouter" className={buttonVariants({ size: "lg" })}>
+              <Plus aria-hidden />
+              Ajouter un service
+            </Link>
+          }
+        >
+          Électricité, eau, loyer… Nous la surveillons, et vous prévenons avant la date limite.
+        </MascotNote>
       ) : (
         <section aria-labelledby="mes-services" className="flex flex-col gap-3">
           <h2 id="mes-services" className="sr-only">
