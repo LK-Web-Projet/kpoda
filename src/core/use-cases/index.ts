@@ -8,3 +8,4 @@ export * from "./types";
 export * from "./payments";
 export * from "./spending";
 export * from "./calendar";
+export * from "./custom-categories";

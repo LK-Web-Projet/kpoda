@@ -95,15 +95,18 @@ export function AddServiceForm({
   provider,
   onboarding = false,
   today,
+  initialValues,
 }: {
   provider: AddServiceProvider;
+  /** Champs déjà remplis à l'ouverture (ex. la catégorie d'une tuile « Vos catégories »). */
+  initialValues?: Readonly<Record<string, string>>;
   /** Pendant l'inscription : après l'ajout, on passe à l'étape « Vos rappels ». */
   onboarding?: boolean;
   /** « AAAA-MM-JJ » du jour (fuseau du Bénin), valeur proposée pour la première échéance. */
   today: string;
 }) {
   const [state, action] = useActionState<AddServiceState, FormData>(addServiceFlowAction, null);
-  const values = state?.values ?? {};
+  const values = state?.values ?? initialValues ?? {};
   const error = state?.step === "form" ? state.error : undefined;
   const field = state?.step === "form" ? state.field : undefined;
   const fieldError = (key: string) => (field === key ? error : undefined);

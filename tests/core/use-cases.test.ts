@@ -12,6 +12,10 @@ import { createMemoryRateLimitStore } from "@/core/security";
 import {
   addService,
   answerContactInvitation,
+  categoryKind,
+  customCategories,
+  listCustomCategories,
+  mergeSuggestions,
   contactUnsubscribeToken,
   createPaymentLink,
   describeDueEvent,
@@ -511,6 +515,37 @@ describe("« Autre échéance » : un nom, et une catégorie facultative", () =>
     await expect(updateFollow(t.deps, { userId: "intrus", followId: other.followId, category: "Assurance", via: "web" })).rejects.toBeInstanceOf(
       NotFoundError,
     );
+  });
+
+  it("« Vos catégories » : relues de ses propres services, sans doublon, les plus utilisées d'abord", async () => {
+    const t = setup();
+    await addOther(t.deps, { category: "location véhicule", name: "Toyota de Koffi" });
+    await addOther(t.deps, { category: "Location  Vehicule", name: "Moto de Afi" });
+    await addOther(t.deps, { category: "Assurance", name: "Assurance maison" });
+    await addOther(t.deps, { name: "Sans catégorie" });
+    await addService(t.deps, { userId: "u1", providerCode: "LOYER", fields: { name: "Loyer" }, via: "web", schedule: { amount: 1, frequency: "monthly", firstDueDate: "2026-12-05" } });
+    await addService(t.deps, { userId: "u2", providerCode: "AUTRE", fields: { category: "Tontine du quartier", name: "X" }, via: "web", schedule: { amount: 1, frequency: "monthly", firstDueDate: "2026-12-05" } });
+    expect(await listCustomCategories(t.deps, "u1")).toEqual([
+      { label: "Location véhicule", count: 2, kind: "vehicle" },
+      { label: "Assurance", count: 1, kind: "insurance" },
+    ]);
+    // Supprimer le dernier service d'une catégorie la retire de la liste ; chacun ne voit que les siennes.
+    expect(await listCustomCategories(t.deps, "u3")).toEqual([]);
+  });
+
+  it("suggestions : les siennes d'abord, sans répéter celles qui existent déjà ; icône devinée", () => {
+    const mine = customCategories(["Assurance", "Gardiennage villa", null, " ", "assurance"]);
+    expect(mine.map((c) => [c.label, c.count])).toEqual([["Assurance", 2], ["Gardiennage villa", 1]]);
+    expect(mergeSuggestions(mine, ["Location véhicule", "Assurance", "Crédit"])).toEqual(["Assurance", "Gardiennage villa", "Location véhicule", "Crédit"]);
+    expect(customCategories(Array.from({ length: 12 }, (_, i) => `Catégorie ${i}`))).toHaveLength(8);
+    expect(["Moto", "Prêt Orabank", "Pharmacie", "Taxe foncière", "Cotisation église", "Cours de piano"].map(categoryKind)).toEqual([
+      "vehicle",
+      "credit",
+      "health",
+      "tax",
+      "group",
+      "other",
+    ]);
   });
 });
 

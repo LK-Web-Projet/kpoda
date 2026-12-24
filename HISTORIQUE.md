@@ -37,6 +37,27 @@
 
 ## Journal
 
+### 2026-12-23 · Vos catégories : les catégories créées sont reproposées
+**Type** : Fonctionnalité
+**Commit** : non commité
+
+**Quoi** :
+- `src/core/use-cases/custom-categories.ts` (nouveau) : relit les catégories des services « Autre échéance » de la personne (pas ceux qu'on lui partage), réunit les doublons (majuscules, accents, espaces), garde les 8 plus utilisées, devine une icône d'après les mots (véhicule, assurance, crédit, santé, impôts, cotisation, gardiennage) ; `mergeSuggestions` les met en tête des suggestions.
+- `src/components/kpoda/services/custom-category-tile.tsx` (nouveau) : tuile et icône.
+- « Ajouter un service » : section « Vos catégories » ; une tuile ouvre `?f=AUTRE&c=<numéro>` avec la catégorie remplie et son titre. Numéro inconnu : on retombe sur « Autre échéance », vide.
+- `add-service-form.tsx` : valeurs de départ (`initialValues`).
+- « Réglages de ce service » : ses catégories en tête des suggestions.
+- `tests/core/use-cases.test.ts` : deux tests (doublons, ordre, limite, services partagés ignorés).
+- `documentation/idéé.md` (section 7.5, décision D21) et `documentation/pipeline.md`.
+
+**Pourquoi** : demande du 2026-12-23 : une catégorie créée doit être gardée pour son auteur et reproposée à l'ajout. Option A retenue « en attendant » : rien de plus en base, la liste est relue dans ses propres services. L'équipe continue de voir des « Autre échéance », catégorie chiffrée. Le lien porte un numéro et non le texte, pour qu'aucune catégorie n'aille dans les journaux du serveur ni dans l'historique du navigateur.
+
+**Problèmes rencontrés** : aucun notable.
+
+**Vérifications** : typage 0, ESLint 0, construction 0, 606 tests sur 606. Chrome à 360 px, base d'essai : compte vide sans tuile ; une tuile « Location véhicule · 1 service suivi » ; le formulaire ouvert avec la catégorie remplie ; après un deuxième ajout, « 2 services suivis » ; numéro inconnu sans erreur ; clair et sombre ; aucune erreur dans le journal du serveur.
+
+**Reste à faire** : retirer le dernier service d'une catégorie la fait disparaître (limite de l'option A). Le bot ne propose pas encore ces catégories.
+
 ### 2026-12-23 · État des fournisseurs : ce qui manquait dans l'Aide
 **Type** : Fonctionnalité
 **Commit** : non commité

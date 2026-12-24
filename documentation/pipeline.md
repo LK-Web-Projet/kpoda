@@ -137,6 +137,12 @@
 - [x] Échéance saisie à la main : un seul nom, et les échéances déjà créées le suivent quand on le change
 - [x] « Autre échéance » : catégorie facultative (suggestions ou texte libre), sur le site et dans le bot, modifiable ensuite
 
+**Ajout du 2026-12-23 quater – Vos catégories**
+`src/core/use-cases/custom-categories.ts` · `src/components/kpoda/services/custom-category-tile.tsx` · `src/app/(app)/services/ajouter/page.tsx`
+- [x] « Ajouter un service » : « Vos catégories » en tuiles ; une tuile ouvre le formulaire avec la catégorie remplie
+- [x] Ses catégories en tête des suggestions, à l'ajout et dans « Réglages de ce service »
+- [ ] Bot : proposer aussi ses catégories dans « Ajouter » (plus tard)
+
 **Ajout du 2026-12-23 ter – État des fournisseurs, complet**
 `src/server/services/health.ts` · `src/app/(app)/aide/page.tsx` · `src/app/(app)/services/[id]/page.tsx`
 - [x] Page Aide : l'état passe en haut ; un fournisseur arrêté par l'équipe reste affiché à qui le suit ; la pause générale des vérifications se voit ; dernière vérification réussie ; quoi faire en cas de souci
