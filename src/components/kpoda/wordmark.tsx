@@ -13,7 +13,7 @@ export function Wordmark({ href = "/", className }: { href?: string | null; clas
   );
   if (href === null) return content;
   return (
-    <Link href={href} aria-label="Kpoda, accueil" className="rounded-control outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+    <Link href={href} aria-label="Kpoda, accueil" className="inline-flex min-h-11 items-center rounded-control outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
       {content}
     </Link>
   );

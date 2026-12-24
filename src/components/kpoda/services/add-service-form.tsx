@@ -17,6 +17,8 @@ import { SuggestionField } from "@/components/kpoda/services/suggestion-field";
 import { FieldWithHelp } from "@/components/kpoda/field-with-help";
 import { SubmitButton } from "@/components/kpoda/forms";
 import { Label } from "@/components/ui/label";
+import { Mascot } from "@/components/kpoda/mascot";
+import { mascotFor } from "@/components/kpoda/troupe";
 import { Input } from "@/components/ui/input";
 import { DUE_DATE_PENDING } from "@/core/format/date";
 import { type AddServiceState, addServiceFlowAction } from "@/server/actions/services";
@@ -93,15 +95,18 @@ export function AddServiceForm({
   provider,
   onboarding = false,
   today,
+  initialValues,
 }: {
   provider: AddServiceProvider;
+  /** Champs déjà remplis à l'ouverture (ex. la catégorie d'une tuile « Vos catégories »). */
+  initialValues?: Readonly<Record<string, string>>;
   /** Pendant l'inscription : après l'ajout, on passe à l'étape « Vos rappels ». */
   onboarding?: boolean;
   /** « AAAA-MM-JJ » du jour (fuseau du Bénin), valeur proposée pour la première échéance. */
   today: string;
 }) {
   const [state, action] = useActionState<AddServiceState, FormData>(addServiceFlowAction, null);
-  const values = state?.values ?? {};
+  const values = state?.values ?? initialValues ?? {};
   const error = state?.step === "form" ? state.error : undefined;
   const field = state?.step === "form" ? state.field : undefined;
   const fieldError = (key: string) => (field === key ? error : undefined);
@@ -149,7 +154,10 @@ export function AddServiceForm({
               <p>Nous vous préviendrons 7 jours, 3 jours et 1 jour avant la fin, puis le jour même.</p>
             </div>
           ) : preview.count === 0 ? (
-            <p className="text-base">Aucune facture à payer pour le moment. 👍 Nous vous préviendrons dès qu&apos;une nouvelle arrive.</p>
+            <p className="flex items-center gap-3 text-base">
+              {provider.code === "SBEE" || provider.code === "SONEB" ? <Mascot id={mascotFor("other", provider.code)} className="w-12 shrink-0" /> : null}
+              <span>Aucune facture à payer pour le moment. Nous vous préviendrons dès qu&apos;une nouvelle arrive.</span>
+            </p>
           ) : (
             <div className="flex flex-col gap-2">
               <p className="text-base">
@@ -310,7 +318,7 @@ export function AddServiceForm({
             {fieldError("frequency") ? <FormError message={fieldError("frequency")} /> : null}
           </fieldset>
           <details className="rounded-control bg-muted px-3.5 py-2" open={Boolean(values.endsAt) || field === "endsAt"}>
-            <summary className="flex min-h-10 cursor-pointer list-none items-center font-semibold text-primary [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center font-semibold text-primary [&::-webkit-details-marker]:hidden">
               Ça s&apos;arrête à une date ? (facultatif)
             </summary>
             <div className="flex flex-col gap-2 pb-2 pt-1">

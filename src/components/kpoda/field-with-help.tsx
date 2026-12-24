@@ -52,7 +52,7 @@ export function FieldWithHelp({
       ) : null}
       {help ? (
         <details className="group rounded-control bg-muted px-3.5 py-2 text-sm">
-          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 font-semibold text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
             <CircleHelp aria-hidden className="size-5" />
             {help.title}
           </summary>

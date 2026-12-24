@@ -1,4 +1,5 @@
-import { BellRing, Headset, Settings, Users } from "lucide-react";
+import { Headset, Settings, Users } from "lucide-react";
+import { MascotNote } from "@/components/kpoda/troupe";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -47,13 +48,9 @@ async function Inbox() {
   return (
     <>
       {items.length === 0 ? (
-        <section className="flex flex-col items-center gap-3 rounded-card bg-card p-6 text-center ring-1 ring-border">
-          <BellRing aria-hidden className="size-10 text-primary" />
-          <p className="text-lg font-semibold">Rien de nouveau pour le moment</p>
-          <p className="text-base text-muted-foreground">
-            Nouvelle facture, date limite qui approche, facture réglée, réponse d&apos;un proche ou du service client : tout s&apos;affichera ici.
-          </p>
-        </section>
+        <MascotNote ids={["sbee"]} mood="rest" title="Rien de nouveau pour le moment">
+          Nouvelle facture, date limite qui approche, facture réglée, réponse d&apos;un proche ou du service client : tout s&apos;affichera ici.
+        </MascotNote>
       ) : (
         groupByDay(items, now).map(({ title, items: group }) => (
           <section key={title} aria-label={title} className="flex flex-col gap-2">

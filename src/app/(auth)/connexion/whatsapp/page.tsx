@@ -47,7 +47,7 @@ async function WhatsAppStep() {
       <WhatsAppWait href={href} code={pending.code} simulated={simulated} />
 
       <details className="group rounded-card bg-card p-4 ring-1 ring-border">
-        <summary className="flex min-h-10 cursor-pointer list-none items-center font-semibold text-primary [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center font-semibold text-primary [&::-webkit-details-marker]:hidden">
           WhatsApp n&apos;est pas sur ce téléphone ? Recevoir un code
         </summary>
         <div className="pt-4">

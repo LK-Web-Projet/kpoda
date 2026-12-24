@@ -1,4 +1,4 @@
-import { CircleCheck, CircleHelp, Hourglass, TriangleAlert } from "lucide-react";
+import { CircleCheck, CircleHelp, CircleOff, CirclePause, Hourglass, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { CategoryIcon } from "@/components/kpoda/category-icon";
@@ -7,12 +7,12 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { formatDayMonth } from "@/core/format";
-import { isAutomatic } from "@/core/providers/contract";
+import { formatSyncStamp } from "@/core/format/date";
+import { isProviderTrouble, type CustomerProviderState } from "@/core/ops/providers";
 import { myTickets, SUPPORT_CATEGORIES, SUPPORT_MESSAGE_MAX } from "@/core/support";
 import { contactSupportAction, rateSupportAction, replySupportAction } from "@/server/actions/account";
 import { requireMember } from "@/server/auth/session";
-import { providersOpenTo } from "@/server/services/catalog";
-import { providerHealth } from "@/server/services/health";
+import { providerStatusLines } from "@/server/services/health";
 import { supportDeps } from "@/server/support/deps";
 
 export const metadata: Metadata = { title: "Aide" };
@@ -65,11 +65,13 @@ const FAQ: ReadonlyArray<{ q: string; a: string }> = [
   },
 ];
 
-const HEALTH = {
+const HEALTH: Record<CustomerProviderState, { label: string; icon: typeof CircleCheck; className: string }> = {
   ok: { label: "Fonctionne normalement", icon: CircleCheck, className: "text-ok" },
-  degraded: { label: "Perturbé : vérifications retardées", icon: TriangleAlert, className: "text-soon" },
-  unknown: { label: "Pas encore de vérification aujourd'hui", icon: Hourglass, className: "text-muted-foreground" },
-} as const;
+  degraded: { label: "Répond mal en ce moment", icon: TriangleAlert, className: "text-soon" },
+  unknown: { label: "Pas encore vérifié aujourd'hui", icon: Hourglass, className: "text-muted-foreground" },
+  paused: { label: "Vérifications en pause", icon: CirclePause, className: "text-soon" },
+  stopped: { label: "Plus vérifié automatiquement", icon: CircleOff, className: "text-soon" },
+};
 
 const field =
   "w-full rounded-control border border-input bg-card px-3.5 py-2 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -78,6 +80,11 @@ export default function Page() {
   return (
     <div className="flex flex-col gap-8 py-2">
       <h1 className="font-heading text-3xl font-bold">Aide</h1>
+
+      {/* En premier : on vient souvent ici quand quelque chose ne marche pas. */}
+      <Suspense fallback={<Skeleton className="h-40 w-full rounded-card" />}>
+        <Status />
+      </Suspense>
 
       <section aria-labelledby="faq" className="flex flex-col gap-3">
         <h2 id="faq" className="font-heading text-xl font-bold">
@@ -95,10 +102,6 @@ export default function Page() {
           ))}
         </div>
       </section>
-
-      <Suspense fallback={<Skeleton className="h-40 w-full rounded-card" />}>
-        <Status />
-      </Suspense>
 
       <Suspense fallback={null}>
         <MyTickets />
@@ -221,29 +224,68 @@ async function MyTickets() {
 
 async function Status() {
   const session = await requireMember();
-  const providers = (await providersOpenTo(session.userId)).filter(isAutomatic);
-  if (providers.length === 0) return null;
-  const health = await providerHealth(providers, new Date());
+  const now = new Date();
+  const lines = await providerStatusLines(session.userId, now);
+  if (lines.length === 0) return null;
+  const troubles = lines.filter((l) => l.followed && isProviderTrouble(l.state));
+  const names = (state: CustomerProviderState) => listNames(troubles.filter((l) => l.state === state).map((l) => l.provider.shortLabel));
   return (
     <section aria-labelledby="etat" className="flex flex-col gap-3">
       <h2 id="etat" className="font-heading text-xl font-bold">
         État des fournisseurs
       </h2>
       <ul className="flex flex-col divide-y divide-border rounded-card bg-card ring-1 ring-border">
-        {providers.map((p) => {
-          const h = HEALTH[health.get(p.code) ?? "unknown"];
+        {lines.map(({ provider, state, followed, lastOkAt }) => {
+          const h = HEALTH[state];
           return (
-            <li key={p.code} className="flex items-center gap-3 px-4 py-3">
-              <CategoryIcon category={p.category} providerCode={p.code} size="sm" />
-              <span className="flex-1 text-base font-semibold">{p.shortLabel}</span>
-              <span className={`flex items-center gap-1.5 text-sm font-medium ${h.className}`}>
-                <h.icon aria-hidden className="size-4" />
-                {h.label}
-              </span>
+            <li key={provider.code} className="flex items-start gap-3 px-4 py-3">
+              <CategoryIcon category={provider.category} providerCode={provider.code} size="sm" />
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                  <span className="text-base font-semibold">{provider.shortLabel}</span>
+                  <span className={cn("flex items-center gap-1.5 text-sm font-semibold", h.className)}>
+                    <h.icon aria-hidden className="size-4 shrink-0" />
+                    {h.label}
+                  </span>
+                </span>
+                <span className="text-sm text-muted-foreground">
+                  {[followed ? "Vous le suivez" : null, lastOkAt ? `Dernière vérification réussie ${formatSyncStamp(lastOkAt, now)}` : null]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </div>
             </li>
           );
         })}
       </ul>
+      {troubles.length > 0 ? (
+        <div role="status" className="flex flex-col gap-2 rounded-card bg-soon-bg p-4 text-base text-soon">
+          {names("degraded") ? (
+            <p>
+              Le site de {names("degraded")} répond mal en ce moment : vos montants peuvent avoir quelques heures de retard. Payez quand même avant
+              la date limite ; la facture et le site officiel font foi.
+            </p>
+          ) : null}
+          {names("paused") ? (
+            <p>
+              Les vérifications automatiques sont en pause pour le moment. Pour avoir le dernier montant, touchez « Actualiser » sur la page du
+              service.
+            </p>
+          ) : null}
+          {names("stopped") ? (
+            <p>
+              {names("stopped")} n&apos;est plus vérifié automatiquement. Vos factures déjà connues restent visibles ; pour le dernier montant,
+              voyez le site officiel.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </section>
   );
+}
+
+/** « SBEE », « SBEE et SONEB », « SBEE, SONEB et CanalBox ». */
+function listNames(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} et ${names.at(-1)}`;
 }

@@ -7,6 +7,8 @@ import { type BrowserItem, ServiceBrowser } from "@/components/kpoda/services/se
 import { ServiceSummaryCard } from "@/components/kpoda/services/service-summary-card";
 import { ShareOffers } from "@/components/kpoda/services/share-offers";
 import { buttonVariants } from "@/components/ui/button";
+import { MascotNote } from "@/components/kpoda/troupe";
+
 import { Skeleton } from "@/components/ui/skeleton";
 import { filterItem } from "@/core/service-filter";
 import { getSummary, listShareOffers, type ServiceView } from "@/core/use-cases";
@@ -54,9 +56,9 @@ async function Services({ searchParams }: Pick<PageProps<"/services">, "searchPa
       ) : null}
       <ShareOffers offers={offers} />
       {summary.services.length === 0 ? (
-        <p className="rounded-card bg-card p-6 text-center text-lg ring-1 ring-border">
-          Vous ne suivez encore aucun service. Touchez « Ajouter » pour commencer.
-        </p>
+        <MascotNote ids={["sbee", "soneb", "loyer"]} title="Vous ne suivez encore aucun service">
+          Touchez « Ajouter » pour commencer : électricité, eau, loyer, scolarité…
+        </MascotNote>
       ) : null}
       <ServiceBrowser own={summary.services.map(item)} shared={summary.shared.map(item)} />
     </>

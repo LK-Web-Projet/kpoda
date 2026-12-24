@@ -8,6 +8,8 @@ import { ServiceShares } from "@/components/kpoda/spending/service-shares";
 import { SpendingFilters } from "@/components/kpoda/spending/spending-filters";
 import { SpendingTiles } from "@/components/kpoda/spending/spending-tiles";
 import { buttonVariants } from "@/components/ui/button";
+import { MascotNote } from "@/components/kpoda/troupe";
+
 import { Skeleton } from "@/components/ui/skeleton";
 import { NotFoundError } from "@/core/errors";
 import { formatFcfa } from "@/core/format";
@@ -54,13 +56,18 @@ async function Stats({ searchParams }: Pick<PageProps<"/depenses">, "searchParam
 
   if (stats.services.length === 0) {
     return (
-      <section className="flex flex-col items-center gap-4 rounded-card bg-card p-6 text-center ring-1 ring-border">
-        <p className="text-lg">Ajoutez un service pour suivre vos dépenses : électricité, eau, loyer…</p>
-        <Link href="/services/ajouter" className={buttonVariants({ size: "lg" })}>
-          <Plus aria-hidden />
-          Ajouter un service
-        </Link>
-      </section>
+      <MascotNote
+        ids={["sbee", "soneb"]}
+        title="Rien à compter pour l'instant"
+        action={
+          <Link href="/services/ajouter" className={buttonVariants({ size: "lg" })}>
+            <Plus aria-hidden />
+            Ajouter un service
+          </Link>
+        }
+      >
+        Ajoutez un service : vous verrez ce qu&apos;il vous coûte, mois après mois.
+      </MascotNote>
     );
   }
 
@@ -84,7 +91,7 @@ async function Stats({ searchParams }: Pick<PageProps<"/depenses">, "searchParam
             </h2>
             <MonthlyChart months={stats.months} title={`Dépenses par mois – ${scope}`} />
             <details className="rounded-control bg-muted px-3.5 py-2">
-              <summary className="flex min-h-10 cursor-pointer list-none items-center font-semibold text-primary [&::-webkit-details-marker]:hidden">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center font-semibold text-primary [&::-webkit-details-marker]:hidden">
                 Voir le détail mois par mois
               </summary>
               <ul className="flex flex-col divide-y divide-border pb-1">

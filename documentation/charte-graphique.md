@@ -193,7 +193,7 @@ Utilisées uniquement pour la **pastille d'icône** des cartes. Elles ne coloren
 |---|---|
 | Arrondi des cartes | 16 px |
 | Arrondi des boutons et champs | 12 px |
-| Hauteur des boutons | 48 px (52 px pour l'action principale) |
+| Hauteur des boutons | 48 px (52 px pour l'action principale) ; 44 px au moins pour un bouton secondaire dans une carte (« Payer », « Copier », « J'ai payé »), un lien ou une question qui s'ouvre (inspection du 2026-12-23) |
 | Ombre des cartes | Très douce : `0 1px 2px rgb(0 0 0 / .04), 0 4px 12px rgb(0 0 0 / .04)` |
 | Espacement de base | Grille de 4 px ; 16 px de marge latérale sur mobile |
 | Navigation mobile (Android) | Barre du bas à 4 onglets, avec un bouton central ➕ en couleur principale |
@@ -211,6 +211,15 @@ Utilisées uniquement pour la **pastille d'icône** des cartes. Elles ne coloren
 - **`BottomNav`**.
 
 ---
+
+## 7 bis. Les personnages (« la troupe »)
+
+Six personnages, un par type de facture : SBEE (ampoule), SONEB (goutte), Loyer (maison), CanalBox (box), Scolarité (cartable), Tontine (bourse). Composants : `src/components/kpoda/mascot.tsx` et `troupe.tsx` (décidé le 2026-12-19 pour la présentation, étendu à l'application le 2026-12-23).
+
+- **Humeurs** : calme (sourire, par défaut), panique (seulement sur la présentation, « sans Kpoda »), repos (yeux fermés : rien à signaler).
+- **Où** : inscription, pages vides, réussites. Jamais sur une alerte ou une erreur, pour ne pas en rire.
+- **Combien** : une rangée de six au plus dans un écran ; une à trois sur une page vide.
+- **Toujours décoratifs** (`aria-hidden`) : le texte à côté dit tout. Couleurs fixes, les mêmes en mode sombre.
 
 ## 8. Variables de thème (Tailwind v4 / shadcn)
 

@@ -105,7 +105,7 @@ export function CalendarView({
             <section aria-label="Mois" className="rounded-card bg-card p-2 ring-1 ring-border sm:p-3">
               <div className="grid grid-cols-7 gap-1 sm:gap-1.5" role="presentation">
                 {WEEKDAYS.map((d) => (
-                  <span key={d} aria-hidden className="pt-1 pb-1.5 text-center text-xs font-semibold text-muted-foreground capitalize sm:text-sm">
+                  <span key={d} aria-hidden className="pt-1 pb-1.5 text-center text-sm font-semibold text-muted-foreground capitalize">
                     {d.slice(0, 3)}
                   </span>
                 ))}
@@ -231,10 +231,12 @@ function DayCell({
       </span>
       {items.length > 0 ? (
         <span className="flex w-full flex-wrap gap-0.5">
-          {items.slice(0, 3).map((e) => (
-            <Chip key={e.key} entry={e} />
+          {/* Sur un petit téléphone, une case ne tient qu'une icône par ligne : une icône, puis « +n ». */}
+          {items.slice(0, 3).map((e, i) => (
+            <Chip key={e.key} entry={e} className={i > 0 ? "hidden sm:inline-flex" : undefined} />
           ))}
-          {items.length > 3 ? <span className="text-xs font-bold text-muted-foreground">+{items.length - 3}</span> : null}
+          {items.length > 1 ? <span className="text-xs leading-[18px] font-bold text-muted-foreground sm:hidden">+{items.length - 1}</span> : null}
+          {items.length > 3 ? <span className="hidden text-xs font-bold text-muted-foreground sm:inline">+{items.length - 3}</span> : null}
         </span>
       ) : null}
       {total > 0 ? <span className="hidden text-xs font-bold tabular-nums text-foreground/80 sm:block">{formatAmount(total)}&nbsp;F</span> : null}
@@ -242,7 +244,7 @@ function DayCell({
   );
 }
 
-function Chip({ entry }: { entry: CalendarEntry }) {
+function Chip({ entry, className }: { entry: CalendarEntry; className?: string }) {
   return (
     <span
       aria-hidden
@@ -250,6 +252,7 @@ function Chip({ entry }: { entry: CalendarEntry }) {
         "inline-flex size-[18px] items-center justify-center rounded-[5px]",
         estimated(entry) ? "border border-dashed border-muted-foreground bg-card text-muted-foreground" : CHIP[entry.status],
         entry.shared && !estimated(entry) && "ring-1 ring-primary/60",
+        className,
       )}
     >
       <CategoryGlyph category={entry.category} providerCode={entry.providerCode} className="size-3" />

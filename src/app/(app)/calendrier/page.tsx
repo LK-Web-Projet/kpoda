@@ -5,6 +5,8 @@ import { Suspense } from "react";
 import { CalendarView } from "@/components/kpoda/calendar/calendar-view";
 import { CalendarSummaryBand } from "@/components/kpoda/calendar/summary-band";
 import { buttonVariants } from "@/components/ui/button";
+import { MascotNote } from "@/components/kpoda/troupe";
+
 import { Skeleton } from "@/components/ui/skeleton";
 import { getCalendar } from "@/core/use-cases";
 import { cn } from "@/lib/utils";
@@ -41,13 +43,18 @@ async function Calendar({ searchParams }: Pick<PageProps<"/calendrier">, "search
 
   if (!calendar.hasServices && !calendar.hasShared) {
     return (
-      <section className="flex flex-col items-center gap-4 rounded-card bg-card p-6 text-center ring-1 ring-border">
-        <p className="text-lg">Ajoutez un service pour voir vos échéances ici : électricité, eau, loyer…</p>
-        <Link href="/services/ajouter" className={buttonVariants({ size: "lg" })}>
-          <Plus aria-hidden />
-          Ajouter un service
-        </Link>
-      </section>
+      <MascotNote
+        ids={["ecole", "loyer", "tontine"]}
+        title="Votre calendrier attend ses dates"
+        action={
+          <Link href="/services/ajouter" className={buttonVariants({ size: "lg" })}>
+            <Plus aria-hidden />
+            Ajouter un service
+          </Link>
+        }
+      >
+        Ajoutez un service : électricité, eau, loyer… Chaque date limite viendra se placer ici.
+      </MascotNote>
     );
   }
 

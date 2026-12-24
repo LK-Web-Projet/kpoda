@@ -4,7 +4,8 @@ import { cn } from "@/lib/utils";
 /**
  * La « troupe » de la page d'accueil : chaque facture est un personnage (SBEE, SONEB, loyer…).
  * Dessins décoratifs (aria-hidden) : le nom est toujours écrit à côté.
- * Lumière en haut à gauche, ombre à droite. `mood` : calme (sourire) ou panique (yeux ronds).
+ * Lumière en haut à gauche, ombre à droite. `mood` : calme (sourire), panique (yeux ronds) ou repos (yeux fermés, rien à signaler).
+ * Partagés par la page de présentation et l'application (inscription, pages vides, réussites).
  */
 export type MascotId = "sbee" | "soneb" | "loyer" | "ecole" | "net" | "tontine";
 export const MASCOTS: readonly MascotId[] = ["sbee", "soneb", "loyer", "net", "ecole", "tontine"];
@@ -104,7 +105,9 @@ const BODIES: Record<MascotId, { legs: string; eyes: number; body: ReactNode }> 
 
 const FADE = "transition-opacity duration-300 motion-reduce:transition-none";
 
-export function Mascot({ id, mood = "calm", className }: { id: MascotId; mood?: "calm" | "panic"; className?: string }) {
+export type MascotMood = "calm" | "panic" | "rest";
+
+export function Mascot({ id, mood = "calm", className }: { id: MascotId; mood?: MascotMood; className?: string }) {
   const { legs, eyes: y, body } = BODIES[id];
   return (
     <svg aria-hidden viewBox="0 0 122 134" className={cn("block h-auto w-full overflow-visible", className)}>
@@ -125,6 +128,12 @@ export function Mascot({ id, mood = "calm", className }: { id: MascotId; mood?: 
         <path d={`M36 ${y - 20}L52 ${y - 16}M86 ${y - 20}L70 ${y - 16}`} stroke="#1c1917" strokeWidth="4" strokeLinecap="round" />
         <ellipse cx="61" cy={y + 9} rx="7" ry="6" fill="#1c1917" />
       </g>
+      {mood === "rest" ? (
+        <g fill="none" stroke="#1c1917" strokeWidth="3.5" strokeLinecap="round">
+          <path d={`M42 ${y - 9}Q48 ${y - 4} 54 ${y - 9}M68 ${y - 9}Q74 ${y - 4} 80 ${y - 9}`} />
+          <path d={`M55 ${y + 5}Q61 ${y + 9} 67 ${y + 5}`} />
+        </g>
+      ) : null}
     </svg>
   );
 }

@@ -22,7 +22,18 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { NotFoundError } from "@/core/errors";
 import { calendarDaysFrom, DUE_DATE_PENDING, formatDueHint, formatFullDate } from "@/core/format";
 import { findProvider } from "@/core/providers/registry";
-import { type DueView, getServiceHistory, getSpendingStats, type ServiceView, sharedByLabel, type SpendingStats } from "@/core/use-cases";
+import {
+  CUSTOM_CATEGORY_PROVIDER,
+  type CustomCategory,
+  type DueView,
+  getServiceHistory,
+  getSpendingStats,
+  listCustomCategories,
+  mergeSuggestions,
+  type ServiceView,
+  sharedByLabel,
+  type SpendingStats,
+} from "@/core/use-cases";
 import {
   markDuePaidAction,
   muteServiceAction,
@@ -32,6 +43,7 @@ import {
 } from "@/server/actions/services";
 import { requireMember } from "@/server/auth/session";
 import { serviceDeps } from "@/server/services/deps";
+import { providerStateOf } from "@/server/services/health";
 
 export const metadata: Metadata = { title: "Détail du service" };
 
@@ -68,6 +80,11 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
   const { service, history, averageAmount } = data;
   const now = new Date();
   const automatic = service.kind !== "MANUAL";
+  // Fournisseur arrêté, vérifications en pause ou site qui répond mal : on le dit ici aussi, pas seulement dans l'Aide.
+  const providerState = automatic ? await providerStateOf(service.providerCode, new Date()) : null;
+  const providerName = findProvider(service.providerCode)?.shortLabel ?? service.providerLabel;
+  // « Autre échéance » : ses propres catégories en tête des suggestions.
+  const mine = service.providerCode === CUSTOM_CATEGORY_PROVIDER && !service.shared ? await listCustomCategories(serviceDeps(), session.userId) : [];
   const subscription = service.kind === "SUBSCRIPTION";
   const bars = [...service.openDues, ...history]
     .filter((d): d is DueView & { amount: number; dueDate: Date } => d.amount !== null && d.dueDate !== null)
@@ -138,6 +155,16 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
             <p className="rounded-control bg-muted px-3.5 py-3 text-base">
               Le site du fournisseur ne répond pas : les montants affichés sont ceux de la dernière vérification réussie.
             </p>
+          ) : providerState === "degraded" ? (
+            <ProviderNotice>Le site de {providerName} répond mal en ce moment : le montant peut avoir quelques heures de retard.</ProviderNotice>
+          ) : null}
+          {providerState === "paused" ? (
+            <ProviderNotice>Les vérifications automatiques sont en pause pour le moment. Touchez « Actualiser » pour avoir le dernier montant.</ProviderNotice>
+          ) : providerState === "stopped" ? (
+            <ProviderNotice>
+              {providerName} n&apos;est plus vérifié automatiquement. Vos factures déjà connues restent ici ; pour le dernier montant,
+              voyez le site officiel.
+            </ProviderNotice>
           ) : null}
         </section>
       ) : null}
@@ -239,7 +266,7 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
             ) : (
               <>
                 <Input id="nom-service" name="label" defaultValue={service.name} maxLength={40} placeholder="ex. Toyota de Koffi" />
-                <CategoryChoice service={service} />
+                <CategoryChoice service={service} mine={mine} />
                 <SubmitButton variant="outline" className="self-start">
                   Enregistrer
                 </SubmitButton>
@@ -269,7 +296,7 @@ async function Detail({ params, searchParams }: Pick<PageProps<"/services/[id]">
 }
 
 /** Catégorie d'une « Autre échéance », sous son nom. */
-function CategoryChoice({ service }: { service: ServiceView }) {
+function CategoryChoice({ service, mine }: { service: ServiceView; mine: readonly CustomCategory[] }) {
   const field = findProvider(service.providerCode)?.fields.find((f) => f.key === "category");
   if (!field) return null;
   return (
@@ -278,7 +305,7 @@ function CategoryChoice({ service }: { service: ServiceView }) {
       name="category"
       label={field.label}
       hint={field.hint}
-      suggestions={field.suggestions ?? []}
+      suggestions={mergeSuggestions(mine, field.suggestions ?? [])}
       maxLength={field.maxLength}
       autoComplete="off"
       defaultValue={service.customCategory ?? ""}
@@ -465,4 +492,9 @@ function SpendingRecap({ stats, followId }: { stats: SpendingStats; /** null : s
       ) : null}
     </section>
   );
+}
+
+/** Message sur l'état du fournisseur (même ton que l'Aide : ce qui se passe, puis quoi faire). */
+function ProviderNotice({ children }: { children: React.ReactNode }) {
+  return <p className="rounded-control bg-soon-bg px-3.5 py-3 text-base text-soon">{children}</p>;
 }

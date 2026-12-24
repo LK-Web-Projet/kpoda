@@ -5,7 +5,7 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { Mascot, MASCOT_NAMES, type MascotId } from "./mascot";
+import { Mascot, MASCOT_NAMES, type MascotId } from "@/components/kpoda/mascot";
 
 type Profile = { label: string; ground: string; title: string; text: string; cta: string; team: readonly MascotId[] };
 

@@ -37,6 +37,115 @@
 
 ## Journal
 
+### 2026-12-24 · Faille « high » sur mysql2 bloquant la vérification des dépendances
+**Type** : Sécurité · Dépendances
+**Commit** : non commité
+
+**Quoi** : `pnpm-workspace.yaml` impose `mysql2: ^3.25.0` aux dépendances indirectes (installé : 3.27.0) ; `pnpm-lock.yaml` mis à jour.
+
+**Pourquoi** : la vérification de la demande de fusion (`pnpm audit --prod --audit-level high`) échouait sur GHSA-f763-mv98-7rv9 (injection SQL quand le serveur MySQL est en mode NO_BACKSLASH_ESCAPES), corrigée dans mysql2 3.25.0. Le paquet `prisma` 7.10.1 fige mysql2 à 3.24.4. On reste sur Prisma 7.10.1, donc on impose la version corrigée, comme déjà pour `effect`. Kpoda n'utilise pas MySQL : seul Prisma Studio en dépend, le risque réel était nul.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `1 vulnerabilities found · Severity: 1 high` (mysql2 <=3.24.6, chemin `@prisma/client > prisma > mysql2`) | Version figée par prisma 7.10.1 | Remplacement imposé dans `overrides` de `pnpm-workspace.yaml` |
+
+**Vérifications** : `pnpm audit --prod --audit-level high` : aucune faille ; `prisma generate` et `prisma validate` sans erreur ; 606 tests sur 606.
+
+**Reste à faire** : retirer ce remplacement quand Prisma embarquera mysql2 >= 3.25.0.
+
+### 2026-12-23 · Vos catégories : les catégories créées sont reproposées
+**Type** : Fonctionnalité
+**Commit** : non commité
+
+**Quoi** :
+- `src/core/use-cases/custom-categories.ts` (nouveau) : relit les catégories des services « Autre échéance » de la personne (pas ceux qu'on lui partage), réunit les doublons (majuscules, accents, espaces), garde les 8 plus utilisées, devine une icône d'après les mots (véhicule, assurance, crédit, santé, impôts, cotisation, gardiennage) ; `mergeSuggestions` les met en tête des suggestions.
+- `src/components/kpoda/services/custom-category-tile.tsx` (nouveau) : tuile et icône.
+- « Ajouter un service » : section « Vos catégories » ; une tuile ouvre `?f=AUTRE&c=<numéro>` avec la catégorie remplie et son titre. Numéro inconnu : on retombe sur « Autre échéance », vide.
+- `add-service-form.tsx` : valeurs de départ (`initialValues`).
+- « Réglages de ce service » : ses catégories en tête des suggestions.
+- `tests/core/use-cases.test.ts` : deux tests (doublons, ordre, limite, services partagés ignorés).
+- `documentation/idéé.md` (section 7.5, décision D21) et `documentation/pipeline.md`.
+
+**Pourquoi** : demande du 2026-12-23 : une catégorie créée doit être gardée pour son auteur et reproposée à l'ajout. Option A retenue « en attendant » : rien de plus en base, la liste est relue dans ses propres services. L'équipe continue de voir des « Autre échéance », catégorie chiffrée. Le lien porte un numéro et non le texte, pour qu'aucune catégorie n'aille dans les journaux du serveur ni dans l'historique du navigateur.
+
+**Problèmes rencontrés** : aucun notable.
+
+**Vérifications** : typage 0, ESLint 0, construction 0, 606 tests sur 606. Chrome à 360 px, base d'essai : compte vide sans tuile ; une tuile « Location véhicule · 1 service suivi » ; le formulaire ouvert avec la catégorie remplie ; après un deuxième ajout, « 2 services suivis » ; numéro inconnu sans erreur ; clair et sombre ; aucune erreur dans le journal du serveur.
+
+**Reste à faire** : retirer le dernier service d'une catégorie la fait disparaître (limite de l'option A). Le bot ne propose pas encore ces catégories.
+
+### 2026-12-23 · État des fournisseurs : ce qui manquait dans l'Aide
+**Type** : Fonctionnalité
+**Commit** : non commité
+
+**Quoi** : l'état des fournisseurs existait déjà en bas de la page Aide (vérifié). Complété :
+- `src/core/ops/providers.ts` : `customerProviderState` (arrêté > pause générale > santé sur 24 h) et `isProviderTrouble`.
+- `src/server/services/health.ts` : remplace `providerHealth` par `providerStatusLines` (fournisseurs proposés + ceux qu'on suit encore, même arrêtés ; dernière vérification réussie) et `providerStateOf` (pour une fiche).
+- Page Aide : le bloc passe **en haut** ; nouveaux états « Vérifications en pause » et « Plus vérifié automatiquement » ; « Vous le suivez · Dernière vérification réussie aujourd'hui à 14:05 » ; en cas de souci sur un fournisseur suivi, un encadré dit quoi faire (payer quand même avant la date limite, « Actualiser », site officiel).
+- Fiche d'un service : le même message quand son fournisseur répond mal, est en pause ou arrêté (le message « le site ne répond pas » de la dernière vérification reste).
+- `tests/core/ops.test.ts` : ordre des états.
+
+**Pourquoi** : trois trous. Un fournisseur arrêté par l'équipe disparaissait de l'Aide alors qu'on le suivait encore ; la pause générale des vérifications laissait afficher « Fonctionne normalement » ; et le bloc était en bas, sans dire quoi faire, alors qu'on vient sur l'Aide justement quand quelque chose ne va pas.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `SyntaxError: Invalid or unexpected token` dans mon script d'édition | Un retour à la ligne mis par `sed` au milieu d'une chaîne JavaScript | Script corrigé ; rien n'avait été modifié entre-temps |
+
+**Vérifications** : typage 0, ESLint 0, construction 0, 604 tests sur 604. Chrome à 360 px, base d'essai, trois situations simulées : SBEE qui répond mal (8 vérifications sur 10 sans réponse), pause générale, SBEE arrêtée ; Aide et fiche du service, en clair et en sombre ; un compte sans service ne voit pas la SBEE arrêtée.
+
+**Reste à faire** : tant que le worker n'est pas hébergé, seules les vérifications déclenchées par les clients (« Actualiser », ouverture de l'application, ajout d'un service) nourrissent cet état ; sans elles, il affiche « Pas encore vérifié aujourd'hui ».
+
+### 2026-12-23 · Inspection de toute l'application à 360 px, en clair et en sombre
+**Type** : Design
+**Commit** : non commité
+
+**Quoi** : chaque page vue sur un écran de 360 px (petit Android), en mode clair puis sombre : 35 pages, 70 passages, sur la base d'essai. Pour chacune, un script dans Chrome mesure : débordement sur le côté, contraste texte / fond (calculé), texte de moins de 14 px, texte coupé, taille des boutons et liens (44 px), nom lu par le lecteur d'écran, contour visible au clavier (30 appuis sur Tab), bouton caché sous la barre du bas. Puis les captures sont regardées à l'œil.
+
+**Résultat** : aucune page ne déborde, rien n'est caché sous la barre du bas, les champs ont tous un nom. Corrigé :
+- Boutons secondaires de 40 à 44 px (`size="sm"` et `icon-sm` dans `ui/button.tsx`) : « Payer », « J'ai payé », « Copier », « Actualiser », « Se connecter »… ; questions qui s'ouvrent (`summary`) de 40 à 44 px ; logo et liens du pied de page agrandis pour le doigt.
+- Bouton « Ne plus suivre ce service » et « Supprimer mon compte » en mode sombre : contraste 4,45 (il faut 4,5) ; fond rouge plus léger.
+- « Envoyer à quelqu'un pour qu'il paie » sortait de son cadre à 360 px : le texte passe à la ligne.
+- Mes dépenses : la ligne « 7 factures, dont … encore à payer » se coupait en trois colonnes ; noms des services coupés par « … » dans « Par service » ; étiquettes des mois en 12 px (14 px jusqu'à 6 mois).
+- Calendrier : jours de la semaine en 14 px ; une case chargée (8 échéances) empilait ses icônes : une icône puis « +7 » sur téléphone.
+- Carte du total : « Pour information : pas compté dans votre total » en 14 px. Page de présentation : lettres des mois du graphique en 14 px.
+
+**Laissé tel quel (choix)** : « +7 » du calendrier et pastille de la cloche en 12 px (compteurs, la case lue à voix haute donne tout) ; barres du graphique de la présentation de 22 px de large (espacées, au-dessus du minimum de 24 px avec l'écart).
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Alertes « sans nom » sur des listes et une date | Champs dans un bloc « détails » fermé : invisibles pour tout le monde | Le script les ignore ; vérifié ouverts |
+| Alertes de petites cibles sur les noms des services | Toute la carte est cliquable (lien étendu) | Le script ignore ces liens |
+| « Déborde » sur la première question de la présentation | La croix tournée de 45° dépasse sa boîte de 5 px, sans rien cacher | Rien à corriger |
+| « Contour absent » sur le champ de date | Mesure trompée ; la capture montre le contour | Rien à corriger |
+| Pages d'erreur (React #441) sur 4 pages au 2ᵉ passage | La base d'essai a décroché (3ᵉ fois) | Base relancée, ces pages refaites : rien à signaler |
+
+**Vérifications** : typage 0, ESLint 0, construction 0, 603 tests sur 603. 2ᵉ inspection après corrections : plus aucune alerte en dehors des choix ci-dessus. Le logo de la présentation agrandi en dernier (une classe) n'a pas été revu dans Chrome.
+
+### 2026-12-23 · Les personnages de la présentation entrent dans l'application
+**Type** : Design
+**Commit** : non commité
+
+**Quoi** : les personnages de la page de présentation (SBEE, SONEB, Loyer, CanalBox, Scolarité, Tontine) apparaissent là où l'on a besoin d'être rassuré ou guidé.
+- `src/components/kpoda/mascot.tsx` : déplacé depuis `landing/` (partagé), nouvelle humeur « repos » (yeux fermés, rien à signaler).
+- `src/components/kpoda/troupe.tsx` (nouveau) : `Troupe` (rangée de personnages), `MascotNote` (page vide : personnages, titre, phrase, action), `mascotFor` (personnage d'un service).
+- Inscription : la troupe sur « Connexion » et « Bienvenue sur Kpoda » ; un personnage par étape (`onboarding-steps.tsx`).
+- Pages vides : accueil sans service, Services, Notifications (personnage au repos), Calendrier, Mes dépenses, Proches.
+- Réussites : « Tout est prêt ! » après l'inscription (avec la troupe) ; carte du total quand tout est réglé (seulement si l'on suit au moins un service) ; ajout d'un service SBEE ou SONEB sans facture en cours.
+- Textes revus au passage (titres courts, une action claire) ; les emojis 👋 et 👍 de ces endroits sont remplacés par les personnages.
+
+**Pourquoi** : la page de présentation et l'application semblaient deux produits différents. Retrouver les mêmes personnages rassure un public qui doute des applications, et une page vide dit maintenant quoi faire.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Trop de personnages sur l'accueil d'un nouveau compte (10) | L'ampoule de la carte du total s'ajoutait à la page vide et au message de bienvenue | La carte du total ne montre son personnage que si l'on suit des services (`cheer`) |
+| « Minified React error #441 » et pages vides pendant l'essai Chrome | La base d'essai a décroché (« Connection terminated unexpectedly »), comme le 2026-12-19 | Base relancée ; essai refait sans erreur |
+
+**Vérifications** : typage 0, ESLint 0, construction 0, 603 tests sur 603. Chrome (390 px, clair et sombre, 320 px) : connexion, conditions, les 3 étapes, accueil vide, accueil tout réglé, message de bienvenue, Services, Notifications, Calendrier, Mes dépenses, Proches ; aucun débordement.
+
 ### 2026-12-19 · Nouvelle page de présentation « la troupe »
 **Type** : Design
 **Commit** : non commité
@@ -55,7 +164,7 @@
 - `src/app/globals.css` : animations `tremble`, `hop`, `arrive` (coupées si le téléphone demande moins de mouvement).
 - Textes corrigés par rapport aux maquettes : la tontine ne dit plus « du dimanche » (fréquences possibles : une fois, mois, trimestre, année) ; la question « Mon proche doit-il créer un compte ? » dit ce qui est vrai (rappels sans compte, factures avec un compte gratuit et le partage accepté) ; « pas un service officiel SBEE / SONEB » et « gratuit » restent.
 
-**Pourquoi** : notre public lit peu et doute des applications ; il doit voir en quelques secondes ce que Kpoda change, en touchant plutôt qu'en lisant. Décision D20 dans [documentation/idéé.md](documentation/idéé.md).
+**Pourquoi** : 
 
 **Problèmes rencontrés**
 | Erreur / symptôme | Cause | Solution |

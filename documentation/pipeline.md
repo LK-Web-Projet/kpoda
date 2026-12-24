@@ -74,7 +74,7 @@
 - [x] Composants Kpoda : `StatusBadge`, `Amount`, `TotalCard`, `ServiceCard`, `ProviderTile`, `FieldWithHelp`, `SyncStamp`, `BottomNav`
 - [x] Trois mises en page : pages publiques, connexion, application (avec la barre du bas)
 - [x] Page de démonstration des composants, visible en développement seulement (`/design`)
-- [ ] Validation visuelle : clair et sombre, à 360 px de large (à faire sur `/design`)
+- [x] Validation visuelle : clair et sombre, à 360 px de large — faite le 2026-12-23 sur toutes les pages de l'application, pas seulement `/design` (voir HISTORIQUE)
 
 **Fini quand** : chaque composant est validé dans les deux modes, sur un petit écran de téléphone (360 px de large).
 
@@ -136,6 +136,23 @@
 - [x] Page Services : filtres par type et recherche, sans rechargement, services partagés compris ; rien de tout cela avec un seul service
 - [x] Échéance saisie à la main : un seul nom, et les échéances déjà créées le suivent quand on le change
 - [x] « Autre échéance » : catégorie facultative (suggestions ou texte libre), sur le site et dans le bot, modifiable ensuite
+
+**Ajout du 2026-12-23 quater – Vos catégories**
+`src/core/use-cases/custom-categories.ts` · `src/components/kpoda/services/custom-category-tile.tsx` · `src/app/(app)/services/ajouter/page.tsx`
+- [x] « Ajouter un service » : « Vos catégories » en tuiles ; une tuile ouvre le formulaire avec la catégorie remplie
+- [x] Ses catégories en tête des suggestions, à l'ajout et dans « Réglages de ce service »
+- [ ] Bot : proposer aussi ses catégories dans « Ajouter » (plus tard)
+
+**Ajout du 2026-12-23 ter – État des fournisseurs, complet**
+`src/server/services/health.ts` · `src/app/(app)/aide/page.tsx` · `src/app/(app)/services/[id]/page.tsx`
+- [x] Page Aide : l'état passe en haut ; un fournisseur arrêté par l'équipe reste affiché à qui le suit ; la pause générale des vérifications se voit ; dernière vérification réussie ; quoi faire en cas de souci
+- [x] Fiche d'un service : le même message quand son fournisseur répond mal, est en pause ou arrêté
+
+**Ajout du 2026-12-23 – Les personnages dans l'application**
+`src/components/kpoda/troupe.tsx` · `src/components/kpoda/mascot.tsx`
+- [x] Inscription : la troupe sur la connexion et les conditions, un personnage par étape
+- [x] Pages vides avec personnages et une action : accueil, Services, Notifications, Calendrier, Mes dépenses, Proches
+- [x] Réussites : « Tout est prêt ! », total tout réglé, service ajouté sans facture en cours
 
 **Ajout du 2026-12-19 bis – Nouvelle page de présentation**
 `src/app/(vitrine)/` · `src/components/kpoda/landing/` · `src/components/kpoda/public-footer.tsx`

@@ -13,14 +13,14 @@ export function PublicFooter({ className, wide = false }: { className?: string; 
       >
         <p>Kpoda – développé par lk.corp solution</p>
         <nav aria-label="Informations légales">
-          <ul className="flex flex-wrap gap-x-5 gap-y-2">
+          <ul className="flex flex-wrap gap-x-5">
             <li>
-              <Link href="/conditions" className="underline-offset-4 hover:text-foreground hover:underline">
+              <Link href="/conditions" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-foreground hover:underline">
                 Conditions d&apos;utilisation
               </Link>
             </li>
             <li>
-              <Link href="/confidentialite" className="underline-offset-4 hover:text-foreground hover:underline">
+              <Link href="/confidentialite" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-foreground hover:underline">
                 Confidentialité
               </Link>
             </li>

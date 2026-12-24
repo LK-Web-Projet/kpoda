@@ -5,12 +5,14 @@ import {
   attentionItems,
   cancelJob,
   channelSummary,
+  customerProviderState,
   DEFAULT_SETTINGS,
   getDashboard,
   getJobBoard,
   getNotificationBoard,
   getProviderPage,
   healthVerdict,
+  isProviderTrouble,
   JOB_CATALOG,
   JOB_NAMES,
   type JobQueue,
@@ -254,6 +256,17 @@ describe("fournisseurs", () => {
     expect(healthVerdict({})).toBe("unknown");
     expect(healthVerdict({ ok: 6, invalid: 2, unavailable: 2 })).toBe("ok");
     expect(healthVerdict({ ok: 7, unavailable: 2, format_error: 1 })).toBe("degraded");
+  });
+
+  it("état montré aux clients : l'arrêt passe avant la pause, qui passe avant la santé", () => {
+    expect(customerProviderState({ status: "ACTIVE", syncPaused: false, health: "ok" })).toBe("ok");
+    expect(customerProviderState({ status: "ACTIVE", syncPaused: false, health: "degraded" })).toBe("degraded");
+    // Pause générale : une bonne santé des 24 dernières heures ne veut plus rien dire.
+    expect(customerProviderState({ status: "ACTIVE", syncPaused: true, health: "ok" })).toBe("paused");
+    expect(customerProviderState({ status: "DISABLED", syncPaused: true, health: "ok" })).toBe("stopped");
+    expect(customerProviderState({ status: "BETA", syncPaused: false, health: "unknown" })).toBe("unknown");
+    expect(["ok", "unknown"].map((s) => isProviderTrouble(s as "ok" | "unknown"))).toEqual([false, false]);
+    expect(isProviderTrouble("degraded") && isProviderTrouble("paused") && isProviderTrouble("stopped")).toBe(true);
   });
 
   it("tableau : ordre des clients, chiffres de 24 h, services manuels et retirés à part", async () => {

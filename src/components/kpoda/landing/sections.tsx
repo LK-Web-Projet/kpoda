@@ -2,7 +2,7 @@
 import { ArrowRight, Plus } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { Mascot, MASCOTS, type MascotId } from "./mascot";
+import { Mascot, MASCOTS, type MascotId } from "@/components/kpoda/mascot";
 
 const STEPS: ReadonlyArray<{ mascot: MascotId; title: string; text: string; ground: string }> = [
   {
