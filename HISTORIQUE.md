@@ -37,6 +37,23 @@
 
 ## Journal
 
+### 2026-12-24 · Faille « high » sur mysql2 bloquant la vérification des dépendances
+**Type** : Sécurité · Dépendances
+**Commit** : non commité
+
+**Quoi** : `pnpm-workspace.yaml` impose `mysql2: ^3.25.0` aux dépendances indirectes (installé : 3.27.0) ; `pnpm-lock.yaml` mis à jour.
+
+**Pourquoi** : la vérification de la demande de fusion (`pnpm audit --prod --audit-level high`) échouait sur GHSA-f763-mv98-7rv9 (injection SQL quand le serveur MySQL est en mode NO_BACKSLASH_ESCAPES), corrigée dans mysql2 3.25.0. Le paquet `prisma` 7.10.1 fige mysql2 à 3.24.4. On reste sur Prisma 7.10.1, donc on impose la version corrigée, comme déjà pour `effect`. Kpoda n'utilise pas MySQL : seul Prisma Studio en dépend, le risque réel était nul.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `1 vulnerabilities found · Severity: 1 high` (mysql2 <=3.24.6, chemin `@prisma/client > prisma > mysql2`) | Version figée par prisma 7.10.1 | Remplacement imposé dans `overrides` de `pnpm-workspace.yaml` |
+
+**Vérifications** : `pnpm audit --prod --audit-level high` : aucune faille ; `prisma generate` et `prisma validate` sans erreur ; 606 tests sur 606.
+
+**Reste à faire** : retirer ce remplacement quand Prisma embarquera mysql2 >= 3.25.0.
+
 ### 2026-12-23 · Vos catégories : les catégories créées sont reproposées
 **Type** : Fonctionnalité
 **Commit** : non commité

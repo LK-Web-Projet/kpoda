@@ -13,3 +13,6 @@ overrides:
   # GHSA-7589-6fvf-x4pw (ReDoS, « high ») : @prisma/config 7.10.1 fige effect@3.20.0.
   # À retirer quand Prisma embarquera une version >= 3.22.1.
   effect: ^3.22.1
+  # GHSA-f763-mv98-7rv9 (injection SQL en mode NO_BACKSLASH_ESCAPES, « high ») : prisma 7.10.1 fige mysql2@3.24.4.
+  # Kpoda n'utilise pas MySQL (seulement Prisma Studio en dépend). À retirer quand Prisma embarquera une version >= 3.25.0.
+  mysql2: ^3.25.0
