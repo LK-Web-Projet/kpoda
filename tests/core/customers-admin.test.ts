@@ -13,7 +13,9 @@ import {
   revealCustomerContact,
   revokeCustomerSessions,
   searchCustomers,
+  listTesterMembers,
   setCustomerSuspended,
+  setCustomerTester,
   type StaffActor,
   unblockCustomer,
 } from "@/core/staff";
@@ -55,6 +57,7 @@ function fakeUser(id: string, patch: Partial<FakeUser> = {}): FakeUser {
     emailVerifiedAt: null,
     status: "active",
     role: "user",
+    testerSince: null,
     signupChannel: "whatsapp",
     notifyByEmail: true,
     notifyByWhatsapp: true,
@@ -97,8 +100,17 @@ function fakeStore(): CustomerAdminStore {
     async hits(ids) {
       return ids.flatMap((id) => {
         const u = users.get(id);
-        return u ? [{ id: u.id, displayName: u.displayName, phone: u.phone, email: u.email, status: u.status, createdAt: u.createdAt, deletedAt: u.deletedAt, servicesCount: 1 }] : [];
+        return u
+          ? [{ id: u.id, displayName: u.displayName, phone: u.phone, email: u.email, status: u.status, createdAt: u.createdAt, deletedAt: u.deletedAt, servicesCount: 1, role: u.role, testerSince: u.testerSince }]
+          : [];
       });
+    },
+    async findIdsByTester(kind) {
+      return [...users.values()].filter((u) => (kind === "current" ? u.role === "tester" : u.role !== "tester" && u.testerSince)).map((u) => u.id);
+    },
+    async setTester(userId, tester, at) {
+      const u = users.get(userId);
+      if (u) users.set(userId, { ...u, role: tester ? "tester" : "user", testerSince: tester ? (u.testerSince ?? at) : u.testerSince });
     },
     async record(userId) {
       const u = users.get(userId);
@@ -278,6 +290,49 @@ describe("dépannage", () => {
     await expect(setCustomerSuspended(deps, ADMIN, { userId: "user_supprime", suspended: true, reason: "Fraude suspectée" }, CTX)).rejects.toBeInstanceOf(
       ConflictError,
     );
+  });
+
+  it("membre testeur : réservé à l'exploitation, date du premier passage gardée, journalisé, note facultative", async () => {
+    await expect(setCustomerTester(deps, SUPPORT, { userId: "user_awa", tester: true }, CTX)).rejects.toBeInstanceOf(ForbiddenError);
+
+    expect(await setCustomerTester(deps, ADMIN, { userId: "user_awa", tester: true, reason: "A écrit « Je veux tester »" }, CTX)).toEqual({ changed: true });
+    expect(users.get("user_awa")).toMatchObject({ role: "tester", testerSince: now });
+    expect(audit.at(-1)).toMatchObject({ action: "user.tester_add", targetId: "user_awa", reason: "A écrit « Je veux tester »" });
+    expect(await setCustomerTester(deps, ADMIN, { userId: "user_awa", tester: true }, CTX)).toEqual({ changed: false });
+
+    const since = now;
+    now = new Date("2027-02-01T09:00:00Z");
+    expect(await setCustomerTester(deps, ADMIN, { userId: "user_awa", tester: false, reason: "  " }, CTX)).toEqual({ changed: true });
+    expect(users.get("user_awa")).toMatchObject({ role: "user", testerSince: since });
+    expect(audit.at(-1)).toMatchObject({ action: "user.tester_remove" });
+    expect(audit.at(-1)?.reason).toBeUndefined();
+
+    // Il revient : il garde son ancienneté.
+    await setCustomerTester(deps, ADMIN, { userId: "user_awa", tester: true }, CTX);
+    expect(users.get("user_awa")!.testerSince).toEqual(since);
+
+    users.set("user_supprime", fakeUser("user_supprime", { deletedAt: new Date() }));
+    await expect(setCustomerTester(deps, ADMIN, { userId: "user_supprime", tester: true }, CTX)).rejects.toBeInstanceOf(ConflictError);
+    await expect(setCustomerTester(deps, ADMIN, { userId: "user_inconnu", tester: true }, CTX)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("listes des membres testeurs et des anciens : masquées, triées par ancienneté, journalisées ; l'analyste n'y a pas accès", async () => {
+    users.set("user_bio", fakeUser("user_bio", { displayName: "Bio", role: "tester", testerSince: new Date("2026-12-05T09:00:00Z") }));
+    users.set("user_cyr", fakeUser("user_cyr", { displayName: "Cyr", role: "tester", testerSince: new Date("2026-12-10T09:00:00Z") }));
+    users.set("user_dan", fakeUser("user_dan", { displayName: "Dan", testerSince: new Date("2026-12-01T09:00:00Z") }));
+    users.set("user_eve", fakeUser("user_eve", { displayName: "Eve", role: "tester", testerSince: new Date(), deletedAt: new Date() }));
+
+    const current = await listTesterMembers(deps, SUPPORT, { kind: "current" }, CTX);
+    expect(current.map((h) => h.id)).toEqual(["user_cyr", "user_bio"]);
+    expect(current[0]).toMatchObject({ tester: "current", maskedPhone: expect.not.stringContaining("0197000081") });
+    expect(audit.at(-1)).toMatchObject({ action: "user.search", metadata: { list: "testers", results: 3 } });
+
+    const former = await listTesterMembers(deps, SUPPORT, { kind: "former" }, CTX);
+    expect(former.map((h) => [h.id, h.tester])).toEqual([["user_dan", "former"]]);
+
+    await expect(listTesterMembers(deps, ANALYST, { kind: "current" }, CTX)).rejects.toBeInstanceOf(ForbiddenError);
+    // La recherche dit aussi qui est membre testeur.
+    expect((await searchCustomers(deps, SUPPORT, { query: "Bio" }, CTX)).hits[0]).toMatchObject({ tester: "current" });
   });
 
   it("débloquer : lève les blocages du numéro et de l'adresse du client seulement", async () => {

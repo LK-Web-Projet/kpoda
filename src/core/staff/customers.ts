@@ -33,6 +33,8 @@ export type CustomerHitRow = {
   readonly createdAt: Date;
   readonly deletedAt: Date | null;
   readonly servicesCount: number;
+  readonly role: string;
+  readonly testerSince: Date | null;
 };
 
 export type CustomerRow = {
@@ -46,6 +48,7 @@ export type CustomerRow = {
   readonly emailVerifiedAt: Date | null;
   readonly status: string;
   readonly role: string;
+  readonly testerSince: Date | null;
   readonly signupChannel: string;
   readonly notifyByEmail: boolean;
   readonly notifyByWhatsapp: boolean;
@@ -95,6 +98,10 @@ export interface CustomerAdminStore {
   /** Prénom qui contient le texte (sans tenir compte des majuscules). */
   findIdsByName(text: string, limit: number): Promise<string[]>;
   hits(ids: readonly string[]): Promise<CustomerHitRow[]>;
+  /** Membres testeurs (current) ou anciens membres testeurs (former), les plus récents d'abord. */
+  findIdsByTester(kind: TesterKind, limit: number): Promise<string[]>;
+  /** true : membre testeur (testerSince posé la première fois seulement) ; false : client (testerSince gardé). */
+  setTester(userId: string, tester: boolean, now: Date): Promise<void>;
   /** Fiche complète ; les listes sont limitées aux éléments récents. Null si le compte n'existe pas. */
   record(userId: string, now: Date): Promise<CustomerRow | null>;
   /** Valeurs en clair, seulement pour l'affichage motivé. */
@@ -142,9 +149,21 @@ export type CustomerHit = {
   readonly status: "active" | "suspended" | "deleted";
   readonly createdAt: Date;
   readonly servicesCount: number;
+  /** Membre testeur aujourd'hui, ancien membre testeur, ou jamais. */
+  readonly tester: TesterKind | null;
+  readonly testerSince: Date | null;
   /** Fournisseurs dont la référence correspond (recherche par référence). */
   readonly matchedProviders?: readonly string[];
 };
+
+/** current : membre testeur ; former : ancien membre testeur, redevenu client. */
+export type TesterKind = "current" | "former";
+
+export const testerOf = (row: { role: string; testerSince: Date | null }): TesterKind | null =>
+  row.role === "tester" ? "current" : row.testerSince ? "former" : null;
+
+/** Plus que la recherche : la liste des membres testeurs reste courte (une bêta, pas un fichier client). */
+export const TESTER_LIST_LIMIT = 200;
 
 export type CustomerSearch = { readonly kinds: readonly SearchKind[]; readonly hits: readonly CustomerHit[] };
 
@@ -216,17 +235,78 @@ export async function searchCustomers(
     kinds,
     hits: rows
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-      .map((row) => ({
-        id: row.id,
-        displayName: row.displayName,
-        maskedPhone: row.phone ? maskPhone(row.phone) : null,
-        maskedEmail: row.email ? maskEmail(row.email) : null,
-        status: statusOf(row),
-        createdAt: row.createdAt,
-        servicesCount: row.servicesCount,
-        ...(matched.has(row.id) ? { matchedProviders: matched.get(row.id) } : {}),
-      })),
+      .map((row) => ({ ...toHit(row), ...(matched.has(row.id) ? { matchedProviders: matched.get(row.id) } : {}) })),
   };
+}
+
+function toHit(row: CustomerHitRow): CustomerHit {
+  return {
+    id: row.id,
+    displayName: row.displayName,
+    maskedPhone: row.phone ? maskPhone(row.phone) : null,
+    maskedEmail: row.email ? maskEmail(row.email) : null,
+    status: statusOf(row),
+    createdAt: row.createdAt,
+    servicesCount: row.servicesCount,
+    tester: testerOf(row),
+    testerSince: row.testerSince,
+  };
+}
+
+// ─── Membres testeurs ───
+
+/** Liste des membres testeurs, ou des anciens : masquée comme la recherche, et journalisée de même. */
+export async function listTesterMembers(
+  deps: CustomerAdminDeps,
+  actor: StaffActor,
+  input: { kind: TesterKind },
+  context: Pick<StaffRequestContext, "ipHash">,
+): Promise<readonly CustomerHit[]> {
+  assertCan(actor, "users.read");
+  const ids = await deps.customers.findIdsByTester(input.kind, TESTER_LIST_LIMIT);
+  const rows = ids.length > 0 ? await deps.customers.hits(ids) : [];
+  await recordAudit(deps.audit, {
+    action: "user.search",
+    actorType: "staff",
+    actorId: actor.id,
+    ipHash: context.ipHash,
+    metadata: { list: input.kind === "current" ? "testers" : "former_testers", results: rows.length },
+  });
+  // Le stockage peut renvoyer une ligne qui n'est plus dans la catégorie (changée entre-temps) : on refiltre.
+  return rows
+    .filter((row) => testerOf(row) === input.kind && !row.deletedAt)
+    .sort((a, b) => (b.testerSince?.getTime() ?? 0) - (a.testerSince?.getTime() ?? 0))
+    .map(toHit);
+}
+
+/**
+ * Passer en membre testeur : la personne voit aussi les fournisseurs en essai (BETA).
+ * Repasser en client : elle ne les voit plus ; compte, services et rappels ne changent pas.
+ * La date du premier passage est gardée (« ancien membre testeur depuis le… »). Motif facultatif.
+ */
+export async function setCustomerTester(
+  deps: CustomerAdminDeps,
+  actor: StaffActor,
+  input: { userId: string; tester: boolean; reason?: string | null },
+  context: Pick<StaffRequestContext, "ipHash">,
+): Promise<{ changed: boolean }> {
+  assertCan(actor, "users.tester");
+  const note = input.reason?.trim() ? input.reason.trim().slice(0, 500) : null;
+  const row = await existing(deps, input.userId);
+  if (row.deletedAt) throw new ConflictError("Ce compte a été supprimé.", "compte supprimé");
+  if ((row.role === "tester") === input.tester) return { changed: false };
+
+  await deps.customers.setTester(input.userId, input.tester, nowOf(deps));
+  await recordAudit(deps.audit, {
+    action: input.tester ? "user.tester_add" : "user.tester_remove",
+    actorType: "staff",
+    actorId: actor.id,
+    targetType: "user",
+    targetId: input.userId,
+    ...(note ? { reason: note } : {}),
+    ipHash: context.ipHash,
+  });
+  return { changed: true };
 }
 
 // ─── Fiche ───

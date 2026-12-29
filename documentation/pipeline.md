@@ -137,6 +137,15 @@
 - [x] Échéance saisie à la main : un seul nom, et les échéances déjà créées le suivent quand on le change
 - [x] « Autre échéance » : catégorie facultative (suggestions ou texte libre), sur le site et dans le bot, modifiable ensuite
 
+**Ajout du 2026-12-29 – Membres testeurs (back-office)**
+`src/core/staff/customers.ts` · `src/app/admin/(espace)/utilisateurs/page.tsx` · `src/app/admin/(espace)/utilisateurs/[id]/page.tsx`
+- [x] Fiche client : « Passer en membre testeur » / « Repasser en client » (`users.tester`, exploitation seulement), note facultative, journalisé
+- [x] Date du premier passage gardée : « ancien membre testeur depuis le … »
+- [x] Page Clients : filtres « Membres testeurs » et « Anciens membres testeurs » ; pastille dans les résultats de recherche
+- [x] Migration `20261229120000_membres_testeurs` appliquée à la base hébergée (2026-12-29)
+- [ ] Côté client : afficher « Membre testeur » dans ses Réglages (à décider)
+- [ ] Avantage des membres testeurs le jour où l'offre payante existe (à décider)
+
 **Ajout du 2026-12-23 quater – Vos catégories**
 `src/core/use-cases/custom-categories.ts` · `src/components/kpoda/services/custom-category-tile.tsx` · `src/app/(app)/services/ajouter/page.tsx`
 - [x] « Ajouter un service » : « Vos catégories » en tuiles ; une tuile ouvre le formulaire avec la catégorie remplie

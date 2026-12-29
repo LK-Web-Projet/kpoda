@@ -21,6 +21,8 @@ export const AUDIT_ACTIONS = {
   "user.impersonate": { actor: "staff", reasonRequired: true },
   "user.update": { actor: "staff", reasonRequired: true },
   "user.suspend": { actor: "staff", reasonRequired: true },
+  "user.tester_add": { actor: "staff", reasonRequired: false },
+  "user.tester_remove": { actor: "staff", reasonRequired: false },
   // Demandes de droits traitées par l'équipe : la cible est le client.
   "data.request_open": { actor: "staff", reasonRequired: true },
   "data.request_close": { actor: "staff", reasonRequired: true },

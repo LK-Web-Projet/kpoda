@@ -7,6 +7,13 @@ export function formatAdminDateTime(date: Date): string {
   return DATE_TIME.format(date);
 }
 
+const DATE_ONLY = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: DEFAULT_TIMEZONE });
+
+/** « 29 décembre 2026 » (heure du Bénin) ; « — » sans date. */
+export function formatAdminDate(date: Date | null): string {
+  return date ? DATE_ONLY.format(date) : "—";
+}
+
 /** Durée en minutes → « 12 min », « 3 h », « 2 j ». */
 export function formatDuration(minutes: number): string {
   if (minutes < 60) return `${Math.max(0, minutes)} min`;

@@ -37,9 +37,33 @@
 
 ## Journal
 
+### 2026-12-29 · Membres testeurs : bouton et filtres dans le back-office
+**Type** : Fonctionnalité · Données
+**Commit** : add: Membres testeurs : bouton et filtres dans le back-office (hash noté au commit suivant)
+
+**Quoi** :
+- Fiche client (`src/app/admin/(espace)/utilisateurs/[id]/page.tsx`) : section « Membre testeur » avec « Passer en membre testeur » / « Repasser en client » et une note facultative ; pastille « Membre testeur » ou « Ancien membre testeur » (remplace « Testeur »).
+- Page Clients (`src/app/admin/(espace)/utilisateurs/page.tsx`) : filtres « Rechercher », « Membres testeurs », « Anciens membres testeurs » ; pastille et date dans les résultats.
+- Cœur (`src/core/staff/customers.ts`) : `setCustomerTester`, `listTesterMembers`, `testerOf` ; permission `users.tester` (super-administrateur et administrateur) ; actions de journal `user.tester_add` et `user.tester_remove`.
+- Base : colonne `User.testerSince` (migration `20261229120000_membres_testeurs`), date du premier passage, gardée quand la personne redevient cliente.
+- Documentation : `documentation/back-office.md` (3.2), `documentation/pipeline.md`.
+
+**Pourquoi** : préparer la bêta (20 testeurs). Le statut testeur existait déjà (il ouvre les fournisseurs en essai), mais aucun bouton ne permettait de le donner. Nom choisi par l'utilisateur : « membre testeur ». Personne ne se déclare testeur seul : la personne écrit « Je veux tester » depuis la page Aide, l'équipe la passe en membre testeur. Repasser en client ne touche ni au compte, ni aux services, ni aux rappels.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `Invalid request code` en lançant `python` | Le `python` de Windows est un raccourci vers le Store | Modifications faites avec l'outil d'édition et Node |
+| Remplacement de texte « absent » dans `permissions.ts` | Fins de ligne Windows (CRLF) dans les fichiers | Outil d'édition, qui les respecte |
+| `prisma migrate status` sans réponse pendant 20 min sur la base hébergée | `DATABASE_URL` sur le port 6543 (mode transaction), déjà noté le 2026-12-13 | Commandes arrêtées (rien n'avait été appliqué, vérifié ensuite) ; migration relancée avec le port 5432 (mode session), adresse modifiée dans le programme sans être affichée |
+
+**Vérifications** : types sans erreur ; lint sans erreur ; 608 tests sur 608 (dont 2 nouveaux : droits, date gardée, journal, listes masquées et triées) ; migrations sur une base PostgreSQL 18 jetable, sans écart avec le schéma ; rattrapage des testeurs déjà marqués essayé sur des lignes fictives. Base hébergée : migration appliquée le 2026-12-29 (état avant : seule celle-ci manquait ; après : à jour) ; `pnpm db:check-security` : 13 garde-fous sur 13. Non vérifié : l'affichage des deux pages dans un navigateur.
+
+**Reste à faire** : afficher « Membre testeur » au client dans ses Réglages (à décider) ; choisir l'avantage des membres testeurs quand l'offre payante existera.
+
 ### 2026-12-24 · Faille « high » sur mysql2 bloquant la vérification des dépendances
 **Type** : Sécurité · Dépendances
-**Commit** : non commité
+**Commit** : `d4ab79f` – Faille « high » sur mysql2 bloquant la vérification des dépendances
 
 **Quoi** : `pnpm-workspace.yaml` impose `mysql2: ^3.25.0` aux dépendances indirectes (installé : 3.27.0) ; `pnpm-lock.yaml` mis à jour.
 
@@ -56,7 +80,7 @@
 
 ### 2026-12-23 · Vos catégories : les catégories créées sont reproposées
 **Type** : Fonctionnalité
-**Commit** : non commité
+**Commit** : `8966fcd` – add: Vos catégories : les catégories créées sont reproposées
 
 **Quoi** :
 - `src/core/use-cases/custom-categories.ts` (nouveau) : relit les catégories des services « Autre échéance » de la personne (pas ceux qu'on lui partage), réunit les doublons (majuscules, accents, espaces), garde les 8 plus utilisées, devine une icône d'après les mots (véhicule, assurance, crédit, santé, impôts, cotisation, gardiennage) ; `mergeSuggestions` les met en tête des suggestions.
