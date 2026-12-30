@@ -143,7 +143,7 @@
 - [x] Date du premier passage gardée : « ancien membre testeur depuis le … »
 - [x] Page Clients : filtres « Membres testeurs » et « Anciens membres testeurs » ; pastille dans les résultats de recherche
 - [x] Migration `20261229120000_membres_testeurs` appliquée à la base hébergée (2026-12-29)
-- [ ] Côté client : afficher « Membre testeur » dans ses Réglages (à décider)
+- [x] Côté client : carte « Membre testeur depuis … » en haut des Réglages, avec un lien pour écrire à l'équipe (2026-12-30)
 - [ ] Avantage des membres testeurs le jour où l'offre payante existe (à décider)
 
 **Ajout du 2026-12-23 quater – Vos catégories**

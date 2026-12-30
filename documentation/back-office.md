@@ -67,7 +67,8 @@ Matrice détaillée des permissions : `src/core/security/permissions.ts`, testé
   - la personne s'inscrit, écrit « Je veux tester » depuis la page Aide, puis l'équipe la passe en membre testeur depuis sa fiche : personne ne se déclare testeur tout seul ;
   - la date du **premier** passage (`testerSince`) est gardée : repassé en client, il apparaît comme « ancien membre testeur depuis le … », et la retrouve s'il revient ;
   - filtres de la page Clients : « Membres testeurs » et « Anciens membres testeurs » (200 au plus, numéros masqués, consultation journalisée comme une recherche) ;
-  - chaque changement est journalisé (`user.tester_add`, `user.tester_remove`), avec une note facultative.
+  - chaque changement est journalisé (`user.tester_add`, `user.tester_remove`), avec une note facultative ;
+  - côté client, une carte en haut des Réglages dit « Membre testeur depuis … » (ou « Ancien membre testeur »), avec un lien vers le formulaire de l'Aide.
 
 ### 3.3 Fournisseurs et synchronisations
 > **En place** (`src/core/ops/providers.ts`). Arrêter un fournisseur ou réarmer son disjoncteur demande un motif.

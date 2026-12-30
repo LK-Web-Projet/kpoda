@@ -1,10 +1,12 @@
-import { BellRing, CalendarClock, CircleHelp, Download, LockKeyhole, LogOut, Palette, ShieldCheck, UserRound, Users } from "lucide-react";
+import { BellRing, CalendarClock, CircleHelp, Download, LockKeyhole, LogOut, Palette, ShieldCheck, Sparkles, UserRound, Users } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { SettingsGroup, type SettingsRow } from "@/components/kpoda/settings-page";
 import { Button } from "@/components/ui/button";
 import { listDevices, maskEmail } from "@/core/auth";
-import { channelsSentence, effectiveChannels, getProfile } from "@/core/profile";
+import { formatMonthYear } from "@/core/format/date";
+import { channelsSentence, effectiveChannels, getProfile, memberTester } from "@/core/profile";
 import { isWhatsAppEnabled } from "@/lib/whatsapp-pause";
 import { logoutAction } from "@/server/actions/auth";
 import { authDeps } from "@/server/auth/deps";
@@ -88,17 +90,46 @@ async function CurrentList() {
   const name = [profile.displayName, profile.lastName].filter(Boolean).join(" ");
   const who = [name, profile.email ? maskEmail(profile.email) : null].filter(Boolean).join(" · ");
   const channels = effectiveChannels(profile, isWhatsAppEnabled());
+  const tester = memberTester(profile);
   return (
-    <List
-      status={{
-        ...(who ? { profil: { hint: who } } : {}),
-        rappels:
-          channels.length > 0
-            ? { hint: `${capital(channelsSentence(channels))}, à ${profile.reminderHour} h` }
-            : { hint: "Vous ne recevez aucun rappel pour le moment", warn: true },
-        ...(push ? { notifications: { hint: push.registered ? "Activées sur cet appareil" : "Pas encore activées sur cet appareil" } } : {}),
-        securite: { hint: devices.length === 1 ? "1 appareil connecté" : `${devices.length} appareils connectés` },
-      }}
-    />
+    <>
+      {tester ? <TesterCard current={tester === "current"} since={profile.testerSince} /> : null}
+      <List
+        status={{
+          ...(who ? { profil: { hint: who } } : {}),
+          rappels:
+            channels.length > 0
+              ? { hint: `${capital(channelsSentence(channels))}, à ${profile.reminderHour} h` }
+              : { hint: "Vous ne recevez aucun rappel pour le moment", warn: true },
+          ...(push ? { notifications: { hint: push.registered ? "Activées sur cet appareil" : "Pas encore activées sur cet appareil" } } : {}),
+          securite: { hint: devices.length === 1 ? "1 appareil connecté" : `${devices.length} appareils connectés` },
+        }}
+      />
+    </>
+  );
+}
+
+/** Membre testeur (donné par l'équipe) : merci, ce que ça change, et où donner son avis. */
+function TesterCard({ current, since }: { current: boolean; since: Date | null }) {
+  const from = since ? ` depuis ${formatMonthYear(since)}` : "";
+  return (
+    <section aria-label={current ? "Membre testeur" : "Ancien membre testeur"} className="flex items-start gap-3 rounded-card bg-accent p-4 text-accent-foreground ring-1 ring-border">
+      <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-control bg-card text-primary">
+        <Sparkles className="size-6" />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <p className="font-heading text-lg leading-tight font-bold">{current ? `Membre testeur${from}` : `Ancien membre testeur${from}`}</p>
+        <p className="text-sm">
+          {current
+            ? "Merci d'essayer Kpoda avant tout le monde. Vous voyez aussi les nouveaux fournisseurs en essai."
+            : "Merci d'avoir aidé à construire Kpoda."}
+        </p>
+        {current ? (
+          <Link href="/aide#contact" className="self-start text-sm font-semibold text-primary underline underline-offset-4">
+            Un souci, une idée ? Écrivez-nous
+          </Link>
+        ) : null}
+      </div>
+    </section>
   );
 }

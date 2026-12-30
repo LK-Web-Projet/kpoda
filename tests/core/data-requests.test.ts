@@ -82,7 +82,7 @@ beforeEach(() => {
     },
     customers: {
       hits: async (ids) =>
-        ids.filter((id) => id !== "inconnu").map((id) => ({ id, displayName: "Awa", phone: null, email, status: "active", createdAt: now, deletedAt: deleted.includes(id) ? now : null, servicesCount: 1 })),
+        ids.filter((id) => id !== "inconnu").map((id) => ({ id, displayName: "Awa", phone: null, email, status: "active", createdAt: now, deletedAt: deleted.includes(id) ? now : null, servicesCount: 1, role: "user", testerSince: null })),
       contactValues: async () => ({ phone: null, email }),
     },
     auth,

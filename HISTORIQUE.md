@@ -37,9 +37,30 @@
 
 ## Journal
 
+### 2026-12-30 · Membre testeur affiché au client dans ses Réglages
+**Type** : Fonctionnalité
+**Commit** : non commité
+
+**Quoi** :
+- Page Réglages (`src/app/(app)/parametres/page.tsx`) : carte en haut, « Membre testeur depuis décembre 2026 », un merci, ce que ça change (fournisseurs en essai) et un lien « Un souci, une idée ? Écrivez-nous » vers le formulaire de l'Aide. Ancien membre testeur : « Ancien membre testeur depuis … », un merci, sans lien.
+- Profil (`src/core/profile/index.ts`, `src/lib/stores/profile.ts`, stockage en mémoire) : `role` et `testerSince` lus, jamais modifiables par la personne ; `memberTester()`.
+- Test : `tests/core/profile.test.ts` (client, membre testeur, ancien ; « Mon profil » n'accepte pas ces champs).
+- Correction du commit `85d30c2` : `tests/core/data-requests.test.ts` complète son faux client (`role`, `testerSince`).
+
+**Pourquoi** : demande de l'utilisateur, pour que les testeurs se sentent reconnus et sachent où donner leur avis. Mois plutôt que jour : plus simple à lire.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `TS2322` dans `tests/core/data-requests.test.ts` : `role`, `testerSince` manquants dans `CustomerHitRow` | Champs ajoutés le 2026-12-29 ; la vérification des types de ce jour-là a été lue comme réussie d'après le code de sortie d'un `tsc … \| head`, qui est celui de `head`. Le commit `85d30c2` poussé contient l'erreur (tests seulement, l'application n'est pas touchée) | Faux client complété ; vérification des types relancée avec son vrai code de sortie |
+
+**Vérifications** : types sans erreur (code de sortie de `tsc` lu) ; lint sans erreur ; 609 tests sur 609. Non vérifié : l'affichage de la carte dans un navigateur.
+
+**Reste à faire** : avantage des membres testeurs quand l'offre payante existera.
+
 ### 2026-12-29 · Membres testeurs : bouton et filtres dans le back-office
 **Type** : Fonctionnalité · Données
-**Commit** : add: Membres testeurs : bouton et filtres dans le back-office (hash noté au commit suivant)
+**Commit** : `85d30c2` – add: Membres testeurs : bouton et filtres dans le back-office
 
 **Quoi** :
 - Fiche client (`src/app/admin/(espace)/utilisateurs/[id]/page.tsx`) : section « Membre testeur » avec « Passer en membre testeur » / « Repasser en client » et une note facultative ; pastille « Membre testeur » ou « Ancien membre testeur » (remplace « Testeur »).
@@ -57,9 +78,9 @@
 | Remplacement de texte « absent » dans `permissions.ts` | Fins de ligne Windows (CRLF) dans les fichiers | Outil d'édition, qui les respecte |
 | `prisma migrate status` sans réponse pendant 20 min sur la base hébergée | `DATABASE_URL` sur le port 6543 (mode transaction), déjà noté le 2026-12-13 | Commandes arrêtées (rien n'avait été appliqué, vérifié ensuite) ; migration relancée avec le port 5432 (mode session), adresse modifiée dans le programme sans être affichée |
 
-**Vérifications** : types sans erreur ; lint sans erreur ; 608 tests sur 608 (dont 2 nouveaux : droits, date gardée, journal, listes masquées et triées) ; migrations sur une base PostgreSQL 18 jetable, sans écart avec le schéma ; rattrapage des testeurs déjà marqués essayé sur des lignes fictives. Base hébergée : migration appliquée le 2026-12-29 (état avant : seule celle-ci manquait ; après : à jour) ; `pnpm db:check-security` : 13 garde-fous sur 13. Non vérifié : l'affichage des deux pages dans un navigateur.
+**Vérifications** : types : une erreur dans `tests/core/data-requests.test.ts` est passée inaperçue (voir l'entrée du 2026-12-30) ; lint sans erreur ; 608 tests sur 608 (dont 2 nouveaux : droits, date gardée, journal, listes masquées et triées) ; migrations sur une base PostgreSQL 18 jetable, sans écart avec le schéma ; rattrapage des testeurs déjà marqués essayé sur des lignes fictives. Base hébergée : migration appliquée le 2026-12-29 (état avant : seule celle-ci manquait ; après : à jour) ; `pnpm db:check-security` : 13 garde-fous sur 13. Non vérifié : l'affichage des deux pages dans un navigateur.
 
-**Reste à faire** : afficher « Membre testeur » au client dans ses Réglages (à décider) ; choisir l'avantage des membres testeurs quand l'offre payante existera.
+**Reste à faire** : ~~afficher « Membre testeur » au client dans ses Réglages~~ (fait le 2026-12-30) ; choisir l'avantage des membres testeurs quand l'offre payante existera.
 
 ### 2026-12-24 · Faille « high » sur mysql2 bloquant la vérification des dépendances
 **Type** : Sécurité · Dépendances

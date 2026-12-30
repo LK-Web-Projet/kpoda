@@ -47,6 +47,8 @@ export function createMemoryProfileStore(): MemoryProfileStore {
         timezone: "Africa/Porto-Novo",
         onboardedAt: null,
         createdAt: new Date("2026-12-01T00:00:00Z"),
+        role: "user",
+        testerSince: null,
         ...patch,
       };
       profiles.set(userId, record);
