@@ -25,6 +25,8 @@ const PROFILE_SELECT = {
   timezone: true,
   onboardedAt: true,
   createdAt: true,
+  role: true,
+  testerSince: true,
 } as const;
 
 export function prismaProfileStore(db: Pick<Db, "$transaction" | "user" | "notificationPreference" | "follow">): ProfileStore {

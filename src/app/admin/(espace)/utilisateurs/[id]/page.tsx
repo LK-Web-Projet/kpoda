@@ -10,6 +10,7 @@ import {
   CONTACT_STATUS,
   CustomerStatusChip,
   EVENT_TYPES,
+  TesterChip,
   labelOf,
   NOTIFICATION_STATUS,
   SEND_CHANNELS,
@@ -20,20 +21,21 @@ import {
   TICKET_STATUS,
 } from "@/components/kpoda/admin/customer-bits";
 import { RecentRequests, RecordRequestForm, RequestActions } from "@/components/kpoda/admin/data-requests";
-import { formatAdminDateTime } from "@/components/kpoda/admin/format";
+import { formatAdminDate, formatAdminDateTime } from "@/components/kpoda/admin/format";
 import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
 import { Input } from "@/components/ui/input";
 import { NotFoundError } from "@/core/errors";
 import { formatFcfa } from "@/core/format";
 import { can } from "@/core/security";
 import { readableMessage } from "@/core/support";
-import { type CustomerRecord, getCustomerRecord, customerDataRequests } from "@/core/staff";
+import { type CustomerRecord, getCustomerRecord, customerDataRequests, testerOf } from "@/core/staff";
 import { cn } from "@/lib/utils";
 import {
   forceSyncAction,
   revealContactAction,
   revokeSessionsAction,
   setSuspendedAction,
+  setTesterAction,
   unblockAction,
 } from "@/server/actions/admin-customers";
 import { requestContext } from "@/server/auth/request";
@@ -64,7 +66,9 @@ export default async function Page({ params }: PageProps<"/admin/utilisateurs/[i
     reveal: can(staff.role, "users.reveal"),
     assist: can(staff.role, "users.assist"),
     suspend: can(staff.role, "users.suspend"),
+    tester: can(staff.role, "users.tester"),
   };
+  const tester = testerOf(record);
   const hidden = { userId: record.id };
   const requests =
     can(staff.role, "data.requests") ? await customerDataRequests(dataRequestDeps(), { id: staff.id, role: staff.role }, record.id) : null;
@@ -81,7 +85,7 @@ export default async function Page({ params }: PageProps<"/admin/utilisateurs/[i
         <h1 className="flex flex-wrap items-center gap-3 font-heading text-3xl font-extrabold">
           {record.displayName ?? "Sans prénom"}
           <CustomerStatusChip status={record.status} />
-          {record.role === "tester" ? <Chip>Testeur</Chip> : null}
+          <TesterChip tester={testerOf(record)} />
         </h1>
         <p className="text-sm text-muted-foreground">
           Inscrit le {formatAdminDateTime(record.createdAt)} par {record.signupChannel === "whatsapp" ? "WhatsApp" : "le site"}
@@ -429,6 +433,34 @@ export default async function Page({ params }: PageProps<"/admin/utilisateurs/[i
             ) : null}
           </Section>
         </div>
+      ) : null}
+
+      {!deleted && (allowed.tester || tester) ? (
+        <Section title="Membre testeur">
+          <p className="text-[0.9375rem] text-muted-foreground">
+            {tester === "current"
+              ? `Membre testeur depuis le ${formatAdminDate(record.testerSince)} : il voit aussi les fournisseurs en essai. Le repasser en client ne change ni son compte, ni ses services, ni ses rappels.`
+              : tester === "former"
+                ? `Ancien membre testeur (depuis le ${formatAdminDate(record.testerSince)}), redevenu client. Sa date d'origine est gardée s'il revient.`
+                : "Un membre testeur essaie Kpoda avant tout le monde : il voit aussi les fournisseurs en essai."}
+          </p>
+          {allowed.tester ? (
+            <ActionForm action={setTesterAction} hidden={{ ...hidden, tester: tester === "current" ? "0" : "1" }}>
+              <div className="flex flex-wrap gap-2">
+                <Input
+                  name="reason"
+                  maxLength={500}
+                  placeholder="Note facultative (ex. a écrit « Je veux tester »)"
+                  aria-label="Note facultative, conservée dans le journal"
+                  className="h-10 max-w-sm flex-1"
+                />
+                <SubmitButton size="sm" variant={tester === "current" ? "secondary" : "default"} pendingLabel="Enregistrement…">
+                  {tester === "current" ? "Repasser en client" : "Passer en membre testeur"}
+                </SubmitButton>
+              </div>
+            </ActionForm>
+          ) : null}
+        </Section>
       ) : null}
 
       {allowed.suspend && record.status !== "deleted" ? (

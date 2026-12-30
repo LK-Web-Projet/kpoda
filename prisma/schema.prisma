@@ -46,6 +46,7 @@ model User {
   reminderHour      Int       @default(8) // 6 à 21
   plan              String    @default("free")
   role              String    @default("user") // user, tester (l'équipe a ses propres comptes : StaffUser)
+  testerSince       DateTime? // premier passage en « membre testeur » ; gardé ensuite (« ancien membre testeur »)
   signupChannel     String    @default("web") // web, whatsapp
   onboardedAt       DateTime?
   inboxSeenAt       DateTime? // dernière ouverture de la cloche : ce qui est arrivé depuis est « nouveau »

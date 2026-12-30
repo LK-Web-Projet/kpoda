@@ -11,6 +11,7 @@ import {
   effectiveChannels,
   getConsents,
   getProfile,
+  memberTester,
   type ProfileDeps,
   updateConsents,
   updateProfile,
@@ -76,6 +77,21 @@ describe("profil et réglages", () => {
     await updateProfile(deps, { userId: "u1", via: "web", lastName: "" });
     expect((await getProfile(deps, "u1")).lastName).toBeNull();
     await expect(updateProfile(deps, { userId: "u1", via: "web", lastName: "x".repeat(61) })).rejects.toBeInstanceOf(ValidationError);
+  });
+});
+
+describe("membre testeur (Réglages)", () => {
+  it("client, membre testeur, ancien membre testeur : lu, jamais modifiable par la personne", async () => {
+    const { deps, store } = setup();
+    expect(memberTester(await getProfile(deps, "u1"))).toBeNull();
+    const since = new Date("2026-12-29T09:00:00Z");
+    store.add("u2", { role: "tester", testerSince: since });
+    expect(await getProfile(deps, "u2")).toMatchObject({ role: "tester", testerSince: since });
+    expect(memberTester(await getProfile(deps, "u2"))).toBe("current");
+    expect(memberTester({ role: "user", testerSince: since })).toBe("former");
+    // Mon profil n'accepte pas ces champs.
+    await updateProfile(deps, { userId: "u1", via: "web", role: "tester", testerSince: since } as never);
+    expect(memberTester(await getProfile(deps, "u1"))).toBeNull();
   });
 });
 

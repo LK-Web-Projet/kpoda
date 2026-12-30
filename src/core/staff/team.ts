@@ -315,6 +315,8 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   "user.impersonate": "Assistance sur un compte",
   "user.update": "Compte client modifié",
   "user.suspend": "Compte client suspendu",
+  "user.tester_add": "Client passé en membre testeur",
+  "user.tester_remove": "Membre testeur repassé en client",
   "data.request_open": "Demande de droits enregistrée",
   "data.request_close": "Demande de droits terminée",
   "data.export": "Données envoyées à un client",

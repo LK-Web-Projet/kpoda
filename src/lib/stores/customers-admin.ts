@@ -1,6 +1,6 @@
 /**
  * Stockage PostgreSQL de la fiche client du back-office (contrat : src/core/staff/customers.ts).
- * Lecture seule, sauf : statut du compte, suppression des sessions, levée de blocage.
+ * Lecture seule, sauf : statut du compte, membre testeur, suppression des sessions, levée de blocage.
  * Les champs 🔒 sont déchiffrés par l'extension Prisma ; la recherche passe par les empreintes.
  */
 import "server-only";
@@ -47,10 +47,33 @@ export function prismaCustomerAdminStore(db: CustomerDb): CustomerAdminStore {
           status: true,
           createdAt: true,
           deletedAt: true,
+          role: true,
+          testerSince: true,
           _count: { select: { follows: { where: { role: "owner" } } } },
         },
       });
       return rows.map(({ _count, ...row }) => ({ ...row, servicesCount: _count.follows }));
+    },
+    async findIdsByTester(kind, limit) {
+      const rows = await db.user.findMany({
+        where:
+          kind === "current"
+            ? { role: "tester", deletedAt: null }
+            : { role: { not: "tester" }, testerSince: { not: null }, deletedAt: null },
+        select: { id: true },
+        orderBy: [{ testerSince: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
+        take: limit,
+      });
+      return rows.map((r) => r.id);
+    },
+    async setTester(userId, tester, now) {
+      if (!tester) {
+        await db.user.update({ where: { id: userId }, data: { role: "user" } });
+        return;
+      }
+      // La date du PREMIER passage reste : un ancien membre testeur qui revient garde son ancienneté.
+      await db.user.updateMany({ where: { id: userId, testerSince: null }, data: { testerSince: now } });
+      await db.user.update({ where: { id: userId }, data: { role: "tester" } });
     },
 
     async record(userId, now): Promise<CustomerRow | null> {
@@ -67,6 +90,7 @@ export function prismaCustomerAdminStore(db: CustomerDb): CustomerAdminStore {
           emailVerifiedAt: true,
           status: true,
           role: true,
+          testerSince: true,
           signupChannel: true,
           notifyByEmail: true,
           notifyByWhatsapp: true,

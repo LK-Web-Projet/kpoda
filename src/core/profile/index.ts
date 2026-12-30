@@ -93,7 +93,16 @@ export type ProfileRecord = {
   readonly timezone: string;
   readonly onboardedAt: Date | null;
   readonly createdAt: Date;
+  /** user ou tester ; donné par l'équipe seulement (back-office), jamais modifiable ici. */
+  readonly role: string;
+  /** Premier passage en membre testeur ; gardé quand la personne redevient cliente. */
+  readonly testerSince: Date | null;
 };
+
+/** Membre testeur aujourd'hui, ancien membre testeur, ou jamais. */
+export function memberTester(profile: Pick<ProfileRecord, "role" | "testerSince">): "current" | "former" | null {
+  return profile.role === "tester" ? "current" : profile.testerSince ? "former" : null;
+}
 
 export type ProfilePatch = Partial<
   Pick<

@@ -41,6 +41,8 @@ export const PERMISSIONS = {
   "users.assist": OPS_AND_SUPPORT,
   /** Suspendre ou réactiver un compte. */
   "users.suspend": OPS,
+  /** Passer un client en membre testeur (il voit les fournisseurs en essai), ou le repasser en client. */
+  "users.tester": OPS,
   /** Traiter les demandes d'export et de suppression. */
   "data.requests": OPS,
   /** Exports de données en masse, jeux de données. */

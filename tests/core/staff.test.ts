@@ -114,6 +114,7 @@ describe("permissions de l'équipe (moindre privilège)", () => {
     expect(can("SUPPORT", "users.read")).toBe(true);
     expect(can("SUPPORT", "users.reveal")).toBe(true);
     expect(can("SUPPORT", "users.suspend")).toBe(false);
+    expect(can("SUPPORT", "users.tester")).toBe(false);
     expect(can("SUPPORT", "audit.read")).toBe(false);
     expect(can("SUPPORT", "settings.manage")).toBe(false);
     expect(can("SUPPORT", "analytics.read")).toBe(false);

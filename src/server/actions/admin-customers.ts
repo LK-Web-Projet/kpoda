@@ -11,6 +11,7 @@ import {
   revealCustomerContact,
   revokeCustomerSessions,
   setCustomerSuspended,
+  setCustomerTester,
   unblockCustomer,
 } from "@/core/staff";
 import { type E164, formatPhoneInternational } from "@/core/format/phone";
@@ -74,6 +75,23 @@ export async function setSuspendedAction(_prev: ActionState, formData: FormData)
     return { ok: suspended ? "Compte suspendu : sessions fermées, rappels et bot arrêtés." : "Compte réactivé." };
   } catch (error) {
     return toActionState(error, "fiche client : suspension");
+  }
+}
+
+/** Membre testeur : voit aussi les fournisseurs en essai. Repasser en client ne touche à rien d'autre. */
+export async function setTesterAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const userId = idFrom(formData, "userId");
+  if (!userId) return { error: "Client introuvable." };
+  const tester = formData.get("tester") === "1";
+  try {
+    const { actor, context } = await staffActor("users.tester");
+    const { changed } = await setCustomerTester(customerAdminDeps(), actor, { userId, tester, reason: text(formData, "reason", 500) }, context);
+    refresh(userId);
+    revalidatePath("/admin/utilisateurs");
+    if (!changed) return { ok: tester ? "Déjà membre testeur." : "Déjà client." };
+    return { ok: tester ? "Passé en membre testeur : il voit aussi les fournisseurs en essai." : "Repassé en client. Son ancienneté de membre testeur est gardée." };
+  } catch (error) {
+    return toActionState(error, "fiche client : membre testeur");
   }
 }
 

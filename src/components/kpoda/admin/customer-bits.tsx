@@ -9,6 +9,7 @@ const TONES = {
   ok: "bg-ok-bg text-ok",
   soon: "bg-soon-bg text-soon",
   late: "bg-late-bg text-late",
+  brand: "bg-primary/10 text-primary",
 } as const;
 
 export type ChipTone = keyof typeof TONES;
@@ -21,6 +22,13 @@ export function CustomerStatusChip({ status }: { status: "active" | "suspended" 
   if (status === "suspended") return <Chip tone="late">Suspendu</Chip>;
   if (status === "deleted") return <Chip tone="neutral">Supprimé</Chip>;
   return <Chip tone="ok">Actif</Chip>;
+}
+
+/** Membre testeur aujourd'hui, ou ancien membre testeur redevenu client ; rien sinon. */
+export function TesterChip({ tester }: { tester: "current" | "former" | null }) {
+  if (tester === "current") return <Chip tone="brand">Membre testeur</Chip>;
+  if (tester === "former") return <Chip>Ancien membre testeur</Chip>;
+  return null;
 }
 
 /** Résultat d'une vérification chez le fournisseur. */
