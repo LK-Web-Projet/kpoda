@@ -3,6 +3,9 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { CategoryIcon } from "@/components/kpoda/category-icon";
 import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
+import { HelpCaution, HelpImage } from "@/components/kpoda/where-to-find";
+import { AIDE_REFERENCE_CODES, helpAnchor } from "@/components/kpoda/where-to-find-help";
+import { findProvider } from "@/core/providers/registry";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -19,10 +22,6 @@ export const metadata: Metadata = { title: "Aide" };
 
 /** Questions fréquentes, en mots simples (documentation/idéé.md, section 12.2). */
 const FAQ: ReadonlyArray<{ q: string; a: string }> = [
-  {
-    q: "Où trouver ma référence SBEE ou SONEB ?",
-    a: "En haut de votre facture, à côté de « Référence abonné » : 12 chiffres puis 2 lettres. Elle figure aussi sur vos reçus de paiement.",
-  },
   {
     q: "Kpoda paie-t-il mes factures ?",
     a: "Non. Kpoda vous prévient et vous montre combien payer. Vous payez vous-même, sur le site officiel du fournisseur ou en agence. Kpoda ne touche jamais à votre argent.",
@@ -91,6 +90,26 @@ export default function Page() {
           Questions fréquentes
         </h2>
         <div className="flex flex-col gap-2">
+          {/* « Où trouver ma référence ? » : même aide que la fenêtre du formulaire d'ajout (même ancre). */}
+          {AIDE_REFERENCE_CODES.map((code) => {
+            const provider = findProvider(code);
+            if (!provider) return null;
+            const help = provider.fields[0]?.help;
+            if (!help) return null;
+            return (
+              <details key={provider.code} id={helpAnchor(provider.code)} className="group scroll-mt-20 rounded-card bg-card px-4 py-2 ring-1 ring-border">
+                <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 text-base font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+                  <CircleHelp aria-hidden className="size-5 shrink-0 text-primary" />
+                  Où trouver ma référence {provider.shortLabel} ?
+                </summary>
+                <div className="flex flex-col gap-3 pb-3 pl-7">
+                  <p className="text-base">{help.text}</p>
+                  {help.image ? <HelpImage image={help.image} /> : null}
+                  {help.caution ? <HelpCaution>{help.caution}</HelpCaution> : null}
+                </div>
+              </details>
+            );
+          })}
           {FAQ.map(({ q, a }) => (
             <details key={q} className="group rounded-card bg-card px-4 py-2 ring-1 ring-border">
               <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 text-base font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">

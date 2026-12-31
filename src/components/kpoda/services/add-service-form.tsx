@@ -15,6 +15,8 @@ import { type FormEvent, useActionState } from "react";
 import { FormError } from "@/components/kpoda/auth/form-error";
 import { SuggestionField } from "@/components/kpoda/services/suggestion-field";
 import { FieldWithHelp } from "@/components/kpoda/field-with-help";
+import { whereToFindHelp } from "@/components/kpoda/where-to-find-help";
+import type { ProviderFieldHelp } from "@/core/providers/contract";
 import { SubmitButton } from "@/components/kpoda/forms";
 import { Label } from "@/components/ui/label";
 import { Mascot } from "@/components/kpoda/mascot";
@@ -43,8 +45,8 @@ export type AddServiceField = {
   readonly uppercase?: boolean;
   readonly optional?: boolean;
   readonly suggestions?: readonly string[];
-  /** Photo d'aide, seulement si le fichier existe dans public/. */
-  readonly helpImage?: string;
+  /** « Où trouver ma référence ? » ; l'image seulement si le fichier existe dans public/aide. */
+  readonly help?: ProviderFieldHelp;
 };
 
 export type AddServiceProvider = {
@@ -261,17 +263,7 @@ export function AddServiceForm({
             className={f.uppercase ? "[&_input]:text-lg [&_input]:uppercase" : "[&_input]:text-lg"}
             defaultValue={f.uppercase ? values[f.key]?.toUpperCase() : values[f.key]}
             error={fieldError(f.key)}
-            help={
-              provider.automatic
-                ? {
-                    title: "Où trouver ma référence ?",
-                    text: `Sur votre facture ${provider.shortLabel}, en haut : « Référence abonné » (12 chiffres puis 2 lettres). Vous pouvez aussi la trouver sur un ancien reçu de paiement.`,
-                    image: f.helpImage
-                      ? { src: f.helpImage, alt: `Facture ${provider.shortLabel} : la référence abonné est entourée`, width: 800, height: 500 }
-                      : undefined,
-                  }
-                : undefined
-            }
+            help={whereToFindHelp(provider, f)}
           />
         ),
       )}

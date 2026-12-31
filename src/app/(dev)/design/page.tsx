@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Amount } from "@/components/kpoda/amount";
 import { CategoryIcon, type ServiceCategory } from "@/components/kpoda/category-icon";
 import { FieldWithHelp } from "@/components/kpoda/field-with-help";
+import { whereToFindHelp } from "@/components/kpoda/where-to-find-help";
 import { ProviderTile } from "@/components/kpoda/provider-tile";
 import { ServiceCard } from "@/components/kpoda/service-card";
 import { MonthlyChart } from "@/components/kpoda/spending/monthly-chart";
@@ -22,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DUE_STATUS_LABELS, type DueDisplayStatus } from "@/core/due-display";
+import { sbee } from "@/core/providers/sbee";
 import { formatDueHint } from "@/core/format/date";
 import type { SpendingStats } from "@/core/use-cases";
 
@@ -229,14 +231,10 @@ export default function DesignPage() {
       <Section title="Champs de saisie">
         <FieldWithHelp
           id="demo-reference"
-          label="Référence du compteur"
-          hint="Exemple : 140400904881"
-          inputMode="numeric"
+          label={sbee.fields[0].label}
+          hint={sbee.fields[0].hint}
           autoComplete="off"
-          help={{
-            title: "Où trouver ma référence ?",
-            text: "Elle est écrite en haut à droite de votre facture SBEE, sous « Référence abonné ».",
-          }}
+          help={whereToFindHelp(sbee, sbee.fields[0])}
         />
         <FieldWithHelp
           id="demo-montant"

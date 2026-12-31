@@ -20,7 +20,7 @@ const TITLE_MAX = 80;
 export const STARTER_RESPONSES: ReadonlyArray<{ readonly title: string; readonly text: string }> = [
   {
     title: "Où trouver ma référence",
-    text: "Bonjour,\n\nVotre référence est en haut de votre facture, à côté de « Référence abonné » : 12 chiffres puis 2 lettres. Elle figure aussi sur vos reçus de paiement.\n\nSi Kpoda la refuse encore, dites-nous ce qui est affiché à l'écran.",
+    text: "Bonjour,\n\nVotre référence fait 12 chiffres puis 2 lettres.\n- SBEE : dans le cadre « Contrat » de la facture, à la ligne « Référence ». Elle est écrite avec des points ; vous pouvez la recopier avec ou sans.\n- SONEB : à la case « Numéro d'abonné », dans le tableau du haut (elle est aussi sur le coupon à droite). Ce n'est pas le « N° de police ».\n\nUne facture d'exemple est dans Kpoda : page Aide, « Où trouver ma référence ? ».\n\nSi Kpoda la refuse encore, dites-nous ce qui est affiché à l'écran.",
   },
   {
     title: "Facture pas à jour",

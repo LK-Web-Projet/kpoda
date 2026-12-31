@@ -345,8 +345,10 @@ export type ProviderKind = "BILLS" | "SUBSCRIPTION" | "PREPAID" | "MANUAL";
 export type ProviderField = {
   key: string;                 // "reference", "subscriberNumber"
   label: string;               // « Référence abonné »
-  hint: string;                // « 12 chiffres + 2 lettres, en haut de votre facture »
-  helpImage?: string;          // photo de la facture avec la référence entourée
+  hint: string;                // « 12 chiffres + 2 lettres, case « Numéro d'abonné » de votre facture »
+  help?: { text: string; caution?: string; image?: { src: string; width: number; height: number; alt: string } };
+                               // « Où trouver ? » : facture d'EXEMPLE, valeur encadrée en rouge (public/aide)
+  inputMaxLength?: number;     // saisie plus longue que la valeur finale (points SBEE, lien CanalBox)
   pattern?: RegExp;
   normalize?: (v: string) => string;
   botQuestion: string;         // question posée par le bot
@@ -412,10 +414,10 @@ export function servicePublicBJ(opts: {
       key: "reference",
       label: "Référence abonné",
       hint: "12 chiffres + 2 lettres, ex. 987654321098AB",
-      helpImage: `/aide/${opts.code.toLowerCase()}-reference.jpg`,
+      help: opts.help,             // texte et facture d'exemple propres à chaque fournisseur
       pattern: /^\d{12}[A-Z]{2}$/,
-      normalize: (v) => v.replace(/\s+/g, "").toUpperCase(),
-      botQuestion: `Envoyez-moi votre référence ${opts.shortLabel} (12 chiffres + 2 lettres, en haut de votre facture) ${opts.icon}`,
+      normalize: (v) => v.replace(/[\s.-]+/g, "").toUpperCase(),
+      botQuestion: `Envoyez-moi votre référence ${opts.shortLabel} (12 chiffres + 2 lettres, ${opts.whereOnBill}) ${opts.icon}`,
     }],
     referenceKey: (ids) => ids.reference,
     paymentLink: () => opts.paymentUrl,
@@ -1216,7 +1218,7 @@ Bot    : Voici vos échéances, Jean 👇
 ```
 Bot    : Quel service voulez-vous ajouter ?   (liste : SBEE, SONEB, Loyer, Scolarité, Tontine, Autre…)
 Client : SBEE
-Bot    : Envoyez-moi votre référence SBEE (12 chiffres + 2 lettres, en haut de votre facture) 💡
+Bot    : Envoyez-moi votre référence SBEE (12 chiffres + 2 lettres, ligne « Référence » du cadre « Contrat » de votre facture) 💡
          [📷 Où la trouver ?]
 Client : 3404 0148 2692 aa
 Bot    : Ce compteur est-il au nom de H. KOUASSI ?   [✅ Oui] [❌ Non]

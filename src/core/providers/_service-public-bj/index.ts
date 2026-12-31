@@ -22,6 +22,7 @@ import type {
   NormalizedDue,
   ProviderCategory,
   ProviderDefinition,
+  ProviderFieldHelp,
 } from "../contract";
 
 export const SERVICE_PUBLIC_BJ_API = "https://soneb-api.service-public.bj";
@@ -58,6 +59,9 @@ export type ServicePublicBJOptions = {
   /** Page officielle (pas de préremplissage possible : la référence est affichée avec « Copier »). */
   readonly paymentUrl: string;
   readonly defaultSortOrder: number;
+  /** Où lire la référence sur la facture, après « 12 chiffres + 2 lettres, » (formulaire et bot). */
+  readonly whereOnBill: string;
+  readonly help: ProviderFieldHelp;
 };
 
 export function servicePublicBJ(opts: ServicePublicBJOptions): ProviderDefinition {
@@ -74,14 +78,16 @@ export function servicePublicBJ(opts: ServicePublicBJOptions): ProviderDefinitio
       {
         key: "reference",
         label: "Référence abonné",
-        hint: "12 chiffres + 2 lettres, en haut de votre facture",
+        hint: `12 chiffres + 2 lettres, ${opts.whereOnBill}`,
         example: "123456789012AB",
-        helpImage: `/aide/${opts.code.toLowerCase()}-reference.jpg`,
+        help: opts.help,
         pattern: SERVICE_PUBLIC_BJ_REFERENCE,
         maxLength: 14,
+        // Recopiée telle qu'imprimée : « 0000.111.2222.3.X.X » (points, espaces), nettoyée par normalize.
+        inputMaxLength: 24,
         normalize: (v) => v.replace(/[\s.-]+/g, "").toUpperCase(),
         uppercase: true,
-        botQuestion: `Envoyez-moi votre référence ${opts.shortLabel} (12 chiffres + 2 lettres, en haut de votre facture) ${opts.icon}`,
+        botQuestion: `Envoyez-moi votre référence ${opts.shortLabel} (12 chiffres + 2 lettres, ${opts.whereOnBill}) ${opts.icon}`,
       },
     ],
     referenceKey: (ids) => requireReference(ids),

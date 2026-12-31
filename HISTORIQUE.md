@@ -37,9 +37,40 @@
 
 ## Journal
 
+### 2026-12-31 · « Où trouver ma référence ? » : factures d'exemple encadrées en rouge
+**Type** : Fonctionnalité · Correction
+**Commit** : non commité
+
+**Quoi** :
+- Images `public/aide/sbee-reference.webp` et `public/aide/soneb-reference.webp` (1200 px de large, environ 87 Ko) : la facture d'exemple entière, la référence encadrée en rouge, puis la même zone agrandie en dessous. Faites à partir de deux factures SPÉCIMEN fournies par l'utilisateur (sociétés « (EXEMPLE) », données fictives, sans logo) ; SONEB : la case du tableau et le coupon de droite.
+- Formulaire d'ajout de service : sous le champ, « Vous ne savez pas où trouver votre référence abonné ? Voir sur une facture » ouvre une fenêtre (image, explication, « Ne la confondez pas avec… », « Agrandir l'image », « J'ai compris ») sans quitter le formulaire. Sans JavaScript, le lien mène à la même aide dans la page Aide (`/aide#reference-sbee`). Composants `src/components/kpoda/where-to-find.tsx` et `where-to-find-help.ts` ; `FieldWithHelp` les utilise à la place de l'ancien bloc dépliable.
+- Page Aide : « Où trouver ma référence SBEE ? » et « … SONEB ? » avec l'image (remplace la question commune).
+- Contrat fournisseur (`src/core/providers/contract.ts`) : `helpImage` remplacé par `help` (texte, mise en garde, image avec ses dimensions) ; nouveau `inputMaxLength`. Textes propres à chaque fournisseur (`sbee`, `soneb`, `canalbox`), indication et question du bot comprises.
+- Réponse type du service client « Où trouver ma référence » réécrite (SBEE et SONEB).
+- Tests : `tests/core/where-to-find.test.ts` ; `tests/providers/contract.test.ts` vérifie pour chaque fournisseur que l'image existe et a les dimensions déclarées.
+- Documentation : `documentation/idéé.md` (contrat des champs, exemple du bot).
+
+**Pourquoi** : les images d'aide étaient prévues mais jamais ajoutées (`public/aide` vide) ; la personne qui ne trouve pas sa référence abandonne l'ajout du service. Demande de l'utilisateur : montrer la référence encadrée en rouge, en fenêtre plutôt qu'en changeant de page. CanalBox suivra (image à fournir).
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| L'aide affichait une image cassée pour SBEE et SONEB | Chemins `/aide/*-reference.jpg` déclarés, fichiers absents | Images ajoutées ; le contrat de test vérifie leur présence |
+| L'aide CanalBox parlait de « Référence abonné, 12 chiffres puis 2 lettres » | Texte unique codé dans le formulaire pour tous les fournisseurs automatiques | Texte porté par chaque fournisseur |
+| Une référence SBEE recopiée avec ses points (19 caractères) était coupée à 14 | Le champ utilisait `maxLength` (longueur APRÈS nettoyage) | `inputMaxLength` : 24 (SBEE, SONEB) |
+| Le lien CanalBox entier ne pouvait pas être collé (champ limité à 12) | Même cause | `inputMaxLength` : 120 |
+| Indication « en haut de votre facture » fausse | Sur la SBEE, la référence est dans le cadre Contrat ; sur la SONEB, case « Numéro d'abonné » | Indications et question du bot par fournisseur |
+| Cadre rouge coupant le début du numéro SONEB, puis masquant la ligne voisine | Le numéro déborde à gauche de sa colonne ; épaisseur du trait ajoutée à l'extérieur | Cadre élargi ; trait dessiné à l'intérieur (`box-sizing`) |
+| Chrome sans capture au 2e essai | Chemin de sortie relatif, résolu par Chrome dans son propre dossier | Chemin absolu ; Chrome arrêté dès la capture écrite |
+| Image pas encore affichée dans la fenêtre à la capture | Chargement différé de l'image + optimisation à la première demande en dev | `loading="eager"` dans la fenêtre (l'image n'est montée qu'à l'ouverture) |
+
+**Vérifications** : types sans erreur (code de sortie de `tsc` lu) ; lint sans erreur ; 621 tests sur 621 avant les dernières retouches (texte SBEE, chargement de l'image), puis tests ciblés. Fenêtre regardée dans Chrome à 360 px, clair et sombre, sur `/design` : s'ouvre sans changer de page, image chargée, pas de débordement, se ferme avec Échap et rend la main au lien. Non vérifié : la page Aide connectée dans un navigateur.
+
+**Reste à faire** : image CanalBox (capture du lien de réabonnement à fournir) ; fenêtre d'installation selon l'appareil (gardée pour plus tard).
+
 ### 2026-12-30 · Membre testeur affiché au client dans ses Réglages
 **Type** : Fonctionnalité
-**Commit** : non commité
+**Commit** : `4f89ad4` – add: Membre testeur affiché au client dans ses Réglages (poussé sur develop ; corrige aussi l'erreur de types de `85d30c2`)
 
 **Quoi** :
 - Page Réglages (`src/app/(app)/parametres/page.tsx`) : carte en haut, « Membre testeur depuis décembre 2026 », un merci, ce que ça change (fournisseurs en essai) et un lien « Un souci, une idée ? Écrivez-nous » vers le formulaire de l'Aide. Ancien membre testeur : « Ancien membre testeur depuis … », un merci, sans lien.
@@ -47,7 +78,8 @@
 - Test : `tests/core/profile.test.ts` (client, membre testeur, ancien ; « Mon profil » n'accepte pas ces champs).
 - Correction du commit `85d30c2` : `tests/core/data-requests.test.ts` complète son faux client (`role`, `testerSince`).
 
-**Pourquoi** : demande de l'utilisateur, pour que les testeurs se sentent reconnus et sachent où donner leur avis. Mois plutôt que jour : plus simple à lire.
+**Pourquoi** : 
+
 
 **Problèmes rencontrés**
 | Erreur / symptôme | Cause | Solution |

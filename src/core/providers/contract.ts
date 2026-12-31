@@ -24,17 +24,30 @@ export type ProviderCategory =
   | "school"
   | "other";
 
+/** Aide d'un champ : où trouver la valeur sur son document (formulaire web, page Aide). */
+export type ProviderFieldHelp = {
+  /** Où regarder, en une ou deux phrases simples. */
+  readonly text: string;
+  /** Ce qu'il ne faut pas confondre avec la bonne valeur (numéro de facture, n° de police…). */
+  readonly caution?: string;
+  /**
+   * Facture d'EXEMPLE (données fictives, mention « spécimen »), la valeur encadrée en rouge.
+   * Chemin dans public/aide ; dimensions réelles du fichier, pour réserver la place à l'affichage.
+   */
+  readonly image?: { readonly src: string; readonly width: number; readonly height: number; readonly alt: string };
+};
+
 export type ProviderField = {
   /** Clé dans les identifiants : "reference", "subscriberNumber", "name". */
   readonly key: string;
   /** Libellé du formulaire : « Référence abonné ». */
   readonly label: string;
-  /** Aide courte sous le champ : « 12 chiffres + 2 lettres, en haut de votre facture ». */
+  /** Aide courte sous le champ : « 12 chiffres + 2 lettres, case « Numéro d'abonné » de votre facture ». */
   readonly hint: string;
   /** Exemple FICTIF, au bon format (jamais une vraie référence). */
   readonly example?: string;
-  /** Photo de la facture avec la référence entourée (dossier public/). */
-  readonly helpImage?: string;
+  /** « Où trouver ma référence ? » : explication, et facture d'exemple avec la valeur encadrée en rouge. */
+  readonly help?: ProviderFieldHelp;
   /** Format attendu, vérifié APRÈS normalisation. */
   readonly pattern?: RegExp;
   readonly normalize?: (value: string) => string;
@@ -44,7 +57,13 @@ export type ProviderField = {
    * sensible à la casse (CanalBox).
    */
   readonly uppercase?: boolean;
+  /** Longueur maximale de la valeur APRÈS normalisation (vérifiée par parseField). */
   readonly maxLength?: number;
+  /**
+   * Longueur du champ de saisie, si l'on peut taper plus que la valeur finale : référence SBEE recopiée
+   * avec ses points (19 caractères), lien CanalBox collé en entier. Par défaut : maxLength.
+   */
+  readonly inputMaxLength?: number;
   /** Peut rester vide : alors absent des identifiants. */
   readonly optional?: boolean;
   /** Réponses proposées, à toucher (site) ou à choisir dans une liste (bot, 9 au plus) ; on peut aussi écrire la sienne. */

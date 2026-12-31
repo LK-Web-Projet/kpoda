@@ -69,7 +69,13 @@ export const canalBox = defineProvider({
       example: "AB12cd34",
       pattern: CANALBOX_CODE,
       maxLength: 12,
+      // Le lien entier peut être collé (« https://canalbox.ppay.link/AB12cd34 ») : normalize garde le code.
+      inputMaxLength: 120,
       normalize: normalizeCanalBoxCode,
+      help: {
+        text: "C'est le code à la fin du lien que vous utilisez pour payer votre abonnement CanalBox : canalbox.ppay.link/AB12cd34. Vous pouvez coller le lien entier, Kpoda garde seulement le code.",
+        caution: "Recopiez les majuscules et les minuscules exactement comme dans le lien.",
+      },
       botQuestion:
         "Envoyez-moi votre code de réabonnement CanalBox (8 lettres et chiffres), ou collez le lien canalbox.ppay.link/… que vous utilisez pour payer 🌐",
     },

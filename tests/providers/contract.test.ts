@@ -137,6 +137,20 @@ describe("registre des fournisseurs", () => {
   });
 });
 
+/** Dimensions d'une image WebP (en-tête VP8, VP8L ou VP8X), pour vérifier celles déclarées dans le contrat. */
+function webpSize(file: Buffer): { width: number; height: number } {
+  expect(file.toString("ascii", 0, 4)).toBe("RIFF");
+  expect(file.toString("ascii", 8, 12)).toBe("WEBP");
+  const chunk = file.toString("ascii", 12, 16);
+  if (chunk === "VP8 ") return { width: file.readUInt16LE(26) & 0x3fff, height: file.readUInt16LE(28) & 0x3fff };
+  if (chunk === "VP8X") return { width: 1 + file.readUIntLE(24, 3), height: 1 + file.readUIntLE(27, 3) };
+  if (chunk === "VP8L") {
+    const bits = file.readUInt32LE(21);
+    return { width: 1 + (bits & 0x3fff), height: 1 + ((bits >> 14) & 0x3fff) };
+  }
+  throw new Error(`WebP inattendu : ${chunk}`);
+}
+
 describe.each(providers.map((p) => [p.code, p] as const))("contrat : %s", (code, provider) => {
   it("définition complète", () => {
     expect(provider.label.trim()).not.toBe("");
@@ -159,6 +173,19 @@ describe.each(providers.map((p) => [p.code, p] as const))("contrat : %s", (code,
     }
     if (provider.kind === "MANUAL") expect(provider.fetch).toBeUndefined();
     else expect(isAutomatic(provider), "famille automatique : fetch obligatoire").toBe(true);
+  });
+
+  it("aide « Où trouver » : texte pour un fournisseur automatique, image présente aux dimensions déclarées", () => {
+    for (const field of provider.fields) {
+      expect(field.inputMaxLength ?? field.maxLength ?? 120).toBeGreaterThanOrEqual(field.maxLength ?? 0);
+      if (isAutomatic(provider)) expect(field.help?.text.trim(), `${field.key} : aide manquante`).toBeTruthy();
+      const image = field.help?.image;
+      if (!image) continue;
+      expect(image.src).toMatch(/^\/aide\/[a-z0-9-]+\.webp$/);
+      expect(image.alt.trim()).not.toBe("");
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- chemin vérifié ci-dessus, dans public/aide
+      expect(webpSize(readFileSync(join(process.cwd(), "public", image.src)))).toEqual({ width: image.width, height: image.height });
+    }
   });
 
   it("l'exemple de chaque champ est accepté ; un champ vide est refusé", () => {
