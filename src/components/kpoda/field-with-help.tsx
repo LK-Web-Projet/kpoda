@@ -1,14 +1,13 @@
-import { CircleHelp } from "lucide-react";
-import Image from "next/image";
 import type { ComponentProps } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { WhereToFind, type WhereToFindHelp } from "@/components/kpoda/where-to-find";
 import { cn } from "@/lib/utils";
 
 /**
- * Champ de saisie avec étiquette, indication, message d'erreur et aide dépliable
- * (« Où trouver ma référence ? » + photo d'une facture, la référence entourée).
- * L'aide fonctionne sans JavaScript (élément <details>).
+ * Champ de saisie avec étiquette, indication, message d'erreur et, dessous, l'aide
+ * « Vous ne savez pas où trouver votre référence ? » : une fenêtre avec la facture d'exemple,
+ * la valeur encadrée en rouge (src/components/kpoda/where-to-find.tsx).
  */
 export function FieldWithHelp({
   id,
@@ -24,11 +23,7 @@ export function FieldWithHelp({
   /** Exemple ou précision, sous l'étiquette : « 12 caractères, ex. 987654321098AB » */
   hint?: string;
   error?: string;
-  help?: {
-    title: string;
-    text?: string;
-    image?: { src: string; alt: string; width: number; height: number };
-  };
+  help?: WhereToFindHelp;
 }) {
   const hintId = hint ? `${id}-indication` : undefined;
   const errorId = error ? `${id}-erreur` : undefined;
@@ -50,26 +45,7 @@ export function FieldWithHelp({
           {error}
         </p>
       ) : null}
-      {help ? (
-        <details className="group rounded-control bg-muted px-3.5 py-2 text-sm">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
-            <CircleHelp aria-hidden className="size-5" />
-            {help.title}
-          </summary>
-          <div className="flex flex-col gap-3 pb-2 pt-1">
-            {help.text ? <p className="text-base text-foreground">{help.text}</p> : null}
-            {help.image ? (
-              <Image
-                src={help.image.src}
-                alt={help.image.alt}
-                width={help.image.width}
-                height={help.image.height}
-                className="h-auto w-full rounded-control ring-1 ring-border"
-              />
-            ) : null}
-          </div>
-        </details>
-      ) : null}
+      {help ? <WhereToFind help={help} /> : null}
     </div>
   );
 }

@@ -6,14 +6,21 @@
 import "server-only";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { isAutomatic, type ProviderDefinition } from "@/core/providers/contract";
+import { isAutomatic, type ProviderDefinition, type ProviderFieldHelp } from "@/core/providers/contract";
 import type { AddServiceProvider } from "@/components/kpoda/services/add-service-form";
 
-/** Photo d'aide servie depuis public/, seulement si elle existe (sinon : texte seul). */
-function helpImageIfPresent(path: string | undefined): string | undefined {
-  if (!path || !/^\/aide\/[a-z0-9-]+\.(jpg|png|webp)$/.test(path)) return undefined;
+/** Image d'aide servie depuis public/aide, seulement si le fichier existe (sinon : texte seul). */
+export function helpImageIfPresent(image: ProviderFieldHelp["image"]): ProviderFieldHelp["image"] {
+  if (!image || !/^\/aide\/[a-z0-9-]+\.(jpg|png|webp)$/.test(image.src)) return undefined;
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- chemin vérifié ci-dessus, dans public/aide
-  return existsSync(join(process.cwd(), "public", path)) ? path : undefined;
+  return existsSync(join(process.cwd(), "public", image.src)) ? image : undefined;
+}
+
+/** Aide d'un champ, prête pour le navigateur : l'image seulement si elle existe. */
+export function fieldHelp(help: ProviderFieldHelp | undefined): ProviderFieldHelp | undefined {
+  if (!help) return undefined;
+  const image = helpImageIfPresent(help.image);
+  return { text: help.text, ...(help.caution ? { caution: help.caution } : {}), ...(image ? { image } : {}) };
 }
 
 export function addServiceProvider(provider: ProviderDefinition): AddServiceProvider {
@@ -26,11 +33,11 @@ export function addServiceProvider(provider: ProviderDefinition): AddServiceProv
       label: f.label,
       hint: f.hint,
       example: f.example,
-      maxLength: f.maxLength,
+      maxLength: f.inputMaxLength ?? f.maxLength,
       uppercase: f.uppercase ?? false,
       optional: f.optional ?? false,
       suggestions: f.suggestions,
-      helpImage: helpImageIfPresent(f.helpImage),
+      help: fieldHelp(f.help),
     })),
   };
 }
