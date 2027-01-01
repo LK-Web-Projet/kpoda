@@ -59,3 +59,22 @@ export const INSTALL_CHANGE_EVENT = "kpoda-install";
  * Constante du code, sans donnée extérieure.
  */
 export const INSTALL_SCRIPT = `(function(w){var n=function(){w.dispatchEvent(new Event("${INSTALL_CHANGE_EVENT}"))};w.addEventListener("beforeinstallprompt",function(e){e.preventDefault();w.__kpodaInstall=e;n()});w.addEventListener("appinstalled",function(){w.__kpodaInstall=null;w.__kpodaInstalled=true;n()})})(window)`;
+
+// ─── Application installée (fiche client, rubrique « Visites ») ───
+
+export type AppPlatform = "android" | "ios" | "desktop";
+
+export const APP_PLATFORM_LABELS: Readonly<Record<AppPlatform, string>> = { android: "Android", ios: "iPhone ou iPad", desktop: "Ordinateur" };
+
+/** Appareil, d'après le navigateur (lu par le serveur : la page ne peut pas le choisir). */
+export function appPlatformOf(userAgent: string | null | undefined): AppPlatform {
+  const ua = userAgent ?? "";
+  if (/Android/i.test(ua)) return "android";
+  if (/iPhone|iPad|iPod/i.test(ua)) return "ios";
+  return "desktop";
+}
+
+/** Page ouverte depuis l'icône de l'application installée (et non dans le navigateur). */
+export function openedFromIcon(win: Pick<Window, "matchMedia"> & { navigator: Navigator & { standalone?: boolean } }): boolean {
+  return win.navigator.standalone === true || win.matchMedia("(display-mode: standalone)").matches || win.matchMedia("(display-mode: fullscreen)").matches;
+}

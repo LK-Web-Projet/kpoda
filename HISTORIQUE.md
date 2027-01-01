@@ -37,9 +37,65 @@
 
 ## Journal
 
+### 2027-01-01 · Visites du site et application installée, dans le back-office
+**Type** : Fonctionnalité · Données
+**Commit** : non commité
+
+**Quoi** :
+- **Visites de la vitrine**, mesurées par Kpoda lui-même, sans service extérieur ni cookie :
+  - règles : `src/core/analytics/site-visit.ts` (pages mesurées, robots, appareil, provenance, pays) ;
+  - réception : route `src/app/api/visite/route.ts` ;
+  - envoi : `src/components/kpoda/visit-beacon.tsx`, placé dans les mises en page vitrine, connexion et pages publiques ;
+  - stockage : table `SiteVisit` et vue `analytics.site_visits` ;
+  - empreinte du visiteur qui change chaque jour (`visitorOfDay`, clé analytics), ni IP ni navigateur gardés.
+- **Rubrique « Visites »** (`src/app/admin/(espace)/visites`, calculs `src/core/ops/site-traffic.ts`, graphique `src/components/kpoda/admin/traffic-charts.tsx`). Elle montre :
+  - les visiteurs en ce moment et aujourd'hui, ceux de la période et leur évolution ;
+  - les inscriptions sur le site et la part des visiteurs qui s'inscrivent ;
+  - des barres par jour, semaine ou mois, avec un tableau ;
+  - la provenance, l'appareil, le pays, les pages, les campagnes (`?utm_campaign=`) et les autres sites ;
+  - « comment ils ont connu Kpoda » ;
+  - une aide pour étiqueter les liens.
+- **Application installée** :
+  - chaque ouverture depuis l'icône est notée (`src/components/kpoda/app-open.tsx`, action `appOpenedAction`, colonnes `User.appInstalledAt`, `appOpenedAt` et `appPlatform`, vue `analytics.app_installs`) ;
+  - elle apparaît sur la fiche client, dans la liste « Application installée » de Clients (masquée et journalisée comme la recherche) et dans un bloc de « Visites » ;
+  - elle est exportée avec « Mes données » et effacée à la suppression du compte.
+- Visites supprimées au bout de 24 mois (`retention-purge`). Limite : 120 visites par heure et par adresse.
+- Politique de confidentialité complétée ; `documentation/donnees-et-ia.md` et `documentation/pipeline.md` (étape 10 bis) mis à jour.
+
+**Pourquoi** : l'utilisateur veut savoir s'il a du monde sur sa page de présentation, sans outil extérieur, et qui a installé l'application.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Démarrage de la base jetable bloqué (commande jamais terminée) | `pg_ctl start` garde la sortie ouverte quand elle passe dans un tube | Base créée à part avec `psql` ; le serveur, lui, tournait |
+| `tests/core/data-requests.test.ts` : « missing the following properties: appInstalledAt, appPlatform » | Faux stockage du test incomplet après l'ajout des champs | Champs ajoutés au faux stockage |
+| Lint : apostrophe non échappée dans « Voir qui l'a installée » | Règle `react/no-unescaped-entities` | `&apos;` |
+| Dans Chrome sans navigateur visible, aucune visite comptée au premier essai prévu | Son nom contient « HeadlessChrome », écarté comme robot (voulu) | Nom d'un navigateur ordinaire imposé pendant l'essai |
+
+**Vérifications** :
+- types et lint sans erreur ;
+- 643 tests sur 643, dont 2 nouveaux fichiers ou blocs : tri des visites, calculs, droits, liste des applications installées ;
+- migrations sur une base PostgreSQL 18 jetable, sans écart avec le schéma ;
+- 310 fausses visites : chiffres cohérents sur 7 jours, 30 jours, 3 mois et 12 mois ;
+- route `/api/visite` : seule la vraie visite est gardée. Écartés : autre site, demande d'un autre site, robot, page à jeton, client connecté, message illisible ;
+- dans Chrome : arrivée par `?utm_source=Facebook&utm_campaign=essai-vitrine`, puis clic vers la connexion → deux visites (« facebook », puis « direct » sans nouvelle provenance) ;
+- rubrique en clair, en sombre et à 390 px, sans débordement, avec l'infobulle d'une barre.
+
+Base hébergée (port 5432) :
+- `20270101120000_visites_vitrine` appliquée : état avant, seule celle-ci manquait ; après, à jour ; `pnpm db:check-security` : 13 sur 13 ;
+- `20270101130000_application_installee` appliquée ensuite : état avant, seule celle-ci manquait ; après, à jour ; `pnpm db:check-security` : tous les garde-fous en place.
+
+Non vérifié : une vraie ouverture depuis l'icône sur un téléphone (la détection du mode application est testée, pas l'appareil).
+
+**Reste à faire / points d'attention** :
+- Les visites ne comptent qu'à partir du déploiement de ce code.
+- Les comptes qui ont déjà installé l'application ne sont notés qu'à leur prochaine ouverture depuis l'icône.
+- Politique de confidentialité complétée sans changer sa version : à relire avec le juriste.
+- Avertissement du serveur de développement « uncached data » sur les pages du back-office : il vient de la vérification de session du modèle commun (`src/server/staff/session.ts`, via `AdminLayout`), déjà là avant.
+
 ### 2027-01-01 · Barre iPhone : la bulle de verre suit le doigt d'un onglet à l'autre
 **Type** : Fonctionnalité (design)
-**Commit** : non commité
+**Commit** : `b7082b7` – add: Barre iPhone : la bulle de verre suit le doigt d'un onglet à l'autre (poussé sur develop le 2027-01-01)
 
 **Quoi** : la maquette validée sur iPhone par l'utilisateur (entrée suivante) passe dans l'application.
 - `src/components/kpoda/glass-tabs.tsx` (nouveau) : les 4 onglets de la barre iPhone. Doigt posé : la bulle grossit et déborde ; elle suit le doigt (ressort, étirement selon la vitesse), l'icône dessous grossit (loupe) ; au relâcher, elle se pose sur l'onglet et la page s'ouvre (`router.push`). Le clic qui suit est annulé pour ne pas ouvrir la page deux fois (Next `Link` ne navigue pas si le clic est annulé). Animation hors de React : aucun rendu pendant le geste. Défilement bloqué pendant le geste (`touchmove` non passif). Petit « tic » au changement d'onglet (astuce iOS 18, pas garantie).
@@ -65,7 +121,7 @@
 
 ### 2027-01-01 · Maquette : barre iPhone qui glisse au doigt (Liquid Glass)
 **Type** : Design (maquette, l'application n'est pas modifiée)
-**Commit** : non commité
+**Commit** : `b7082b7` (avec l'intégration ci-dessus)
 
 **Quoi** : `design/ios-barre-glisse/index.html`, page d'essai à ouvrir sur iPhone. On pose le doigt sur la barre : la bulle de verre grossit et déborde de la barre, suit le doigt d'une icône à l'autre avec un effet ressort et s'étire selon la vitesse ; l'icône dessous grossit (loupe) ; au relâcher, elle se pose sur l'onglet le plus proche et l'écran change. Panneau « Réglages de l'essai » : barre qui glisse ou barre actuelle, loupe, petite vibration, mode sombre.
 

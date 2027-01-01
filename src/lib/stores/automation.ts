@@ -58,6 +58,7 @@ type PurgeDb = Pick<
   | "paymentLink"
   | "rateLimitBucket"
   | "blockedIdentity"
+  | "siteVisit"
 >;
 
 /** retention-purge : applique les durées de conservation. Renvoie le nombre de lignes touchées par règle. */
@@ -84,6 +85,7 @@ export async function purgeExpiredData(db: PurgeDb, cutoffs: RetentionCutoffs, n
     INSERT INTO analytics.event_archive ("day", "name", "source", "total")
     SELECT analytics.jour("occurredAt"), "name", "source", count(*) FROM old GROUP BY 1, 2, 3
     ON CONFLICT ("day", "name", "source") DO UPDATE SET "total" = event_archive."total" + EXCLUDED."total"`;
+  report.siteVisits = (await db.siteVisit.deleteMany({ where: { occurredAt: { lt: cutoffs.siteVisitsMs } } })).count;
   report.unfollowedAccounts = await db.$transaction((tx) => purgeUnfollowedAccounts(tx, cutoffs.unfollowedAccountsMs, now));
   report.paymentLinks = (await db.paymentLink.deleteMany({ where: { expiresAt: { lt: cutoffs.paymentLinksMs } } })).count;
   report.rateLimits = (await db.rateLimitBucket.deleteMany({ where: { resetAt: { lt: cutoffs.rateLimitsMs } } })).count;

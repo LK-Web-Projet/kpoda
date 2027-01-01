@@ -13,6 +13,7 @@ import {
   revealCustomerContact,
   revokeCustomerSessions,
   searchCustomers,
+  listAppUsers,
   listTesterMembers,
   setCustomerSuspended,
   setCustomerTester,
@@ -62,6 +63,9 @@ function fakeUser(id: string, patch: Partial<FakeUser> = {}): FakeUser {
     notifyByEmail: true,
     notifyByWhatsapp: true,
     pushDevices: 0,
+    appInstalledAt: null,
+    appOpenedAt: null,
+    appPlatform: null,
     reminderDay: 25,
     reminderHour: 8,
     commune: null,
@@ -101,12 +105,15 @@ function fakeStore(): CustomerAdminStore {
       return ids.flatMap((id) => {
         const u = users.get(id);
         return u
-          ? [{ id: u.id, displayName: u.displayName, phone: u.phone, email: u.email, status: u.status, createdAt: u.createdAt, deletedAt: u.deletedAt, servicesCount: 1, role: u.role, testerSince: u.testerSince }]
+          ? [{ id: u.id, displayName: u.displayName, phone: u.phone, email: u.email, status: u.status, createdAt: u.createdAt, deletedAt: u.deletedAt, servicesCount: 1, role: u.role, testerSince: u.testerSince, appInstalledAt: u.appInstalledAt, appPlatform: u.appPlatform }]
           : [];
       });
     },
     async findIdsByTester(kind) {
       return [...users.values()].filter((u) => (kind === "current" ? u.role === "tester" : u.role !== "tester" && u.testerSince)).map((u) => u.id);
+    },
+    async findIdsWithApp() {
+      return [...users.values()].filter((u) => u.appInstalledAt).map((u) => u.id);
     },
     async setTester(userId, tester, at) {
       const u = users.get(userId);
@@ -333,6 +340,18 @@ describe("dépannage", () => {
     await expect(listTesterMembers(deps, ANALYST, { kind: "current" }, CTX)).rejects.toBeInstanceOf(ForbiddenError);
     // La recherche dit aussi qui est membre testeur.
     expect((await searchCustomers(deps, SUPPORT, { query: "Bio" }, CTX)).hits[0]).toMatchObject({ tester: "current" });
+  });
+
+  it("liste des comptes qui ont installé l'application : masquée, plus récentes d'abord, journalisée ; l'analyste n'y a pas accès", async () => {
+    users.set("user_bio", fakeUser("user_bio", { displayName: "Bio", appInstalledAt: new Date("2026-12-05T09:00:00Z"), appPlatform: "android" }));
+    users.set("user_cyr", fakeUser("user_cyr", { displayName: "Cyr", appInstalledAt: new Date("2026-12-10T09:00:00Z"), appPlatform: "ios" }));
+    users.set("user_eve", fakeUser("user_eve", { displayName: "Eve", appInstalledAt: new Date(), deletedAt: new Date() }));
+
+    const list = await listAppUsers(deps, SUPPORT, CTX);
+    expect(list.map((h) => [h.id, h.appPlatform])).toEqual([["user_cyr", "ios"], ["user_bio", "android"]]);
+    expect(list[0]!.maskedPhone).not.toContain("0197000081");
+    expect(audit.at(-1)).toMatchObject({ action: "user.search", metadata: { list: "app_installed", results: 3 } });
+    await expect(listAppUsers(deps, ANALYST, CTX)).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it("débloquer : lève les blocages du numéro et de l'adresse du client seulement", async () => {

@@ -414,6 +414,17 @@ Décidée le 2026-12-13 (décision D17 de [idéé.md](idéé.md)). À réaliser 
 
 **Fini quand** : les premiers tableaux de bord sont lisibles, et une demande de suppression est exécutée et tracée.
 
+### Étape 10 bis – Visites de la vitrine
+`src/core/analytics/site-visit.ts` · `src/core/ops/site-traffic.ts` · `src/app/api/visite` · `src/components/kpoda/visit-beacon.tsx` · `src/app/admin/(espace)/visites` (2027-01-01)
+- [x] Mesure faite par Kpoda, sans service extérieur ni cookie : page, provenance (étiquette `?utm_source=`, réseau ou nom du site), appareil, pays, empreinte du visiteur qui change chaque jour ; ni IP ni navigateur gardés
+- [x] Écartés : robots, autres sites, pages à jeton, clients connectés, navigateurs « ne pas me suivre », plus de 120 visites par heure d'une même adresse
+- [x] Rubrique « Visites » du back-office (permission `analytics.read`) : en ce moment, aujourd'hui, visiteurs et évolution, inscriptions et part des visiteurs, barres par jour, semaine ou mois, provenance, appareil, pays, pages, campagnes, « comment ils ont connu Kpoda »
+- [x] Vue `analytics.site_visits` (Metabase) ; visites supprimées au bout de 24 mois (`retention-purge`) ; politique de confidentialité complétée
+- [x] Application installée : notée à chaque ouverture depuis l'icône (`src/components/kpoda/app-open.tsx`, colonnes `User.appInstalledAt`, `appOpenedAt`, `appPlatform`) ; fiche client, liste « Application installée » dans Clients, bloc dans « Visites », vue `analytics.app_installs` ; exportée avec « Mes données », effacée à la suppression du compte
+- [x] Migrations `20270101120000_visites_vitrine` et `20270101130000_application_installee` appliquées à la base hébergée (2027-01-01)
+
+**Fini quand** : une visite de la vitrine en production apparaît dans « Visites ».
+
 ### Étape 11 – Mise en production
 - [ ] Serveur durci, Cloudflare, Docker, Caddy, HTTPS (application, administration, données)
 - [ ] Sauvegardes chiffrées hors site, **restauration testée**, Sentry, supervision

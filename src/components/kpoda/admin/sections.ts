@@ -5,6 +5,7 @@
 import {
   Bell,
   Database,
+  Eye,
   Gauge,
   LifeBuoy,
   type LucideIcon,
@@ -26,6 +27,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   { href: "/admin/fournisseurs", label: "Fournisseurs", icon: Plug, permission: "providers.read", description: "SBEE, SONEB, CanalBox : santé et catalogue." },
   { href: "/admin/notifications", label: "Rappels", icon: Bell, permission: "notifications.read", description: "Historique des envois WhatsApp et email." },
   { href: "/admin/taches", label: "Tâches", icon: Timer, permission: "jobs.manage", description: "Files du worker, relances." },
+  { href: "/admin/visites", label: "Visites", icon: Eye, permission: "analytics.read", description: "Qui vient sur le site, d'où, et combien s'inscrivent." },
   { href: "/admin/donnees", label: "Données", icon: Database, permission: "analytics.read", description: "Tableaux de bord, consentements, demandes de droits." },
   { href: "/admin/securite", label: "Journal", icon: ScrollText, permission: "audit.read", description: "Journal d'audit : qui a fait quoi, et quand." },
   { href: "/admin/equipe", label: "Équipe", icon: ShieldCheck, permission: "team.manage", description: "Membres, rôles, accès." },

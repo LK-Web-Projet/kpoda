@@ -49,6 +49,8 @@ export function prismaCustomerAdminStore(db: CustomerDb): CustomerAdminStore {
           deletedAt: true,
           role: true,
           testerSince: true,
+          appInstalledAt: true,
+          appPlatform: true,
           _count: { select: { follows: { where: { role: "owner" } } } },
         },
       });
@@ -62,6 +64,15 @@ export function prismaCustomerAdminStore(db: CustomerDb): CustomerAdminStore {
             : { role: { not: "tester" }, testerSince: { not: null }, deletedAt: null },
         select: { id: true },
         orderBy: [{ testerSince: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
+        take: limit,
+      });
+      return rows.map((r) => r.id);
+    },
+    async findIdsWithApp(limit) {
+      const rows = await db.user.findMany({
+        where: { appInstalledAt: { not: null }, deletedAt: null },
+        select: { id: true },
+        orderBy: { appInstalledAt: "desc" },
         take: limit,
       });
       return rows.map((r) => r.id);
@@ -95,6 +106,9 @@ export function prismaCustomerAdminStore(db: CustomerDb): CustomerAdminStore {
           notifyByEmail: true,
           notifyByWhatsapp: true,
           _count: { select: { pushDevices: true } },
+          appInstalledAt: true,
+          appOpenedAt: true,
+          appPlatform: true,
           reminderDay: true,
           reminderHour: true,
           commune: true,

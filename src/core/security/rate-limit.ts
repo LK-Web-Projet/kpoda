@@ -75,6 +75,8 @@ export const RATE_LIMITS = {
   // Partage proposé, ajout comme proche : fermer puis rouvrir l'accès en boucle ne fait pas sonner son téléphone.
   personAlertPerPairDay: { limit: 2, windowMs: DAY },
   botMessagesPerPhoneMinute: { limit: 30, windowMs: MINUTE },
+  // Visites de la vitrine (rubrique « Visites ») : au-delà, une même adresse ne gonfle plus les chiffres.
+  siteVisitPerIpHour: { limit: 120, windowMs: HOUR },
   serverActionsPerSessionMinute: { limit: 60, windowMs: MINUTE },
   // Alertes à l'équipe (worker) : une par heure et par sujet, pas de rafale.
   adminAlertPerKeyHour: { limit: 1, windowMs: HOUR },

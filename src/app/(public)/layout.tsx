@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PublicFooter } from "@/components/kpoda/public-footer";
 import { SkipLink } from "@/components/kpoda/skip-link";
+import { VisitBeacon } from "@/components/kpoda/visit-beacon";
 import { Wordmark } from "@/components/kpoda/wordmark";
 import { buttonVariants } from "@/components/ui/button";
 
@@ -9,6 +10,7 @@ export default function PublicLayout({ children }: LayoutProps<"/">) {
   return (
     <>
       <SkipLink />
+      <VisitBeacon />
       <header className="border-b border-border">
         <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between gap-4 px-4">
           <Wordmark />

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PublicFooter } from "@/components/kpoda/public-footer";
 import { SkipLink } from "@/components/kpoda/skip-link";
+import { VisitBeacon } from "@/components/kpoda/visit-beacon";
 
 const ANCHORS = [
   { href: "#pour-qui", label: "Pour qui ?" },
@@ -16,6 +17,7 @@ export default function VitrineLayout({ children }: LayoutProps<"/">) {
   return (
     <>
       <SkipLink />
+      <VisitBeacon />
       <header className="bg-hero text-hero-foreground">
         <div className="mx-auto flex min-h-18 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-8">
           <Link href="/" aria-label="Kpoda, accueil" className={`inline-flex min-h-11 items-center rounded-control font-heading text-[1.625rem] font-extrabold tracking-tight ${focus}`}>

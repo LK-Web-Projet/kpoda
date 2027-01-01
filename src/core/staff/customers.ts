@@ -35,6 +35,9 @@ export type CustomerHitRow = {
   readonly servicesCount: number;
   readonly role: string;
   readonly testerSince: Date | null;
+  /** Première ouverture depuis l'icône de l'application installée. */
+  readonly appInstalledAt: Date | null;
+  readonly appPlatform: string | null;
 };
 
 export type CustomerRow = {
@@ -54,6 +57,10 @@ export type CustomerRow = {
   readonly notifyByWhatsapp: boolean;
   /** Appareils où les notifications du téléphone sont activées. */
   readonly pushDevices: number;
+  /** Application installée : première et dernière ouverture depuis l'icône, appareil. */
+  readonly appInstalledAt: Date | null;
+  readonly appOpenedAt: Date | null;
+  readonly appPlatform: string | null;
   readonly reminderDay: number;
   readonly reminderHour: number;
   readonly commune: string | null;
@@ -100,6 +107,8 @@ export interface CustomerAdminStore {
   hits(ids: readonly string[]): Promise<CustomerHitRow[]>;
   /** Membres testeurs (current) ou anciens membres testeurs (former), les plus récents d'abord. */
   findIdsByTester(kind: TesterKind, limit: number): Promise<string[]>;
+  /** Comptes qui ont ouvert l'application installée, les plus récentes ouvertures d'abord. */
+  findIdsWithApp(limit: number): Promise<string[]>;
   /** true : membre testeur (testerSince posé la première fois seulement) ; false : client (testerSince gardé). */
   setTester(userId: string, tester: boolean, now: Date): Promise<void>;
   /** Fiche complète ; les listes sont limitées aux éléments récents. Null si le compte n'existe pas. */
@@ -152,6 +161,8 @@ export type CustomerHit = {
   /** Membre testeur aujourd'hui, ancien membre testeur, ou jamais. */
   readonly tester: TesterKind | null;
   readonly testerSince: Date | null;
+  readonly appInstalledAt: Date | null;
+  readonly appPlatform: string | null;
   /** Fournisseurs dont la référence correspond (recherche par référence). */
   readonly matchedProviders?: readonly string[];
 };
@@ -250,7 +261,33 @@ function toHit(row: CustomerHitRow): CustomerHit {
     servicesCount: row.servicesCount,
     tester: testerOf(row),
     testerSince: row.testerSince,
+    appInstalledAt: row.appInstalledAt,
+    appPlatform: row.appPlatform,
   };
+}
+
+// ─── Application installée ───
+
+/** Comptes qui ont installé l'application (ouverte au moins une fois depuis l'icône) : masqués et journalisés comme la recherche. */
+export async function listAppUsers(
+  deps: CustomerAdminDeps,
+  actor: StaffActor,
+  context: Pick<StaffRequestContext, "ipHash">,
+): Promise<readonly CustomerHit[]> {
+  assertCan(actor, "users.read");
+  const ids = await deps.customers.findIdsWithApp(TESTER_LIST_LIMIT);
+  const rows = ids.length > 0 ? await deps.customers.hits(ids) : [];
+  await recordAudit(deps.audit, {
+    action: "user.search",
+    actorType: "staff",
+    actorId: actor.id,
+    ipHash: context.ipHash,
+    metadata: { list: "app_installed", results: rows.length },
+  });
+  return rows
+    .filter((row) => row.appInstalledAt !== null && !row.deletedAt)
+    .sort((a, b) => (b.appInstalledAt?.getTime() ?? 0) - (a.appInstalledAt?.getTime() ?? 0))
+    .map(toHit);
 }
 
 // ─── Membres testeurs ───
