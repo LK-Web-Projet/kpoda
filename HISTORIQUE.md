@@ -37,9 +37,82 @@
 
 ## Journal
 
+### 2027-01-01 · Barre iPhone : la bulle de verre suit le doigt d'un onglet à l'autre
+**Type** : Fonctionnalité (design)
+**Commit** : non commité
+
+**Quoi** : la maquette validée sur iPhone par l'utilisateur (entrée suivante) passe dans l'application.
+- `src/components/kpoda/glass-tabs.tsx` (nouveau) : les 4 onglets de la barre iPhone. Doigt posé : la bulle grossit et déborde ; elle suit le doigt (ressort, étirement selon la vitesse), l'icône dessous grossit (loupe) ; au relâcher, elle se pose sur l'onglet et la page s'ouvre (`router.push`). Le clic qui suit est annulé pour ne pas ouvrir la page deux fois (Next `Link` ne navigue pas si le clic est annulé). Animation hors de React : aucun rendu pendant le geste. Défilement bloqué pendant le geste (`touchmove` non passif). Petit « tic » au changement d'onglet (astuce iOS 18, pas garantie).
+- `src/lib/glass-spring.ts` (nouveau) : ressort par petits pas fixes, élastique au bord, onglet sous le doigt ; testé dans `tests/lib/glass-spring.test.ts`.
+- `src/components/kpoda/app-nav.tsx` : la barre iPhone utilise `GlassTabs` (l'ancienne pastille, qui ne bougeait qu'après le toucher, est retirée). Android et ordinateur : inchangés.
+- `src/app/globals.css` : classes `glass-row` (rangée masquée sous la bulle) et `glass-bubble`, couleurs `--glass-lens` / `--glass-lens-rim` en clair et en sombre, fond plein si « Réduire la transparence ». Contraste de la loupe calculé : au moins 10,4:1 en clair, 6,1:1 en sombre.
+- Page `/design` (développement seulement) : démo de la barre sur fond coloré (`glass-tabs-demo.tsx`), ses liens restent sur la page.
+
+**Accessibilité** : ce sont toujours de vrais liens (clavier, lecteur d'écran) ; au clavier, l'anneau de focus reste visible sous la bulle ; « Réduire les animations » : la bulle va droit au but.
+
+**Pourquoi** : demande de l'utilisateur, une barre « plus liquide » comme iOS ; maquette essayée et validée sur son iPhone.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Test « bulle au bord » en échec | Très loin du bord, la bulle dépasse d'exactement 18 px, la limite prévue ; le test exigeait moins de 18 | Test corrigé (au plus 18 px) |
+| Machine très lente (page `/design` compilée en 2,9 min, lint 7 min) | Charge de l'ordinateur | Vérifications relancées et attendues jusqu'au bout |
+| Sessions coupées trois fois pendant les contrôles | Fin de session côté outil | Fichiers revérifiés (aucun vidé), serveur de dev bien arrêté (port 3123 libre), contrôles relancés |
+
+**Vérifications** : types et lint sans erreur ; suite complète 628 sur 628 (dont les tests du ressort) ; vraie barre sur `/design` dans Chrome à la taille d'un iPhone, doigt simulé, clair et sombre : bulle sous le doigt au pixel près, posée sur « Proches » au relâcher, page changée ; clavier (Entrée sur « Réglages ») ; Chrome ralenti 6 fois : bulle sous le doigt, jamais hors de la barre.
+
+**Reste à faire** : essai sur un vrai iPhone une fois en ligne ; cloche qui bouge à l'arrivée d'une notification (idée gardée en mémoire).
+
+### 2027-01-01 · Maquette : barre iPhone qui glisse au doigt (Liquid Glass)
+**Type** : Design (maquette, l'application n'est pas modifiée)
+**Commit** : non commité
+
+**Quoi** : `design/ios-barre-glisse/index.html`, page d'essai à ouvrir sur iPhone. On pose le doigt sur la barre : la bulle de verre grossit et déborde de la barre, suit le doigt d'une icône à l'autre avec un effet ressort et s'étire selon la vitesse ; l'icône dessous grossit (loupe) ; au relâcher, elle se pose sur l'onglet le plus proche et l'écran change. Panneau « Réglages de l'essai » : barre qui glisse ou barre actuelle, loupe, petite vibration, mode sombre.
+
+**Comment** : du code web ordinaire, sans rien installer. Pointer Events pour suivre le doigt ; ressort calculé à la main à chaque image ; la loupe est une 2e rangée d'icônes, agrandie et visible seulement dans la bulle ; un masque cache la rangée du dessous sous la bulle. Vibration : `navigator.vibrate` sur Android ; sur iPhone, essai d'un « tic » par un interrupteur caché (iOS 18 et plus, non documenté par Apple, donc pas garanti).
+
+**Accessibilité** : onglets toujours utilisables au clavier et au simple toucher ; « Réduire les animations » coupe le ressort ; « Réduire la transparence » remet un fond plein.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Bulle presque invisible pendant l'appui | Verre de la bulle aussi clair que celui de la barre | Verre plus opaque, bord et ombre ; ombre hors du découpage de la loupe |
+| Fichier de la maquette rempli de zéros | Session coupée pendant l'écriture | Fichier réécrit en entier |
+| Test clavier « faux échec » | La touche Entrée simulée n'envoyait pas de caractère | Test corrigé : Entrée ouvre bien l'onglet |
+| Sur iPhone (signalé par l'utilisateur) : la bulle ne suit pas le doigt, file au bout de la barre ou disparaît | Ressort calculé en un seul pas par image : quand le téléphone saute des images (32 ms), le calcul devient instable et la position part à l'infini (simulé : −2,5 × 10⁸ px après 40 images) ; Chrome sur ordinateur a des images régulières, d'où un test vert | Calcul par petits pas fixes de 1/240 s, bulle bornée à la barre, garde contre les valeurs impossibles, défilement bloqué pendant le geste (`touchmove` non passif). Retesté avec Chrome ralenti 8 fois : 0 px d'écart avec le doigt, posée au centre du bon onglet, jamais hors de la barre |
+
+**Vérifications** : Chrome à la taille d'un iPhone, doigt simulé, en clair et en sombre : la bulle suit, se pose sur l'onglet lâché, l'écran change, rien ne dépasse ; clavier et barre actuelle fonctionnent.
+
+**Reste à faire** : essai par l'utilisateur sur un vrai iPhone (sensation, vibration), puis intégration dans `src/components/kpoda/app-nav.tsx` (étape 2).
+
+### 2027-01-01 · CanalBox : « Où trouver mon numéro de box ? » avec une image
+**Type** : Fonctionnalité
+**Commit** : `39160b2` – add: CanalBox : « Où trouver mon numéro de box ? » avec une image (poussé sur develop le 2027-01-01)
+
+**Quoi** :
+- Image `public/aide/canalbox-reference.webp` (1200 × 1156, 36 Ko), **dessinée par nous** : l'arrière d'une box générique (sans marque), l'étiquette à deux codes-barres avec le 2e encadré en rouge ; en agrandi, « N : ~~ZTEG~~ AB12CD34 » ; en bas, « ou canalbox.ppay.link/AB12CD34 ». Numéro fictif.
+- Fournisseur CanalBox (`src/core/providers/canalbox/index.ts`) : le champ s'appelle « Numéro de box » (au lieu de « Code de réabonnement ») ; indication, aide, question du bot et message « introuvable » disent où le lire : au dos de la box, les 8 caractères après « ZTEG », ou à la fin du lien de paiement. Exemple `AB12CD34`.
+- Lien d'aide « Voir sur la box » (`seeLabel`, nouveau dans le contrat) ; légende de l'image rendue générale (« Exemple, données fictives »).
+- Page Aide : question CanalBox ajoutée ; les questions « Où trouver » ne montrent que les fournisseurs que la personne peut ajouter (CanalBox en essai : membres testeurs), comme l'état des fournisseurs.
+- Page démo `/design` : champ CanalBox ajouté.
+- Test : `tests/core/where-to-find.test.ts` (texte, image, lien, numéro recopié).
+
+**Pourquoi** : l'utilisateur a fourni le visuel de CanalBox (RDC) qui montre où lire le numéro de série. On ne le reprend pas tel quel (logo, téléphone et site de CanalBox RDC, numéro peut-être réel, droits de l'image) : on redessine la même explication. Ce visuel confirme que le code du lien `canalbox.ppay.link/…` est le numéro de la box (la page répond « WRONG_BOX_NO »).
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Cadre rouge du lien posé sur le « / » | Décalage du contour trop grand | Marge à gauche, décalage réduit |
+| Nouveau serveur de dev refusé (« Another next dev server is already running ») | Un serveur de dev lancé pour la vérification du 2026-12-31 n'avait pas été arrêté (processus enfant) | Vérifié (lancé par moi le 31/12 à 22 h 52), réutilisé pour la capture puis arrêté |
+| 3 tests échoués (alertes, cloche, pause WhatsApp), sans lien avec CanalBox | Délais dépassés : la suite tournait en même temps que le serveur de dev et Chrome | Relancés seuls : 25 sur 25 ; suite complète relancée à vide : 622 sur 622 |
+
+**Vérifications** : types et lint sans erreur ; tests ciblés 86 sur 86 ; suite complète 622 sur 622. Fenêtre CanalBox regardée dans Chrome à 360 px, clair et sombre (sur `/design`) : image chargée, pas de débordement, Échap ferme et rend la main au lien.
+
+**Reste à faire** : vérifier sur une vraie box CanalBox du Bénin que l'étiquette est la même (préfixe « ZTEG », 2e code-barres).
+
 ### 2026-12-31 · « Où trouver ma référence ? » : factures d'exemple encadrées en rouge
 **Type** : Fonctionnalité · Correction
-**Commit** : non commité
+**Commit** : `a6104dd` – add: « Où trouver ma référence ? » : factures d'exemple encadrées en rouge (poussé sur develop le 2027-01-01)
 
 **Quoi** :
 - Images `public/aide/sbee-reference.webp` et `public/aide/soneb-reference.webp` (1200 px de large, environ 87 Ko) : la facture d'exemple entière, la référence encadrée en rouge, puis la même zone agrandie en dessous. Faites à partir de deux factures SPÉCIMEN fournies par l'utilisateur (sociétés « (EXEMPLE) », données fictives, sans logo) ; SONEB : la case du tableau et le coupon de droite.
@@ -50,7 +123,7 @@
 - Tests : `tests/core/where-to-find.test.ts` ; `tests/providers/contract.test.ts` vérifie pour chaque fournisseur que l'image existe et a les dimensions déclarées.
 - Documentation : `documentation/idéé.md` (contrat des champs, exemple du bot).
 
-**Pourquoi** : les images d'aide étaient prévues mais jamais ajoutées (`public/aide` vide) ; la personne qui ne trouve pas sa référence abandonne l'ajout du service. Demande de l'utilisateur : montrer la référence encadrée en rouge, en fenêtre plutôt qu'en changeant de page. CanalBox suivra (image à fournir).
+**Pourquoi** : les images d'aide étaient prévues mais jamais ajoutées (`public/aide` vide) ; la personne qui ne trouve pas sa référence abandonne l'ajout du service. Demande de l'utilisateur : montrer la référence encadrée en rouge, en fenêtre plutôt qu'en changeant de page. CanalBox suivra (image à fournir ; fait le 2027-01-01, voir plus haut).
 
 **Problèmes rencontrés**
 | Erreur / symptôme | Cause | Solution |

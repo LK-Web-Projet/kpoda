@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kpoda : barre qui glisse (essai iPhone)</title>
+<meta name="claude:search" content="Maquette à essayer sur iPhone de la barre du bas de Kpoda en verre liquide façon iOS. On pose le doigt sur la barre, une bulle de verre grossit, suit le doigt d'une icône à l'autre comme une loupe, puis se pose sur l'onglet au relâcher. Un panneau permet de passer en sombre, couper la loupe, tester une petite vibration et comparer avec la barre actuelle.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap">
+<style>
+:root{color-scheme:light dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#312e81;color:#fff;font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+h1,h2,h3{font-family:"Plus Jakarta Sans",Inter,sans-serif;margin:0}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid #818cf8;outline-offset:2px}
+.stage{min-height:100dvh;display:flex;gap:48px;align-items:center;justify-content:center;padding:24px 16px}
+.intro{max-width:340px}
+.intro h1{font-size:40px;line-height:1.05;font-weight:800}
+.intro p{color:#c7d2fe;margin:12px 0 0}
+
+/* Téléphone + thème de l'application (jetons repris de src/app/globals.css) */
+.ph{--bg:#fbf8f3;--fg:#1c1917;--card:#fff;--mut:#57534e;--sec:#f3eee6;--line:#e7e5e4;--pri:#4338ca;--prifg:#fff;--hero:#4338ca;--acc:#eef2ff;--late:#b91c1c;--lateb:#fee2e2;--soon:#c2410c;--soonb:#ffedd5;--ok:#15803d;--okb:#dcfce7;
+ --gl:rgba(255,255,255,.6);--glf:blur(14px) saturate(200%);--loz:rgba(67,56,202,.13);--act:#312e81;--tint:rgba(67,56,202,.9);
+ --lens:rgba(255,255,255,.88);--lensrim:inset 0 1px 1.5px #fff,inset 0 0 0 1px rgba(67,56,202,.16),inset 0 -8px 12px -8px rgba(67,56,202,.22),0 10px 24px -8px rgba(28,25,23,.35),0 0 0 .5px rgba(28,25,23,.12);
+ --rim:inset 0 1px .5px rgba(255,255,255,.95),inset 0 0 0 .75px rgba(255,255,255,.65),inset 0 -10px 14px -12px rgba(255,255,255,.9),0 0 0 .5px rgba(28,25,23,.1),0 10px 30px -6px rgba(28,25,23,.28);
+ position:relative;width:393px;height:min(852px,calc(100dvh - 48px));border-radius:54px;background:var(--bg);color:var(--fg);overflow:hidden;isolation:isolate;flex:none;
+ box-shadow:0 0 0 9px #0c0b1d,0 0 0 10.5px #5b57a8,0 34px 60px -18px rgba(0,0,0,.55)}
+.ph.dk{--bg:#0a1428;--fg:#f5f1e8;--card:#0f1e3d;--mut:#a8b3c7;--sec:#16284d;--line:#22345a;--pri:#818cf8;--prifg:#0a1428;--hero:#312e81;--acc:#1e1b4b;--late:#f87171;--lateb:#3f1518;--soon:#fb923c;--soonb:#3b1f0e;--ok:#4ade80;--okb:#0f2f1f;
+ --gl:rgba(26,44,84,.66);--loz:rgba(165,180,252,.2);--act:#e0e7ff;--tint:rgba(129,140,248,.92);
+ --lens:rgba(58,78,138,.88);--lensrim:inset 0 1px 1.5px rgba(255,255,255,.6),inset 0 0 0 1px rgba(255,255,255,.22),inset 0 -8px 12px -8px rgba(0,0,0,.45),0 10px 24px -8px rgba(0,0,0,.7);
+ --rim:inset 0 1px .5px rgba(255,255,255,.38),inset 0 0 0 .75px rgba(255,255,255,.13),inset 0 -10px 14px -12px rgba(255,255,255,.22),0 10px 30px -6px rgba(0,0,0,.6)}
+@media(max-width:560px){.stage{padding:0;display:block}.intro{display:none}.ph{position:fixed;inset:0;width:auto;height:auto;border-radius:0;box-shadow:none}}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){.ph,.ph.dk{--gl:var(--card);--glf:none;--lens:var(--card)}}
+
+.sc{position:absolute;inset:0;overflow-y:auto;scrollbar-width:none;padding:92px 16px 140px;overscroll-behavior:contain}
+.sc::-webkit-scrollbar{display:none}
+.hd{position:absolute;inset:0 0 auto;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 16px 12px}
+@media(min-width:561px){.hd{padding-top:54px}.sc{padding-top:122px}}
+.hd::before{content:"";position:absolute;inset:0 0 -18px;z-index:-1;background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);-webkit-mask:linear-gradient(#000 78%,transparent);mask:linear-gradient(#000 78%,transparent)}
+.logo{font:800 24px/1 "Plus Jakarta Sans",sans-serif;letter-spacing:-.02em}.logo span{color:var(--pri)}
+.gl{background:var(--gl);-webkit-backdrop-filter:var(--glf);backdrop-filter:var(--glf);box-shadow:var(--rim)}
+.try{min-height:44px;padding:0 16px;border-radius:99px;font-weight:600;font-size:15px;display:flex;align-items:center;gap:8px}
+.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.try .ic{width:20px;height:20px}
+
+/* Contenu des écrans */
+.sc h2{font-size:24px;font-weight:700;margin:0 0 16px}
+.tip{background:var(--acc);color:var(--fg);border-radius:16px;padding:14px 16px;margin-bottom:16px;display:flex;gap:12px;align-items:flex-start}
+.tip .ic{color:var(--pri);margin-top:2px}.tip b{display:block}.tip p{margin:2px 0 0;font-size:15px;color:var(--mut)}
+.hero{background:var(--hero);color:#fff;border-radius:16px;padding:20px;margin-bottom:16px}
+.hero p{margin:0;font-weight:600;opacity:.92}.hero .n{font:800 36px/1.25 "Plus Jakarta Sans",sans-serif;opacity:1}.hero .n small{font-size:18px;opacity:.8}
+.c{background:var(--card);border-radius:16px;padding:16px;margin-bottom:12px;box-shadow:0 0 0 1px var(--line)}
+.l{display:flex;align-items:center;gap:12px}.l>div{flex:1}.l b{display:block;font:700 18px/1.25 "Plus Jakarta Sans",sans-serif}.l span{font-size:14px;color:var(--mut)}
+.p{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;flex:none}
+.m{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font:800 20px/1.2 "Plus Jakarta Sans",sans-serif}.m small{font:500 14px Inter,sans-serif;color:var(--mut)}
+.b{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:5px 10px;font:600 14px/1 Inter,sans-serif}.b .ic{width:16px;height:16px}
+.note{font-size:13px;color:var(--mut);text-align:center;margin:8px 0 0}
+
+/* La barre */
+.edge{position:absolute;inset:auto 0 0;height:64px;z-index:3;pointer-events:none;background:linear-gradient(to top,color-mix(in srgb,var(--bg) 85%,transparent),transparent)}
+.dock{position:absolute;left:14px;right:14px;bottom:24px;z-index:8;display:flex;gap:10px;align-items:center}
+.cap{position:relative;flex:1;border-radius:34px;padding:5px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.in{position:relative}
+.row,.lens{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.row{-webkit-mask:linear-gradient(90deg,#000 var(--a,-9px),transparent calc(var(--a,-9px) + 3px),transparent calc(var(--b,-9px) - 3px),#000 var(--b,-9px));mask:linear-gradient(90deg,#000 var(--a,-9px),transparent calc(var(--a,-9px) + 3px),transparent calc(var(--b,-9px) - 3px),#000 var(--b,-9px))}
+.t{height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:29px;font-size:12px;line-height:1.2;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.t[aria-current],.lens .t{color:var(--act);font-weight:700}
+.t[aria-current] .ic,.lens .ic{stroke-width:2.5}
+.blob{position:absolute;top:0;left:0;height:56px;border-radius:29px;pointer-events:none;background:var(--loz);transform-origin:50% 50%;transition:opacity .2s;will-change:transform}
+.blob::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--lens);box-shadow:var(--lensrim);opacity:var(--p,0)}
+.clip{position:absolute;inset:0;border-radius:inherit;overflow:hidden}
+.lens{position:absolute;top:0;left:0;height:56px;transform-origin:0 0;will-change:transform}
+.plus{flex:none;width:66px;height:66px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:12px;line-height:1.1;font-weight:600;color:var(--prifg);background:var(--tint);-webkit-backdrop-filter:var(--glf);backdrop-filter:var(--glf);box-shadow:inset 0 1px .5px rgba(255,255,255,.65),inset 0 0 0 .75px rgba(255,255,255,.25),0 10px 26px -6px rgba(49,46,129,.6);transition:transform .18s}
+.plus:active{transform:scale(.92)}
+.plus[aria-current]{outline:3px solid var(--act);outline-offset:3px}
+
+/* Panneau de réglages de l'essai */
+dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:440px;border-radius:24px 24px 0 0;background:var(--card,#fff);color:var(--fg,#1c1917)}
+@media(min-width:561px){dialog{margin:auto;border-radius:24px}}
+dialog::backdrop{background:rgba(12,11,29,.5)}
+.sh{padding:20px 20px 24px}
+.sh h3{font-size:20px;margin-bottom:4px}.sh>p{margin:0 0 12px;color:#57534e;font-size:15px}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:56px;border-top:1px solid #e7e5e4;cursor:pointer}
+.opt span b{display:block;font-weight:600}.opt span small{display:block;color:#57534e;font-size:14px;line-height:1.35}
+.opt input{appearance:none;-webkit-appearance:none;flex:none;width:51px;height:31px;border-radius:99px;background:#e7e5e4;position:relative;margin:0;cursor:pointer;transition:background .2s}
+.opt input::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.25);transition:translate .2s}
+.opt input:checked{background:#4338ca}.opt input:checked::after{translate:20px 0}
+.ok{display:block;width:100%;min-height:48px;margin-top:16px;border-radius:12px;background:#4338ca;color:#fff;font-weight:700}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<main class="stage">
+ <div class="intro"><h1>La barre qui glisse</h1><p>Posez le doigt (ou la souris) sur la barre du bas, gardez-le posé et glissez d'une icône à l'autre. Lâchez pour ouvrir l'onglet. Le mieux : ouvrir cette page sur un iPhone.</p></div>
+ <div class="ph" id="ph">
+  <header class="hd"><span class="logo">Kpoda<span>.</span></span><button class="try gl" id="open" aria-haspopup="dialog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>Réglages de l'essai</button></header>
+  <div class="sc" id="sc" tabindex="-1"></div>
+  <div class="edge"></div>
+  <nav class="dock" aria-label="Navigation principale">
+   <div class="cap gl" id="cap"><div class="in" id="in"><div class="row" id="row"></div><div class="blob" id="blob" aria-hidden="true"><div class="clip"><div class="lens" id="lens"></div></div></div></div></div>
+   <button class="plus" id="plus"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>Ajouter</span></button>
+  </nav>
+ </div>
+</main>
+<dialog id="dlg" aria-labelledby="dlgT"><form method="dialog" class="sh">
+ <h3 id="dlgT">Réglages de l'essai</h3><p>Pour comparer. Rien n'est enregistré ailleurs que sur cet appareil.</p>
+ <label class="opt"><span><b>Barre qui glisse</b><small>Décochez pour retrouver la barre actuelle (on touche, la pastille suit).</small></span><input type="checkbox" id="oGlide" checked></label>
+ <label class="opt"><span><b>Loupe</b><small>L'icône grossit sous la bulle.</small></span><input type="checkbox" id="oLens" checked></label>
+ <label class="opt"><span><b>Petite vibration (essai)</b><small>À chaque icône passée. Android : oui. iPhone : à tester, pas garanti.</small></span><input type="checkbox" id="oVib" checked></label>
+ <label class="opt"><span><b>Mode sombre</b></span><input type="checkbox" id="oDark"></label>
+ <button class="ok" value="ok">Fermer</button>
+</form></dialog>
+<script>{
+const I={house:'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',layers:'<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.830l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/>',users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.870"/><circle cx="9" cy="7" r="4"/>',settings:'<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.330 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.330 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.320-1.915 2.34 2.34 0 0 1-2.330-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.350 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',lightbulb:'<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',droplet:'<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7"/>',globe:'<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',chev:'<path d="m9 18 6-6-6-6"/>',clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',warn:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',check:'<circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/>',user:'<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',bell:'<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',palette:'<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/>',lock:'<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',hand:'<path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>'};
+const ic=n=>'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+I[n]+'</svg>';
+const TABS=[['accueil','Accueil','house'],['services','Services','layers'],['proches','Proches','users'],['reglages','Réglages','settings']];
+const C={jaune:'background:#fef9c3;color:#854d0e',bleu:'background:#e0f2fe;color:#075985',vert:'background:#ccfbf1;color:#115e59',gris:'background:#f1f5f9;color:#334155',ind:'background:var(--acc);color:var(--pri)'};
+const B={late:['late','lateb','warn'],soon:['soon','soonb','clock'],ok:['ok','okb','check']};
+const badge=(k,t)=>'<span class="b" style="color:var(--'+B[k][0]+');background:var(--'+B[k][1]+')">'+ic(B[k][2])+t+'</span>';
+const line=(i,c,a,b)=>'<div class="l"><span class="p" style="'+C[c]+'">'+ic(i)+'</span><div><b>'+a+'</b><span>'+b+'</span></div><span style="color:var(--mut)">'+ic('chev')+'</span></div>';
+const S=[['lightbulb','jaune','SBEE','Maison','18 450','late','En retard'],['droplet','bleu','SONEB','Maison','6 200','soon','Dans 3 jours'],['globe','vert','CanalBox','Bureau','15 000','soon','Dans 5 jours'],['house','gris','Loyer','Appartement','50 000','ok','À jour']];
+const cards=S.map(([i,c,a,b,m,k,t])=>'<div class="c">'+line(i,c,a,b)+'<div class="m"><span>'+(k=='ok'?'<small>Rien à payer</small>':m+' <small>FCFA</small>')+'</span>'+badge(k,t)+'</div></div>').join('');
+const list=a=>a.map(x=>'<div class="c">'+line(...x)+'</div>').join('');
+const tip='<div class="tip">'+ic('hand')+'<div><b>Essayez la barre du bas</b><p>Posez le doigt sur un onglet, gardez-le posé et glissez vers un autre. Lâchez pour ouvrir.</p></div></div>';
+const V={
+ accueil:tip+'<h2>Bonjour Awa</h2><div class="hero"><p>Total à payer</p><p class="n">39 650 <small>FCFA</small></p><p>3 factures à payer</p></div>'+cards+'<p class="note">Noms et montants inventés.</p>',
+ services:'<h2>Mes services</h2>'+cards+cards,
+ proches:'<h2>Mes proches</h2>'+list([['user','ind','Maman','Reçoit les rappels par email'],['user','ind','Koffi','Reçoit les rappels par email']]),
+ reglages:'<h2>Réglages</h2>'+list([['user','ind','Mon profil','Nom, email, téléphone'],['bell','ind','Notifications','Sur cet appareil'],['palette','ind','Apparence','Clair, sombre ou automatique'],['lock','ind','Sécurité','Appareils connectés']]),
+ ajouter:'<h2>Ajouter un service</h2>'+list([['lightbulb','jaune','SBEE','Électricité'],['droplet','bleu','SONEB','Eau'],['globe','vert','CanalBox','Internet'],['house','gris','Loyer','À la main']])};
+
+const $=id=>document.getElementById(id);
+const ph=$('ph'),sc=$('sc'),cap=$('cap'),inn=$('in'),row=$('row'),blob=$('blob'),lens=$('lens'),plus=$('plus');
+const tabHTML=([k,l,i])=>ic(i)+'<span>'+l+'</span>';
+row.innerHTML=TABS.map((t,n)=>'<button class="t" data-i="'+n+'">'+tabHTML(t)+'</button>').join('');
+lens.innerHTML=TABS.map(t=>'<span class="t">'+tabHTML(t)+'</span>').join('');
+const btns=[...row.children];
+const N=TABS.length;
+
+/* État de la bulle : position x (px), vitesse v, appui p (0 → 1). Ressort écrit à la main. */
+let w=0,h=56,cur=0,x=0,v=0,tx=0,p=0,pv=0,tp=0,drag=false,down=null,hover=0,raf=0,last=0,skipClick=false;
+
+/* Réglages de l'essai, gardés sur cet appareil */
+const O={glide:$('oGlide'),lens:$('oLens'),vib:$('oVib'),dark:$('oDark')};
+let saved={};try{saved=JSON.parse(localStorage.getItem('kpoda-barre-essai')||'{}')}catch(e){}
+const sysDark=()=>{const t=document.documentElement.dataset.theme;return t?t=='dark':matchMedia('(prefers-color-scheme: dark)').matches};
+for(const k in O)if(k in saved)O[k].checked=saved[k];
+if(!('dark' in saved))O.dark.checked=sysDark();
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+
+/* Vibration : Android sait vibrer ; iPhone (iOS 18 et plus) donne parfois un petit « tic » quand on touche un interrupteur. */
+let hl=null;
+const buzz=()=>{if(!O.vib.checked)return;
+ if(navigator.vibrate){navigator.vibrate(8);return}
+ try{if(!hl){hl=document.createElement('label');hl.setAttribute('aria-hidden','true');hl.style.cssText='position:fixed;left:-200px;top:0;opacity:0;pointer-events:none';const c=document.createElement('input');c.type='checkbox';c.setAttribute('switch','');c.tabIndex=-1;hl.append(c);document.body.append(hl)}hl.click()}catch(e){}};
+
+function draw(){
+ const p1=Math.max(0,Math.min(1.15,p));
+ const s=reduce.matches?0:Math.min(Math.abs(v)/2600,.2);
+ const SX=(1+.22*p1)*(1+s),SY=(1+.2*p1)*(1-s*.45);
+ const mag=O.lens.checked?1+.2*p1:1;
+ blob.style.transform='translate('+x+'px,0) scale('+SX+','+SY+')';
+ lens.style.transform='translate('+w/2+'px,'+h/2+'px) scale('+mag/SX+','+mag/SY+') translate('+(-(x+w/2))+'px,'+(-h/2)+'px)';
+ blob.style.setProperty('--p',O.glide.checked?Math.min(1,p1):0);
+ const shown=cur>=0||drag||p>.01;
+ blob.style.opacity=shown?1:0;
+ const cx=x+w/2,hw=w/2*SX-2;
+ row.style.setProperty('--a',shown?cx-hw+'px':'-9px');
+ row.style.setProperty('--b',shown?cx+hw+'px':'-9px');
+}
+/* Petits pas fixes (1/240 s) : un seul grand pas, quand le téléphone saute des images, faisait s'emballer le ressort. */
+function step(dt){const k=drag?1400:330,c=drag?75:21;
+ v+=(k*(tx-x)-c*v)*dt;x+=v*dt;
+ pv+=(520*(tp-p)-34*pv)*dt;p+=pv*dt}
+function tick(t){
+ let dt=last?(t-last)/1000:1/60;last=t;
+ dt=Math.max(0,Math.min(.05,dt));
+ while(dt>1e-6){const hs=Math.min(dt,1/240);step(hs);dt-=hs}
+ if(!isFinite(x)||!isFinite(v)){x=tx;v=0}
+ if(!isFinite(p)||!isFinite(pv)){p=tp;pv=0}
+ const lo=-w*.4,hi=(N-.6)*w;if(x<lo){x=lo;v=Math.max(v,0)}else if(x>hi){x=hi;v=Math.min(v,0)}
+ draw();
+ if(!drag&&Math.abs(tx-x)<.3&&Math.abs(v)<4&&Math.abs(tp-p)<.003&&Math.abs(pv)<.02){x=tx;v=0;p=tp;pv=0;draw();raf=0;last=0;return}
+ raf=requestAnimationFrame(tick);
+}
+const run=()=>{if(reduce.matches){x=tx;v=0;p=drag?Math.min(tp,.5):tp;pv=0;draw();return}if(!raf){last=0;raf=requestAnimationFrame(tick)}};
+const measure=()=>{w=inn.clientWidth/N;blob.style.width=w+'px';lens.style.width=inn.clientWidth+'px';if(!drag){x=tx=Math.max(cur,0)*w}draw()};
+const apply=()=>{ph.classList.toggle('dk',O.dark.checked);try{localStorage.setItem('kpoda-barre-essai',JSON.stringify(Object.fromEntries(Object.entries(O).map(([k,e])=>[k,e.checked]))))}catch(e){}draw()};
+for(const k in O)O[k].addEventListener('change',apply);
+$('open').onclick=()=>$('dlg').showModal();
+
+/* Changer d'écran */
+function show(k){sc.innerHTML=V[k];sc.scrollTop=0;
+ btns.forEach((b,n)=>TABS[n][0]==k?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+ k=='ajouter'?plus.setAttribute('aria-current','page'):plus.removeAttribute('aria-current')}
+function go(i){const changed=i!==cur;cur=i;tx=i*w;show(TABS[i][0]);if(changed)buzz();run()}
+plus.onclick=()=>{cur=-1;show('ajouter');draw()};
+
+/* Le doigt sur la barre */
+const rel=e=>e.clientX-inn.getBoundingClientRect().left;
+const cell=e=>Math.min(N-1,Math.max(0,Math.floor(rel(e)/w)));
+const rubber=d=>18*(1-Math.exp(-d/50));
+const follow=fx=>{const max=(N-1)*w;let r=fx-w/2;if(r<0)r=-rubber(-r);else if(r>max)r=max+rubber(r-max);return r};
+cap.addEventListener('pointerdown',e=>{
+ if(!O.glide.checked||e.button>0||down)return;
+ down={id:e.pointerId};drag=true;
+ try{cap.setPointerCapture(e.pointerId)}catch(_){}
+ if(cur<0){x=follow(rel(e));v=0}
+ hover=cell(e);tx=follow(rel(e));tp=1;run();
+});
+cap.addEventListener('pointermove',e=>{
+ if(!down||e.pointerId!==down.id)return;
+ tx=follow(rel(e));run();
+ /* Le « tic » part du geste lui-même : iPhone l'ignore hors d'un événement du doigt. */
+ const i=cell(e);if(i!==hover){hover=i;buzz()}
+});
+const end=(e,cancel)=>{
+ if(!down||e.pointerId!==down.id)return;
+ down=null;drag=false;tp=0;
+ skipClick=true;setTimeout(()=>skipClick=false,450);
+ if(cancel){tx=Math.max(cur,0)*w;run();return}
+ go(cell(e));
+};
+cap.addEventListener('pointerup',e=>end(e,false));
+cap.addEventListener('pointercancel',e=>end(e,true));
+cap.addEventListener('lostpointercapture',e=>{if(down&&e.pointerId===down.id)end(e,true)});
+/* Clavier, lecteur d'écran, ou barre actuelle (réglage décoché) */
+row.addEventListener('click',e=>{if(skipClick){skipClick=false;return}const b=e.target.closest('[data-i]');if(b)go(+b.dataset.i)});
+cap.addEventListener('contextmenu',e=>e.preventDefault());
+/* Dans l'appli Claude ou Safari, empêche la page de défiler ou de revenir en arrière pendant le geste. */
+cap.addEventListener('touchmove',e=>{if(O.glide.checked)e.preventDefault()},{passive:false});
+
+show('accueil');
+new ResizeObserver(measure).observe(inn);
+measure();apply();
+}</script></body></html>

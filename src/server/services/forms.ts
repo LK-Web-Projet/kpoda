@@ -20,7 +20,12 @@ export function helpImageIfPresent(image: ProviderFieldHelp["image"]): ProviderF
 export function fieldHelp(help: ProviderFieldHelp | undefined): ProviderFieldHelp | undefined {
   if (!help) return undefined;
   const image = helpImageIfPresent(help.image);
-  return { text: help.text, ...(help.caution ? { caution: help.caution } : {}), ...(image ? { image } : {}) };
+  return {
+    text: help.text,
+    ...(help.caution ? { caution: help.caution } : {}),
+    ...(help.seeLabel ? { seeLabel: help.seeLabel } : {}),
+    ...(image ? { image } : {}),
+  };
 }
 
 export function addServiceProvider(provider: ProviderDefinition): AddServiceProvider {

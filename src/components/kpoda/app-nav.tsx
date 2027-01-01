@@ -5,6 +5,7 @@
  * - mobile : barre du bas, 4 onglets + bouton central « Ajouter » ;
  * - iPhone : les 4 onglets dans une capsule de verre qui flotte, et « + » dans un rond à part, à droite
  *   (variante CSS `ios:`, globals.css ; l'autre barre est en `display: none`, donc hors du lecteur d'écran) ;
+ *   une bulle de verre suit le doigt d'un onglet à l'autre (glass-tabs.tsx) ;
  * - écran large : mêmes entrées dans l'en-tête.
  *
  * L'onglet actif dépend de l'adresse (`usePathname`). Sur une page à paramètre inconnu au build
@@ -16,6 +17,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
 import { cn } from "@/lib/utils";
+import { GlassTabs } from "./glass-tabs";
 
 const FOCUS = "outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
 
@@ -58,36 +60,8 @@ function GlassNav({ className, pathname }: NavViewProps) {
       {/* Le contenu s'efface un peu sous la barre, au ras de l'écran. */}
       <div aria-hidden className="absolute inset-x-0 bottom-0 h-14 bg-linear-to-t from-background/85 to-transparent" />
       <div className="relative mx-auto flex max-w-lg items-center gap-2.5 pr-[max(1rem,env(safe-area-inset-right))] pb-[max(0.75rem,calc(env(safe-area-inset-bottom)-0.625rem))] pl-[max(1rem,env(safe-area-inset-left))] *:pointer-events-auto">
-        <ul className="glass relative grid min-w-0 flex-1 grid-cols-4 rounded-full p-[5px]">
-          {/* Pastille de l'onglet actif : elle glisse d'un onglet à l'autre. */}
-          <li
-            aria-hidden
-            className={cn(
-              "absolute inset-y-[5px] left-[5px] w-[calc((100%-10px)/4)] rounded-full bg-(--glass-active-bg) transition-[translate,opacity] duration-400 ease-[cubic-bezier(0.3,1.35,0.5,1)] motion-reduce:transition-none",
-              current === -1 && "opacity-0",
-            )}
-            style={{ translate: `${Math.max(current, 0) * 100}% 0` }}
-          />
-          {GLASS_TABS.map(({ href, label, icon: Icon }, index) => {
-            const active = index === current;
-            return (
-              <li key={href} className="relative min-w-0">
-                <Link
-                  href={href}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "flex h-14 flex-col items-center justify-center gap-0.5 rounded-full text-xs font-semibold tracking-tight whitespace-nowrap transition-transform active:scale-95",
-                    FOCUS,
-                    active ? "font-bold text-(--glass-active)" : "text-foreground",
-                  )}
-                >
-                  <Icon aria-hidden className="size-6" strokeWidth={active ? 2.5 : 2} />
-                  {label}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        {/* Bulle de verre qu'on fait glisser au doigt d'un onglet à l'autre (glass-tabs.tsx). */}
+        <GlassTabs tabs={GLASS_TABS} current={current} focusClass={FOCUS} />
         {GLASS_ADD.map(({ href, icon: Icon }) => (
           <Link
             key={href}
