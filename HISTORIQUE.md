@@ -37,9 +37,57 @@
 
 ## Journal
 
+### 2027-01-01 · Barre iPhone : la bulle de verre suit le doigt d'un onglet à l'autre
+**Type** : Fonctionnalité (design)
+**Commit** : non commité
+
+**Quoi** : la maquette validée sur iPhone par l'utilisateur (entrée suivante) passe dans l'application.
+- `src/components/kpoda/glass-tabs.tsx` (nouveau) : les 4 onglets de la barre iPhone. Doigt posé : la bulle grossit et déborde ; elle suit le doigt (ressort, étirement selon la vitesse), l'icône dessous grossit (loupe) ; au relâcher, elle se pose sur l'onglet et la page s'ouvre (`router.push`). Le clic qui suit est annulé pour ne pas ouvrir la page deux fois (Next `Link` ne navigue pas si le clic est annulé). Animation hors de React : aucun rendu pendant le geste. Défilement bloqué pendant le geste (`touchmove` non passif). Petit « tic » au changement d'onglet (astuce iOS 18, pas garantie).
+- `src/lib/glass-spring.ts` (nouveau) : ressort par petits pas fixes, élastique au bord, onglet sous le doigt ; testé dans `tests/lib/glass-spring.test.ts`.
+- `src/components/kpoda/app-nav.tsx` : la barre iPhone utilise `GlassTabs` (l'ancienne pastille, qui ne bougeait qu'après le toucher, est retirée). Android et ordinateur : inchangés.
+- `src/app/globals.css` : classes `glass-row` (rangée masquée sous la bulle) et `glass-bubble`, couleurs `--glass-lens` / `--glass-lens-rim` en clair et en sombre, fond plein si « Réduire la transparence ». Contraste de la loupe calculé : au moins 10,4:1 en clair, 6,1:1 en sombre.
+- Page `/design` (développement seulement) : démo de la barre sur fond coloré (`glass-tabs-demo.tsx`), ses liens restent sur la page.
+
+**Accessibilité** : ce sont toujours de vrais liens (clavier, lecteur d'écran) ; au clavier, l'anneau de focus reste visible sous la bulle ; « Réduire les animations » : la bulle va droit au but.
+
+**Pourquoi** : demande de l'utilisateur, une barre « plus liquide » comme iOS ; maquette essayée et validée sur son iPhone.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Test « bulle au bord » en échec | Très loin du bord, la bulle dépasse d'exactement 18 px, la limite prévue ; le test exigeait moins de 18 | Test corrigé (au plus 18 px) |
+| Machine très lente (page `/design` compilée en 2,9 min, lint 7 min) | Charge de l'ordinateur | Vérifications relancées et attendues jusqu'au bout |
+| Sessions coupées trois fois pendant les contrôles | Fin de session côté outil | Fichiers revérifiés (aucun vidé), serveur de dev bien arrêté (port 3123 libre), contrôles relancés |
+
+**Vérifications** : types et lint sans erreur ; suite complète 628 sur 628 (dont les tests du ressort) ; vraie barre sur `/design` dans Chrome à la taille d'un iPhone, doigt simulé, clair et sombre : bulle sous le doigt au pixel près, posée sur « Proches » au relâcher, page changée ; clavier (Entrée sur « Réglages ») ; Chrome ralenti 6 fois : bulle sous le doigt, jamais hors de la barre.
+
+**Reste à faire** : essai sur un vrai iPhone une fois en ligne ; cloche qui bouge à l'arrivée d'une notification (idée gardée en mémoire).
+
+### 2027-01-01 · Maquette : barre iPhone qui glisse au doigt (Liquid Glass)
+**Type** : Design (maquette, l'application n'est pas modifiée)
+**Commit** : non commité
+
+**Quoi** : `design/ios-barre-glisse/index.html`, page d'essai à ouvrir sur iPhone. On pose le doigt sur la barre : la bulle de verre grossit et déborde de la barre, suit le doigt d'une icône à l'autre avec un effet ressort et s'étire selon la vitesse ; l'icône dessous grossit (loupe) ; au relâcher, elle se pose sur l'onglet le plus proche et l'écran change. Panneau « Réglages de l'essai » : barre qui glisse ou barre actuelle, loupe, petite vibration, mode sombre.
+
+**Comment** : du code web ordinaire, sans rien installer. Pointer Events pour suivre le doigt ; ressort calculé à la main à chaque image ; la loupe est une 2e rangée d'icônes, agrandie et visible seulement dans la bulle ; un masque cache la rangée du dessous sous la bulle. Vibration : `navigator.vibrate` sur Android ; sur iPhone, essai d'un « tic » par un interrupteur caché (iOS 18 et plus, non documenté par Apple, donc pas garanti).
+
+**Accessibilité** : onglets toujours utilisables au clavier et au simple toucher ; « Réduire les animations » coupe le ressort ; « Réduire la transparence » remet un fond plein.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Bulle presque invisible pendant l'appui | Verre de la bulle aussi clair que celui de la barre | Verre plus opaque, bord et ombre ; ombre hors du découpage de la loupe |
+| Fichier de la maquette rempli de zéros | Session coupée pendant l'écriture | Fichier réécrit en entier |
+| Test clavier « faux échec » | La touche Entrée simulée n'envoyait pas de caractère | Test corrigé : Entrée ouvre bien l'onglet |
+| Sur iPhone (signalé par l'utilisateur) : la bulle ne suit pas le doigt, file au bout de la barre ou disparaît | Ressort calculé en un seul pas par image : quand le téléphone saute des images (32 ms), le calcul devient instable et la position part à l'infini (simulé : −2,5 × 10⁸ px après 40 images) ; Chrome sur ordinateur a des images régulières, d'où un test vert | Calcul par petits pas fixes de 1/240 s, bulle bornée à la barre, garde contre les valeurs impossibles, défilement bloqué pendant le geste (`touchmove` non passif). Retesté avec Chrome ralenti 8 fois : 0 px d'écart avec le doigt, posée au centre du bon onglet, jamais hors de la barre |
+
+**Vérifications** : Chrome à la taille d'un iPhone, doigt simulé, en clair et en sombre : la bulle suit, se pose sur l'onglet lâché, l'écran change, rien ne dépasse ; clavier et barre actuelle fonctionnent.
+
+**Reste à faire** : essai par l'utilisateur sur un vrai iPhone (sensation, vibration), puis intégration dans `src/components/kpoda/app-nav.tsx` (étape 2).
+
 ### 2027-01-01 · CanalBox : « Où trouver mon numéro de box ? » avec une image
 **Type** : Fonctionnalité
-**Commit** : non commité
+**Commit** : `39160b2` – add: CanalBox : « Où trouver mon numéro de box ? » avec une image (poussé sur develop le 2027-01-01)
 
 **Quoi** :
 - Image `public/aide/canalbox-reference.webp` (1200 × 1156, 36 Ko), **dessinée par nous** : l'arrière d'une box générique (sans marque), l'étiquette à deux codes-barres avec le 2e encadré en rouge ; en agrandi, « N : ~~ZTEG~~ AB12CD34 » ; en bas, « ou canalbox.ppay.link/AB12CD34 ». Numéro fictif.

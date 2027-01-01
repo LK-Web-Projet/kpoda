@@ -144,6 +144,43 @@
   box-shadow: var(--glass-tint-rim);
 }
 
+/*
+ * Bulle de verre qu'on fait glisser au doigt sur la barre iPhone (src/components/kpoda/glass-tabs.tsx).
+ * La rangée d'onglets est masquée sous la bulle (--hole-a → --hole-b, posés à chaque image) ;
+ * la bulle en montre une copie agrandie (loupe). Au repos, c'est la pastille de l'onglet actif ;
+ * à l'appui (--glass-press de 0 à 1), un verre plus épais apparaît, avec reflet et ombre.
+ * Contrastes de la loupe (calculés, quel que soit le fond derrière) : au moins 10,4:1 en clair, 6,1:1 en sombre.
+ */
+.glass-row {
+  -webkit-mask: linear-gradient(90deg, #000 var(--hole-a, -9px), transparent calc(var(--hole-a, -9px) + 3px), transparent calc(var(--hole-b, -9px) - 3px), #000 var(--hole-b, -9px));
+  mask: linear-gradient(90deg, #000 var(--hole-a, -9px), transparent calc(var(--hole-a, -9px) + 3px), transparent calc(var(--hole-b, -9px) - 3px), #000 var(--hole-b, -9px));
+}
+/* Au clavier, l'anneau de focus doit rester visible, même sous la bulle. */
+.glass-row:has(:focus-visible) {
+  -webkit-mask: none;
+  mask: none;
+}
+.glass-bubble {
+  background-color: var(--glass-active-bg);
+  transform-origin: 50% 50%;
+  transition: opacity 0.2s;
+  will-change: transform;
+}
+.glass-bubble::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: var(--glass-lens);
+  box-shadow: var(--glass-lens-rim);
+  opacity: var(--glass-press, 0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-bubble {
+    transition: none;
+  }
+}
+
 /* Variables shadcn/ui — mode clair : Indigo & Sable */
 :root {
   --glass: rgb(255 255 255 / 0.6);
@@ -157,6 +194,10 @@
     0 10px 26px -6px rgb(49 46 129 / 0.6);
   --glass-active: #312e81; /* onglet actif : mot et icône */
   --glass-active-bg: rgb(67 56 202 / 0.13);
+  --glass-lens: rgb(255 255 255 / 0.88); /* bulle sous le doigt */
+  --glass-lens-rim:
+    inset 0 1px 1.5px #fff, inset 0 0 0 1px rgb(67 56 202 / 0.16), inset 0 -8px 12px -8px rgb(67 56 202 / 0.22),
+    0 10px 24px -8px rgb(28 25 23 / 0.35), 0 0 0 0.5px rgb(28 25 23 / 0.12);
   --background: #fbf8f3;
   --foreground: #1c1917;
   --card: #ffffff;
@@ -205,6 +246,10 @@
     inset 0 -10px 14px -12px rgb(255 255 255 / 0.22), 0 10px 30px -6px rgb(0 0 0 / 0.6);
   --glass-active: #e0e7ff;
   --glass-active-bg: rgb(165 180 252 / 0.2);
+  --glass-lens: rgb(58 78 138 / 0.88);
+  --glass-lens-rim:
+    inset 0 1px 1.5px rgb(255 255 255 / 0.6), inset 0 0 0 1px rgb(255 255 255 / 0.22),
+    inset 0 -8px 12px -8px rgb(0 0 0 / 0.45), 0 10px 24px -8px rgb(0 0 0 / 0.7);
 
   --background: #0a1428;
   --foreground: #f5f1e8;
@@ -280,6 +325,7 @@
     --glass: var(--card);
     --glass-filter: none;
     --glass-rim: inset 0 0 0 1px var(--input);
+    --glass-lens: var(--card);
   }
 }
 

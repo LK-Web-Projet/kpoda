@@ -1,7 +1,7 @@
 import { MessageCircle, RefreshCw } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { Amount } from "@/components/kpoda/amount";
 import { CategoryIcon, type ServiceCategory } from "@/components/kpoda/category-icon";
 import { FieldWithHelp } from "@/components/kpoda/field-with-help";
@@ -27,6 +27,7 @@ import { canalBox } from "@/core/providers/canalbox";
 import { sbee } from "@/core/providers/sbee";
 import { formatDueHint } from "@/core/format/date";
 import type { SpendingStats } from "@/core/use-cases";
+import { GlassTabsDemo } from "./glass-tabs-demo";
 
 /**
  * Vitrine du design system — DÉVELOPPEMENT UNIQUEMENT (404 en production).
@@ -96,6 +97,14 @@ export default function DesignPage() {
       <Section title="Apparence">
         <ThemeSwitcher />
       </Section>
+
+      <section id="barre-iphone" className="flex flex-col gap-4 border-t border-border pt-6">
+        <h2 className="font-heading text-xl font-bold">Barre iPhone (bulle qui suit le doigt)</h2>
+        <p className="text-sm text-muted-foreground">Sur un fond coloré, pour voir le verre. Posez le doigt et glissez d&apos;un onglet à l&apos;autre.</p>
+        <Suspense fallback={<Skeleton className="h-[66px] w-full rounded-full" />}>
+          <GlassTabsDemo />
+        </Suspense>
+      </section>
 
       <Section title="Typographie">
         <p className="font-heading text-4xl font-extrabold">Titre 36 – Plus Jakarta Sans</p>
