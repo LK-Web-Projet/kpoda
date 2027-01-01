@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DUE_STATUS_LABELS, type DueDisplayStatus } from "@/core/due-display";
+import { canalBox } from "@/core/providers/canalbox";
 import { sbee } from "@/core/providers/sbee";
 import { formatDueHint } from "@/core/format/date";
 import type { SpendingStats } from "@/core/use-cases";
@@ -235,6 +236,13 @@ export default function DesignPage() {
           hint={sbee.fields[0].hint}
           autoComplete="off"
           help={whereToFindHelp(sbee, sbee.fields[0])}
+        />
+        <FieldWithHelp
+          id="demo-box"
+          label={canalBox.fields[0].label}
+          hint={canalBox.fields[0].hint}
+          autoComplete="off"
+          help={whereToFindHelp(canalBox, canalBox.fields[0])}
         />
         <FieldWithHelp
           id="demo-montant"

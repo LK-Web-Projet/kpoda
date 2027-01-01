@@ -18,12 +18,21 @@ describe("« Où trouver ma référence ? »", () => {
     expect(helpAnchor("SONEB")).toBe("reference-soneb");
   });
 
-  it("CanalBox : son propre texte (plus celui de la SBEE), sans image pour l'instant", () => {
+  it("CanalBox : le numéro au dos de la box (après « ZTEG ») ou à la fin du lien, avec l'image de la box", () => {
     const help = whereToFindHelp(canalBox, canalBox.fields[0]);
+    expect(help?.text).toContain("ZTEG");
     expect(help?.text).toContain("canalbox.ppay.link");
     expect(help?.text).not.toContain("12 chiffres");
-    expect(help?.image).toBeUndefined();
-    expect(help).toMatchObject({ trigger: "Vous ne savez pas où trouver votre code de réabonnement ? Voir l'explication", fallbackHref: "/aide#faq" });
+    expect(help?.image?.src).toBe("/aide/canalbox-reference.webp");
+    expect(help).toMatchObject({
+      trigger: "Vous ne savez pas où trouver votre numéro de box ? Voir sur la box",
+      title: "Où trouver votre numéro de box CanalBox ?",
+      fallbackHref: "/aide#reference-canalbox",
+    });
+  });
+
+  it("CanalBox : le numéro recopié depuis l'étiquette est accepté tel quel", () => {
+    expect(parseIdentifiers(canalBox, { reference: " AB12CD34 " })).toEqual({ reference: "AB12CD34" });
   });
 
   it("une référence SBEE recopiée avec ses points tient dans le champ et est acceptée", () => {

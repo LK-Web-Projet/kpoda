@@ -30,8 +30,10 @@ export type ProviderFieldHelp = {
   readonly text: string;
   /** Ce qu'il ne faut pas confondre avec la bonne valeur (numéro de facture, n° de police…). */
   readonly caution?: string;
+  /** Fin du lien d'aide : « Voir sur la box » ; par défaut « Voir sur une facture » (avec image). */
+  readonly seeLabel?: string;
   /**
-   * Facture d'EXEMPLE (données fictives, mention « spécimen »), la valeur encadrée en rouge.
+   * Document d'EXEMPLE (facture, box… ; données fictives, sans logo), la valeur encadrée en rouge.
    * Chemin dans public/aide ; dimensions réelles du fichier, pour réserver la place à l'affichage.
    */
   readonly image?: { readonly src: string; readonly width: number; readonly height: number; readonly alt: string };

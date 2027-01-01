@@ -64,20 +64,28 @@ export const canalBox = defineProvider({
   fields: [
     {
       key: "reference",
-      label: "Code de réabonnement",
-      hint: "8 lettres et chiffres, à la fin de votre lien de réabonnement CanalBox (canalbox.ppay.link/…). Vous pouvez coller le lien entier.",
-      example: "AB12cd34",
+      // C'est le numéro de série de la box (CanalBox l'appelle ainsi) : au dos, après « ZTEG », et à la fin du lien de paiement.
+      label: "Numéro de box",
+      hint: "8 lettres et chiffres, au dos de votre box après « ZTEG », ou à la fin de votre lien CanalBox (canalbox.ppay.link/…). Vous pouvez coller le lien entier.",
+      example: "AB12CD34",
       pattern: CANALBOX_CODE,
       maxLength: 12,
       // Le lien entier peut être collé (« https://canalbox.ppay.link/AB12cd34 ») : normalize garde le code.
       inputMaxLength: 120,
       normalize: normalizeCanalBoxCode,
       help: {
-        text: "C'est le code à la fin du lien que vous utilisez pour payer votre abonnement CanalBox : canalbox.ppay.link/AB12cd34. Vous pouvez coller le lien entier, Kpoda garde seulement le code.",
-        caution: "Recopiez les majuscules et les minuscules exactement comme dans le lien.",
+        text: "C'est le numéro de série de votre box. Retournez la box : sur l'étiquette, sous le 2e code-barres, recopiez les 8 caractères qui suivent « ZTEG ». C'est aussi le code à la fin du lien que vous utilisez pour payer (canalbox.ppay.link/…) : vous pouvez coller ce lien en entier.",
+        caution: "Ne recopiez pas « ZTEG », seulement les 8 caractères qui suivent, exactement comme ils sont écrits.",
+        seeLabel: "Voir sur la box",
+        image: {
+          src: "/aide/canalbox-reference.webp",
+          width: 1200,
+          height: 1156,
+          alt: "Box d'exemple vue de dos : sur l'étiquette, le 2e code-barres et la ligne « N : ZTEG AB12CD34 » sont encadrés en rouge. En agrandi, « ZTEG » est barré et « AB12CD34 » encadré. En bas, le même code à la fin du lien canalbox.ppay.link/AB12CD34.",
+        },
       },
       botQuestion:
-        "Envoyez-moi votre code de réabonnement CanalBox (8 lettres et chiffres), ou collez le lien canalbox.ppay.link/… que vous utilisez pour payer 🌐",
+        "Envoyez-moi le numéro de votre box CanalBox : 8 lettres et chiffres, au dos de la box après « ZTEG ». Vous pouvez aussi coller le lien canalbox.ppay.link/… que vous utilisez pour payer 🌐",
     },
   ],
   // Le même box, quelle que soit la casse saisie : deux personnes partagent le même compte.
@@ -154,7 +162,7 @@ export function interpretCanalBoxPage(code: string, res: HttpResult): FetchResul
   const errorType = scriptValue(res.body, ERROR_TYPE);
   if (errorType !== null) {
     if (errorType.includes("WRONG_BOX")) {
-      throw new InvalidReferenceError(CODE, LABEL, "not_found", "sur votre lien de réabonnement CanalBox");
+      throw new InvalidReferenceError(CODE, LABEL, "not_found", "au dos de votre box (les 8 caractères après « ZTEG ») ou à la fin de votre lien CanalBox");
     }
     throw new ProviderFormatError(CODE, `erreur inconnue : ${errorType.replace(/[^A-Z0-9_]/gi, "").slice(0, 60)}`);
   }

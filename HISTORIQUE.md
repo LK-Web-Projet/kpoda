@@ -37,9 +37,34 @@
 
 ## Journal
 
+### 2027-01-01 · CanalBox : « Où trouver mon numéro de box ? » avec une image
+**Type** : Fonctionnalité
+**Commit** : non commité
+
+**Quoi** :
+- Image `public/aide/canalbox-reference.webp` (1200 × 1156, 36 Ko), **dessinée par nous** : l'arrière d'une box générique (sans marque), l'étiquette à deux codes-barres avec le 2e encadré en rouge ; en agrandi, « N : ~~ZTEG~~ AB12CD34 » ; en bas, « ou canalbox.ppay.link/AB12CD34 ». Numéro fictif.
+- Fournisseur CanalBox (`src/core/providers/canalbox/index.ts`) : le champ s'appelle « Numéro de box » (au lieu de « Code de réabonnement ») ; indication, aide, question du bot et message « introuvable » disent où le lire : au dos de la box, les 8 caractères après « ZTEG », ou à la fin du lien de paiement. Exemple `AB12CD34`.
+- Lien d'aide « Voir sur la box » (`seeLabel`, nouveau dans le contrat) ; légende de l'image rendue générale (« Exemple, données fictives »).
+- Page Aide : question CanalBox ajoutée ; les questions « Où trouver » ne montrent que les fournisseurs que la personne peut ajouter (CanalBox en essai : membres testeurs), comme l'état des fournisseurs.
+- Page démo `/design` : champ CanalBox ajouté.
+- Test : `tests/core/where-to-find.test.ts` (texte, image, lien, numéro recopié).
+
+**Pourquoi** : l'utilisateur a fourni le visuel de CanalBox (RDC) qui montre où lire le numéro de série. On ne le reprend pas tel quel (logo, téléphone et site de CanalBox RDC, numéro peut-être réel, droits de l'image) : on redessine la même explication. Ce visuel confirme que le code du lien `canalbox.ppay.link/…` est le numéro de la box (la page répond « WRONG_BOX_NO »).
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Cadre rouge du lien posé sur le « / » | Décalage du contour trop grand | Marge à gauche, décalage réduit |
+| Nouveau serveur de dev refusé (« Another next dev server is already running ») | Un serveur de dev lancé pour la vérification du 2026-12-31 n'avait pas été arrêté (processus enfant) | Vérifié (lancé par moi le 31/12 à 22 h 52), réutilisé pour la capture puis arrêté |
+| 3 tests échoués (alertes, cloche, pause WhatsApp), sans lien avec CanalBox | Délais dépassés : la suite tournait en même temps que le serveur de dev et Chrome | Relancés seuls : 25 sur 25 ; suite complète relancée à vide : 622 sur 622 |
+
+**Vérifications** : types et lint sans erreur ; tests ciblés 86 sur 86 ; suite complète 622 sur 622. Fenêtre CanalBox regardée dans Chrome à 360 px, clair et sombre (sur `/design`) : image chargée, pas de débordement, Échap ferme et rend la main au lien.
+
+**Reste à faire** : vérifier sur une vraie box CanalBox du Bénin que l'étiquette est la même (préfixe « ZTEG », 2e code-barres).
+
 ### 2026-12-31 · « Où trouver ma référence ? » : factures d'exemple encadrées en rouge
 **Type** : Fonctionnalité · Correction
-**Commit** : non commité
+**Commit** : `a6104dd` – add: « Où trouver ma référence ? » : factures d'exemple encadrées en rouge (poussé sur develop le 2027-01-01)
 
 **Quoi** :
 - Images `public/aide/sbee-reference.webp` et `public/aide/soneb-reference.webp` (1200 px de large, environ 87 Ko) : la facture d'exemple entière, la référence encadrée en rouge, puis la même zone agrandie en dessous. Faites à partir de deux factures SPÉCIMEN fournies par l'utilisateur (sociétés « (EXEMPLE) », données fictives, sans logo) ; SONEB : la case du tableau et le coupon de droite.
@@ -50,7 +75,7 @@
 - Tests : `tests/core/where-to-find.test.ts` ; `tests/providers/contract.test.ts` vérifie pour chaque fournisseur que l'image existe et a les dimensions déclarées.
 - Documentation : `documentation/idéé.md` (contrat des champs, exemple du bot).
 
-**Pourquoi** : les images d'aide étaient prévues mais jamais ajoutées (`public/aide` vide) ; la personne qui ne trouve pas sa référence abandonne l'ajout du service. Demande de l'utilisateur : montrer la référence encadrée en rouge, en fenêtre plutôt qu'en changeant de page. CanalBox suivra (image à fournir).
+**Pourquoi** : les images d'aide étaient prévues mais jamais ajoutées (`public/aide` vide) ; la personne qui ne trouve pas sa référence abandonne l'ajout du service. Demande de l'utilisateur : montrer la référence encadrée en rouge, en fenêtre plutôt qu'en changeant de page. CanalBox suivra (image à fournir ; fait le 2027-01-01, voir plus haut).
 
 **Problèmes rencontrés**
 | Erreur / symptôme | Cause | Solution |

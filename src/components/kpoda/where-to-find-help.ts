@@ -7,10 +7,10 @@ import type { ProviderFieldHelp } from "@/core/providers/contract";
 import type { WhereToFindHelp } from "@/components/kpoda/where-to-find";
 
 /**
- * Fournisseurs dont la page Aide montre la facture d'exemple (CanalBox : à venir).
+ * Fournisseurs dont la page Aide montre le document d'exemple (facture, box).
  * Des codes seulement : ce fichier part aussi dans le navigateur, avec le formulaire.
  */
-export const AIDE_REFERENCE_CODES: readonly string[] = ["SBEE", "SONEB"];
+export const AIDE_REFERENCE_CODES: readonly string[] = ["SBEE", "SONEB", "CANALBOX"];
 
 /** Ancre de la question dans la page Aide : « reference-sbee ». */
 export const helpAnchor = (providerCode: string) => `reference-${providerCode.toLowerCase()}`;
@@ -24,7 +24,7 @@ export function whereToFindHelp(
   const inAide = AIDE_REFERENCE_CODES.includes(provider.code);
   return {
     ...field.help,
-    trigger: `Vous ne savez pas où trouver votre ${noun} ? ${field.help.image ? "Voir sur une facture" : "Voir l'explication"}`,
+    trigger: `Vous ne savez pas où trouver votre ${noun} ? ${field.help.seeLabel ?? (field.help.image ? "Voir sur une facture" : "Voir l'explication")}`,
     title: `Où trouver votre ${noun} ${provider.shortLabel} ?`,
     fallbackHref: inAide ? `/aide#${helpAnchor(provider.code)}` : "/aide#faq",
   };

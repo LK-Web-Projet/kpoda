@@ -36,7 +36,7 @@ export function HelpImage({ image, eager = false }: { image: NonNullable<Provide
         className="h-auto w-full rounded-control bg-white ring-1 ring-border"
       />
       <figcaption className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-muted-foreground">
-        <span>En bas : la même zone, en plus grand. Facture d&apos;exemple, données fictives.</span>
+        <span>En dessous : la même zone, en plus grand. Exemple, données fictives.</span>
         <a
           href={image.src}
           target="_blank"

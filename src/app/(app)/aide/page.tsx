@@ -4,8 +4,9 @@ import { Suspense } from "react";
 import { CategoryIcon } from "@/components/kpoda/category-icon";
 import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
 import { HelpCaution, HelpImage } from "@/components/kpoda/where-to-find";
-import { AIDE_REFERENCE_CODES, helpAnchor } from "@/components/kpoda/where-to-find-help";
+import { AIDE_REFERENCE_CODES, helpAnchor, whereToFindHelp } from "@/components/kpoda/where-to-find-help";
 import { findProvider } from "@/core/providers/registry";
+import { providersOpenTo } from "@/server/services/catalog";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -91,25 +92,9 @@ export default function Page() {
         </h2>
         <div className="flex flex-col gap-2">
           {/* « Où trouver ma référence ? » : même aide que la fenêtre du formulaire d'ajout (même ancre). */}
-          {AIDE_REFERENCE_CODES.map((code) => {
-            const provider = findProvider(code);
-            if (!provider) return null;
-            const help = provider.fields[0]?.help;
-            if (!help) return null;
-            return (
-              <details key={provider.code} id={helpAnchor(provider.code)} className="group scroll-mt-20 rounded-card bg-card px-4 py-2 ring-1 ring-border">
-                <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 text-base font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
-                  <CircleHelp aria-hidden className="size-5 shrink-0 text-primary" />
-                  Où trouver ma référence {provider.shortLabel} ?
-                </summary>
-                <div className="flex flex-col gap-3 pb-3 pl-7">
-                  <p className="text-base">{help.text}</p>
-                  {help.image ? <HelpImage image={help.image} /> : null}
-                  {help.caution ? <HelpCaution>{help.caution}</HelpCaution> : null}
-                </div>
-              </details>
-            );
-          })}
+          <Suspense fallback={<Skeleton className="h-14 w-full rounded-card" />}>
+            <ReferenceHelp />
+          </Suspense>
           {FAQ.map(({ q, a }) => (
             <details key={q} className="group rounded-card bg-card px-4 py-2 ring-1 ring-border">
               <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 text-base font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
@@ -239,6 +224,30 @@ async function MyTickets() {
       </div>
     </section>
   );
+}
+
+/** Seulement les fournisseurs que la personne peut ajouter (ceux en essai : membres testeurs). */
+async function ReferenceHelp() {
+  const session = await requireMember();
+  const open = new Set((await providersOpenTo(session.userId)).map((p) => p.code));
+  return AIDE_REFERENCE_CODES.filter((code) => open.has(code)).map((code) => {
+    const provider = findProvider(code);
+    const help = provider ? whereToFindHelp(provider, provider.fields[0]) : undefined;
+    if (!provider || !help) return null;
+    return (
+      <details key={provider.code} id={helpAnchor(provider.code)} className="group scroll-mt-20 rounded-card bg-card px-4 py-2 ring-1 ring-border">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 text-base font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+          <CircleHelp aria-hidden className="size-5 shrink-0 text-primary" />
+          {help.title}
+        </summary>
+        <div className="flex flex-col gap-3 pb-3 pl-7">
+          <p className="text-base">{help.text}</p>
+          {help.image ? <HelpImage image={help.image} /> : null}
+          {help.caution ? <HelpCaution>{help.caution}</HelpCaution> : null}
+        </div>
+      </details>
+    );
+  });
 }
 
 async function Status() {
