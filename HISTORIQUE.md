@@ -39,7 +39,7 @@
 
 ### 2027-01-01 · Visites du site et application installée, dans le back-office
 **Type** : Fonctionnalité · Données
-**Commit** : non commité
+**Commit** : `1cc1772` – add: Visites du site et application installée dans le back-office
 
 **Quoi** :
 - **Visites de la vitrine**, mesurées par Kpoda lui-même, sans service extérieur ni cookie :
