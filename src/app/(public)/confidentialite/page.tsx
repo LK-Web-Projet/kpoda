@@ -22,13 +22,21 @@ export default function Page() {
           Si vous activez les notifications sur un appareil : l&apos;adresse technique donnée par son navigateur, chiffrée, jusqu&apos;à ce que
           vous les coupiez ou vous déconnectiez.
         </li>
+        <li>Si vous installez l&apos;application : la date de la première et de la dernière ouverture depuis son icône, et le type d&apos;appareil (Android, iPhone ou ordinateur).</li>
         <li>Des mesures d&apos;usage sous pseudonyme (jamais votre nom ni votre numéro).</li>
+        <li>
+          Visite de la page de présentation, même sans compte : la page vue, le site ou le réseau d&apos;où vous venez (son nom
+          seulement), le type d&apos;appareil et le pays. Mesuré par Kpoda lui-même, sans cookie ni service extérieur ; votre adresse
+          IP n&apos;est pas gardée, seulement une empreinte qui change chaque jour pour compter les visiteurs. Rien n&apos;est mesuré
+          si votre navigateur demande à ne pas être suivi.
+        </li>
       </ul>
       <h2>2. Pourquoi</h2>
       <ul>
         <li>Faire fonctionner le service : suivre vos factures et vous prévenir à temps (exécution du service).</li>
         <li>Sécuriser votre compte : limites, détection d&apos;abus, journal des actions sensibles (intérêt légitime).</li>
         <li>Améliorer Kpoda : statistiques sous pseudonyme ; vous pouvez vous y opposer (Mes données).</li>
+        <li>Savoir si la page de présentation est vue, et d&apos;où viennent les visiteurs (intérêt légitime, sans cookie).</li>
         <li>Entraîner des modèles d&apos;IA sur des données rendues anonymes : seulement avec votre accord, décoché par défaut.</li>
       </ul>
       <h2>3. Protection</h2>
@@ -44,6 +52,7 @@ export default function Page() {
         <li>Factures et historique : tant que votre compte existe ; ensuite, anonymisés.</li>
         <li>Service que vous retirez : sa référence et le nom du titulaire sont effacés 30 jours après, si personne d&apos;autre ne le suit.</li>
         <li>Mesures d&apos;usage : 24 mois, puis de simples totaux.</li>
+        <li>Visites de la page de présentation : 24 mois, puis supprimées.</li>
         <li>Journal de sécurité : 5 ans.</li>
       </ul>
       <h2>5. Vos droits, en libre-service</h2>

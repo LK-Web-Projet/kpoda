@@ -18,6 +18,8 @@ export const RETENTION = {
   supportTicketsMs: 730 * DAY_MS,
   /** Événements analytics bruts : ensuite, seul leur nombre par jour est gardé (analytics.event_archive). */
   analyticsEventsMs: 730 * DAY_MS,
+  /** Visites de la vitrine (rubrique « Visites ») : supprimées, rien n'est gardé après. */
+  siteVisitsMs: 730 * DAY_MS,
   /** Service que plus personne ne suit : référence, titulaire et détail des factures. Le retrouver avant rend son historique. */
   unfollowedAccountsMs: 30 * DAY_MS,
   /** Liens de paiement, après leur expiration. */

@@ -116,6 +116,8 @@ Une base « tout collectée sans cadre » est **inutilisable** (on ne peut ni la
 | `reminded_bills` | Factures rappelées : premier message, règlement, date limite |
 | `messages_daily`, `provider_daily` | Messages par canal ; vérifications par fournisseur |
 | `consents`, `data_requests` | Choix de chaque finalité ; demandes de droits |
+| `site_visits` | Visites de la vitrine : page, provenance (réseau ou nom du site), appareil, pays, empreinte du visiteur qui change chaque jour. Rubrique « Visites » du back-office |
+| `app_installs` | Comptes avec l'application installée, sans identifiant : jour de la première et de la dernière ouverture depuis l'icône, appareil |
 
 - Schéma fermé à tous les rôles sauf l'application. `pnpm metabase activer` crée un rôle qui lit **seulement** ces vues et affiche son mot de passe une seule fois ; `pnpm metabase couper` le retire.
 - `scripts/check-security.ts` vérifie que le schéma est fermé et qu'aucune colonne nominative n'y entre.
@@ -178,6 +180,7 @@ Chaque export d'entraînement a une **fiche** (`dataset card`) : date, requête 
 | Conversations WhatsApp | 12 mois | Contenu supprimé, métadonnées gardées (intention, date) |
 | Tickets de support | 24 mois | Anonymisés |
 | Événements analytics bruts | 24 mois | Agrégés par jour (`analytics.event_archive`) puis supprimés |
+| Visites de la vitrine (`SiteVisit`) | 24 mois | Supprimées |
 | Service que plus personne ne suit | 30 jours | Référence, titulaire et intitulés effacés ; montants gardés sans lien avec une personne |
 | Factures et historique | Durée de vie du compte | À la suppression du compte : anonymisés (rattachés à un pseudonyme sans lien avec la personne) |
 | Journal d'audit | 5 ans | Archivé |

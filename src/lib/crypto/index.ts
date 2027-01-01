@@ -7,7 +7,7 @@
  */
 import { encrypt } from "./aead";
 import { type EncryptedField } from "./fields";
-import { blindIndex, type BlindIndexDomain, hashOtp, pseudonymize, verifyOtp } from "./hash";
+import { blindIndex, type BlindIndexDomain, dailyVisitor, hashOtp, pseudonymize, verifyOtp } from "./hash";
 import { getSecrets } from "./keys";
 
 export { decrypt, DecryptionError, encrypt, isEncrypted, needsReencryption } from "./aead";
@@ -31,6 +31,11 @@ export const ipIndex = (ip: string) => indexValue("ip", ip);
 
 export function analyticsSubject(userId: string): string {
   return pseudonymize(userId, getSecrets().analyticsPseudoKey);
+}
+
+/** Visiteur de la vitrine pour ce jour (AAAA-MM-JJ) : empreinte sans lien avec celle des autres jours. */
+export function visitorOfDay(day: string, ip: string, userAgent: string): string {
+  return dailyVisitor(day, ip, userAgent, getSecrets().analyticsPseudoKey);
 }
 
 export function otpHash(code: string, context: string): string {

@@ -27,6 +27,14 @@ export function pseudonymize(subjectId: string, key: Buffer): string {
   return createHmac("sha256", key).update(`analytics\u0000${subjectId}`, "utf8").digest("base64url");
 }
 
+/**
+ * Empreinte d'un visiteur de la vitrine pour UN jour : le jour entre dans le calcul, donc la même
+ * personne a une autre empreinte le lendemain. Compte les visiteurs d'une journée, ne suit personne.
+ */
+export function dailyVisitor(day: string, ip: string, userAgent: string, key: Buffer): string {
+  return createHmac("sha256", key).update(`visite\u0000${day}\u0000${ip}\u0000${userAgent}`, "utf8").digest("base64url").slice(0, 22);
+}
+
 const MIN_TOKEN_BYTES = 16; // 128 bits (documentation/securite.md, règle 4)
 
 export function randomToken(bytes = 32): string {

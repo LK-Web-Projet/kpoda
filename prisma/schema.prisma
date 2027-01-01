@@ -50,6 +50,9 @@ model User {
   signupChannel     String    @default("web") // web, whatsapp
   onboardedAt       DateTime?
   inboxSeenAt       DateTime? // dernière ouverture de la cloche : ce qui est arrivé depuis est « nouveau »
+  appInstalledAt    DateTime? // première ouverture depuis l'icône de l'application installée
+  appOpenedAt       DateTime? // dernière ouverture depuis l'icône
+  appPlatform       String? // android, ios, desktop : appareil de la dernière ouverture depuis l'icône
   pushDetails       Boolean   @default(false) // notifications du téléphone : montants et noms lisibles écran verrouillé
   createdAt         DateTime  @default(now())
   deletedAt         DateTime?
@@ -511,6 +514,21 @@ model AnalyticsEvent {
 
   @@index([name, occurredAt])
   @@index([subjectId, occurredAt])
+}
+
+/// Visites de la vitrine, mesurées par Kpoda (src/core/analytics/site-visit.ts) : ni cookie, ni IP, ni nom.
+model SiteVisit {
+  id         String   @id @default(cuid())
+  occurredAt DateTime @default(now())
+  path       String // une des pages de TRACKED_PATHS
+  source     String // whatsapp, facebook, google, direct, site… ou l'étiquette du lien (?utm_source=)
+  referrer   String? // nom de domaine du site précédent, seulement pour « site »
+  campaign   String? // ?utm_campaign=
+  device     String // mobile, tablet, desktop
+  country    String? // code à deux lettres
+  visitor    String // empreinte qui change chaque jour : compte les visiteurs d'un jour, ne suit personne
+
+  @@index([occurredAt])
 }
 
 model Feedback {

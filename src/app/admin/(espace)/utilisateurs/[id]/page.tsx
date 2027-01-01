@@ -38,6 +38,7 @@ import {
   setTesterAction,
   unblockAction,
 } from "@/server/actions/admin-customers";
+import { APP_PLATFORM_LABELS, type AppPlatform } from "@/lib/install";
 import { requestContext } from "@/server/auth/request";
 import { customerAdminDeps } from "@/server/staff/customers-deps";
 import { dataRequestDeps } from "@/server/staff/data-requests-deps";
@@ -125,6 +126,12 @@ export default async function Page({ params }: PageProps<"/admin/utilisateurs/[i
                 ]
                   .filter(Boolean)
                   .join(" + ") || "aucun canal",
+              ],
+              [
+                "Application",
+                record.appInstalledAt
+                  ? `installée le ${formatAdminDate(record.appInstalledAt)}${record.appPlatform ? ` (${APP_PLATFORM_LABELS[record.appPlatform as AppPlatform] ?? record.appPlatform})` : ""}${record.appOpenedAt ? `, dernière ouverture le ${formatAdminDate(record.appOpenedAt)}` : ""}`
+                  : "pas installée (ou jamais ouverte depuis l'icône)",
               ],
               ["Résumé mensuel", `le ${record.reminderDay} à ${record.reminderHour} h`],
               ["Commune", record.commune ?? "—"],
