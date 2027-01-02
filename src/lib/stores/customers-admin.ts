@@ -7,6 +7,17 @@ import "server-only";
 import type { CustomerAdminStore, CustomerRow } from "@/core/staff/customers";
 import type { Db } from "@/lib/db";
 
+/** Identifiants déchiffrés par l'extension ; illisibles (compte anonymisé…) : aucun. */
+function readIdentifiers(value: string): Record<string, string> {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed).filter((e): e is [string, string] => typeof e[1] === "string"));
+  } catch {
+    return {};
+  }
+}
+
 const OPEN_STATUSES = ["OPEN", "PARTIAL"] as const;
 
 type CustomerDb = Pick<Db, "user" | "follow" | "message" | "blockedIdentity" | "session">;
@@ -147,6 +158,7 @@ export function prismaCustomerAdminStore(db: CustomerDb): CustomerAdminStore {
                 select: {
                   id: true,
                   providerCode: true,
+                  identifiers: true,
                   status: true,
                   lastSyncedAt: true,
                   lastSyncStatus: true,
@@ -233,6 +245,7 @@ export function prismaCustomerAdminStore(db: CustomerDb): CustomerAdminStore {
           nextSyncAt: follow.serviceAccount.nextSyncAt,
           openDues: follow.serviceAccount.dues.length,
           openAmount: follow.serviceAccount.dues.reduce((sum, due) => sum + (due.balance ?? due.amount ?? 0), 0),
+          identifiers: readIdentifiers(follow.serviceAccount.identifiers),
           runs: follow.serviceAccount.syncRuns,
         })),
         contacts: contacts.map(({ services, personId, ...contact }) => ({

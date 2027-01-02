@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Suspense } from "react";
 import { BottomNav, TopNav } from "@/components/kpoda/app-nav";
 import { AppOpen } from "@/components/kpoda/app-open";
+import { InstallAnnouncement } from "@/components/kpoda/install-app";
 import { NotificationBell } from "@/components/kpoda/notification-bell";
 import { OpenRefresh } from "@/components/kpoda/open-refresh";
 import { PushUpkeep } from "@/components/kpoda/push-notices";
@@ -28,6 +29,7 @@ export const viewport: Viewport = { viewportFit: "cover" };
  * En haut, le message de l'équipe s'il y en a un (back-office, Réglages).
  * Au chargement, <OpenRefresh /> revérifie les factures qui datent de plus d'une heure, et <PushUpkeep />
  * les notifications de l'appareil, si elles y sont activées ; <AppOpen /> note une ouverture depuis l'icône.
+ * <InstallAnnouncement /> : l'invitation à installer lancée depuis le back-office, une fois par appareil.
  */
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
@@ -59,7 +61,8 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
 
 async function MemberGate({ children }: { children: ReactNode }) {
   await requireMember();
-  const notice = (await currentSettings())["site.notice"];
+  const settings = await currentSettings();
+  const notice = settings["site.notice"];
   return (
     <>
       {notice ? (
@@ -72,6 +75,7 @@ async function MemberGate({ children }: { children: ReactNode }) {
       <OpenRefresh />
       <PushUpkeep />
       <AppOpen />
+      <InstallAnnouncement launchedAt={settings["install.campaign"]} />
     </>
   );
 }

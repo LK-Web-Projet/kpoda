@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import manifest from "@/app/manifest";
-import { installMode, isPostponed } from "@/lib/install";
+import { installMode, IOS_GUIDE, isIosSafari, isPostponed, shouldAnnounce } from "@/lib/install";
 
 const ANDROID = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/143.0 Mobile Safari/537.36";
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile Safari/604.1";
@@ -55,5 +55,39 @@ describe("Service worker : rien de privé sur l'appareil", () => {
     expect(code.match(/cache\.(add|addAll|put)\(/g)).toEqual(["cache.add("]);
     expect(code).toContain('OFFLINE_PAGE = "/hors-ligne.html"');
     expect(readFileSync("public/hors-ligne.html", "utf8")).not.toMatch(/<script/);
+  });
+});
+
+describe("Invitation à installer lancée depuis le back-office", () => {
+  const LAUNCH = Date.UTC(2027, 0, 2, 10);
+
+  it("une fois par appareil : montrée si l'appareil ne l'a pas vue depuis le lancement", () => {
+    expect(shouldAnnounce(0, null)).toBe(false); // jamais lancée
+    expect(shouldAnnounce(LAUNCH, null)).toBe(true); // jamais vue sur cet appareil
+    expect(shouldAnnounce(LAUNCH, String(LAUNCH - 60_000))).toBe(true); // vue avant ce lancement
+    expect(shouldAnnounce(LAUNCH, String(LAUNCH + 60_000))).toBe(false); // déjà vue : plus jamais, jusqu'au prochain lancement
+    expect(shouldAnnounce(LAUNCH, "n'importe quoi")).toBe(true);
+    expect(shouldAnnounce(Number.NaN, null)).toBe(false);
+  });
+
+  it("iPhone : Safari, ou un autre navigateur (il faudra passer par Safari)", () => {
+    expect(isIosSafari(IPHONE)).toBe(true);
+    expect(isIosSafari("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 CriOS/143.0 Mobile/15E148 Safari/604.1")).toBe(false);
+    expect(isIosSafari("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 [FBAN/FBIOS;FBAV/500.0]")).toBe(false);
+  });
+
+  it("les captures du guide iPhone existent, en WebP, avec un texte de remplacement", () => {
+    const images = IOS_GUIDE.flatMap((step) => (step.image ? [step.image] : []));
+    expect(images.length).toBeGreaterThanOrEqual(4);
+    for (const image of images) {
+      const file = "public" + image.src;
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- chemins écrits dans le code (IOS_GUIDE)
+      expect(existsSync(file), file).toBe(true);
+      expect(image.alt.length).toBeGreaterThan(20);
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- idem
+      const bytes = readFileSync(file);
+      expect(bytes.subarray(0, 4).toString()).toBe("RIFF");
+      expect(bytes.subarray(8, 12).toString()).toBe("WEBP");
+    }
   });
 });

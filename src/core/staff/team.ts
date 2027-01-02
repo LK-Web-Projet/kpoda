@@ -308,6 +308,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   "user.view": "Fiche client consultée",
   "user.reveal_phone": "Numéro client affiché",
   "user.reveal_email": "Adresse client affichée",
+  "user.reveal_reference": "Référence de service affichée",
   "user.sync_forced": "Vérification forcée",
   "user.sessions_revoked": "Client déconnecté partout",
   "user.unblock": "Client débloqué",

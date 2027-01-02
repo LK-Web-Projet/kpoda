@@ -32,6 +32,7 @@ import {
   type RunStat,
   testReference,
   updateProvider,
+  setInstallCampaign,
   updateSetting,
 } from "@/core/ops";
 import type { HttpResult } from "@/core/providers";
@@ -246,6 +247,24 @@ describe("réglages système", () => {
     await expect(updateSetting(settingsDeps(), SUPPORT, { key: "site.notice", value: "Bonjour" }, CTX)).rejects.toThrow(ForbiddenError);
     await updateSetting(settingsDeps(), ADMIN, { key: "breaker.threshold", value: 30 }, CTX);
     expect(audit).toEqual([]);
+  });
+
+  it("invitation à installer : lancée et arrêtée par le super-administrateur seulement, journalisée ; jamais par updateSetting", async () => {
+    const SUPER: StaffActor = { id: "staff_super", role: "SUPER_ADMIN" };
+    const deps = () => ({ ...settingsDeps(), now: () => NOW });
+    await expect(setInstallCampaign(deps(), ADMIN, { launch: true }, CTX)).rejects.toThrow(ForbiddenError);
+    await expect(updateSetting(settingsDeps(), ADMIN, { key: "install.campaign", value: NOW.getTime() }, CTX)).rejects.toThrow(ValidationError);
+    expect(settings).toEqual({});
+
+    expect(await setInstallCampaign(deps(), SUPER, { launch: true }, CTX)).toEqual({ launchedAt: NOW.getTime() });
+    expect(parseSettings(settings)["install.campaign"]).toBe(NOW.getTime());
+    expect(audit.at(-1)).toMatchObject({ action: "setting.update", actorId: "staff_super", targetId: "install.campaign", metadata: { from: 0, to: NOW.getTime() } });
+
+    await setInstallCampaign(deps(), SUPER, { launch: false }, CTX);
+    expect(parseSettings(settings)["install.campaign"]).toBe(0);
+    const entries = audit.length;
+    await setInstallCampaign(deps(), SUPER, { launch: false }, CTX); // déjà arrêtée : rien à noter
+    expect(audit).toHaveLength(entries);
   });
 });
 

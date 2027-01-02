@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { Chip } from "@/components/kpoda/admin/customer-bits";
 import { formatAdminDateTime } from "@/components/kpoda/admin/format";
@@ -6,8 +7,9 @@ import { ReasonField } from "@/components/kpoda/admin/ops-bits";
 import { ActionForm, SubmitButton } from "@/components/kpoda/forms";
 import { Input } from "@/components/ui/input";
 import { getSettings, type SettingChange, type SettingKey } from "@/core/ops";
+import { can } from "@/core/security";
 import { isWhatsAppEnabled } from "@/lib/whatsapp-pause";
-import { updateSettingAction } from "@/server/actions/admin-ops";
+import { installCampaignAction, updateSettingAction } from "@/server/actions/admin-ops";
 import { settingsDeps } from "@/server/ops/deps";
 import { requireStaff } from "@/server/staff/session";
 
@@ -54,6 +56,7 @@ const SWITCHES: readonly SwitchSetting[] = [
 export default async function Page() {
   const { staff } = await requireStaff("settings.manage");
   const { values, changes } = await getSettings(settingsDeps(), { id: staff.id, role: staff.role });
+  const campaign = values["install.campaign"];
 
   return (
     <div className="flex flex-col gap-6">
@@ -90,6 +93,33 @@ export default async function Page() {
       >
         <ValueForm settingKey="site.notice" value={values["site.notice"]} label="Texte" maxLength={200} />
       </Setting>
+
+      {can(staff.role, "announcements.send") ? (
+        <Setting
+          title="Inviter à installer l'application"
+          help="Chaque client qui n'a pas encore installé Kpoda sur son appareil voit une fenêtre à sa prochaine ouverture : le bouton « Installer » (Android, ordinateur) ou les étapes en images (iPhone). Une seule fois par appareil ; il peut passer et continuer. Relancer plus tard la repropose à ceux qui ne l'ont toujours pas installée."
+          change={changes["install.campaign"]}
+          chip={campaign > 0 ? <Chip tone="ok">Lancée le {formatAdminDateTime(new Date(campaign))}</Chip> : <Chip tone="neutral">Pas lancée</Chip>}
+        >
+          <div className="flex flex-wrap gap-2">
+            <ActionForm action={installCampaignAction} hidden={{ launch: "true" }}>
+              <SubmitButton size="sm" className="self-start" pendingLabel="Lancement…">
+                {campaign > 0 ? "Relancer l'invitation" : "Lancer l'invitation"}
+              </SubmitButton>
+            </ActionForm>
+            {campaign > 0 ? (
+              <ActionForm action={installCampaignAction} hidden={{ launch: "false" }}>
+                <SubmitButton size="sm" variant="outline" className="self-start" pendingLabel="Arrêt…">
+                  Arrêter
+                </SubmitButton>
+              </ActionForm>
+            ) : null}
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Qui l&apos;a installée : <Link href="/admin/visites" className="font-semibold text-primary underline-offset-4 hover:underline">Visites → Application installée</Link>.
+          </p>
+        </Setting>
+      ) : null}
 
       <Setting
         title="Disjoncteur des messages « réglée »"

@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils";
 import {
   forceSyncAction,
   revealContactAction,
+  revealReferenceAction,
   revokeSessionsAction,
   setSuspendedAction,
   setTesterAction,
@@ -209,6 +210,44 @@ export default async function Page({ params }: PageProps<"/admin/utilisateurs/[i
                       {service.nextSyncAt ? formatAdminDateTime(service.nextSyncAt) : "—"}
                     </p>
                   ) : null}
+                  {service.references.length > 0 ? (
+                    <div className="flex flex-col gap-2">
+                      <p className="flex flex-wrap gap-x-4 gap-y-1 text-[0.9375rem]">
+                        {service.references.map((reference) => (
+                          <span key={reference.label}>
+                            <span className="text-muted-foreground">{reference.label}</span>{" "}
+                            <span className="font-mono font-semibold tabular-nums">{reference.masked}</span>
+                          </span>
+                        ))}
+                      </p>
+                      {service.lastSyncStatus === "invalid" ? (
+                        <p className="text-sm text-late">
+                          {service.providerLabel} ne reconnaît pas cette référence. Affichez-la en entier et comparez-la avec la facture (ou la box) du client : un chiffre en trop, en moins ou inversé suffit.
+                        </p>
+                      ) : null}
+                      {allowed.reveal && !deleted ? (
+                        <details>
+                          <summary className="cursor-pointer text-sm font-semibold text-primary">Afficher la référence en entier (motif obligatoire)</summary>
+                          <ActionForm action={revealReferenceAction} hidden={{ ...hidden, followId: service.followId }} className="mt-2">
+                            <div className="flex flex-wrap gap-2">
+                              <Input
+                                name="reason"
+                                required
+                                minLength={5}
+                                maxLength={500}
+                                placeholder="Motif (conservé dans le journal)"
+                                aria-label={`Motif : afficher la référence ${service.providerLabel}`}
+                                className="h-10 max-w-sm flex-1"
+                              />
+                              <SubmitButton size="sm" variant="secondary" pendingLabel="…">
+                                Afficher
+                              </SubmitButton>
+                            </div>
+                          </ActionForm>
+                        </details>
+                      ) : null}
+                    </div>
+                  ) : null}
                   {service.runs.length > 0 ? (
                     <details>
                       <summary className="cursor-pointer text-sm font-semibold text-primary">Dernières vérifications</summary>
@@ -228,7 +267,7 @@ export default async function Page({ params }: PageProps<"/admin/utilisateurs/[i
                   ) : null}
                   {allowed.assist && service.automatic && record.status !== "deleted" ? (
                     <ActionForm action={forceSyncAction} hidden={{ ...hidden, followId: service.followId }}>
-                      <SubmitButton size="sm" variant="secondary" className="self-start" pendingLabel="Vérification…">
+                      <SubmitButton size="sm" variant="secondary" className="h-auto min-h-8 max-w-full self-start py-1.5 text-left whitespace-normal" pendingLabel="Vérification…">
                         Vérifier maintenant chez {service.providerLabel}
                       </SubmitButton>
                     </ActionForm>

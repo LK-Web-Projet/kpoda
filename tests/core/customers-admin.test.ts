@@ -11,7 +11,9 @@ import {
   type CustomerRow,
   forceCustomerSync,
   getCustomerRecord,
+  maskReference,
   revealCustomerContact,
+  revealServiceReference,
   revokeCustomerSessions,
   searchCustomers,
   listAllCustomers,
@@ -88,6 +90,8 @@ let audit: AuditEntry[];
 let services: ServiceDeps;
 let deps: CustomerAdminDeps;
 let next: HttpResult;
+/** Services renvoyés par la fiche (faux stockage). */
+let recordServices: CustomerRow["services"][number][];
 
 function fakeStore(): CustomerAdminStore {
   return {
@@ -138,7 +142,7 @@ function fakeStore(): CustomerAdminStore {
         ...u,
         authMethods: ["whatsapp"],
         consents: [],
-        services: [],
+        services: recordServices,
         sharesReceived: [],
         notifications: [],
         messages: [],
@@ -173,6 +177,7 @@ beforeEach(() => {
   now = new Date("2026-12-11T09:00:00Z");
   users = new Map([["user_awa", fakeUser("user_awa")]]);
   follows = new Map();
+  recordServices = [];
   blocks = new Set();
   audit = [];
   next = sonebOk();
@@ -279,6 +284,31 @@ describe("dépannage", () => {
     await forceCustomerSync(deps, SUPPORT, { userId: "user_awa", followId: added.followId }, CTX);
     await forceCustomerSync(deps, SUPPORT, { userId: "user_awa", followId: added.followId }, CTX);
     await expect(forceCustomerSync(deps, SUPPORT, { userId: "user_awa", followId: added.followId }, CTX)).rejects.toBeInstanceOf(RateLimitedError);
+  });
+
+  it("référence d'un service : masquée sur la fiche, en entier avec un motif, journalisée ; jamais celle d'un autre client", async () => {
+    expect(maskReference(REF)).toBe("••••••••••12AB");
+    expect(maskReference("ABC")).toBe("••••");
+    expect(maskReference("1234567890123456789012")).toBe("••••••••••9012");
+
+    const added = await addService(services, { userId: "user_awa", providerCode: "SONEB", fields: { reference: REF }, label: null, via: "web" });
+    recordServices = [
+      { followId: added.followId, label: null, role: "owner", sharedBy: null, muted: false, createdAt: now, accountId: "a1", providerCode: "SONEB", accountStatus: "ACTIVE", lastSyncedAt: null, lastSyncStatus: "invalid", nextSyncAt: null, openDues: 0, openAmount: 0, identifiers: { reference: REF }, runs: [] },
+      { followId: "f-loyer", label: "Loyer", role: "owner", sharedBy: null, muted: false, createdAt: now, accountId: "a2", providerCode: "MANUAL", accountStatus: "ACTIVE", lastSyncedAt: null, lastSyncStatus: null, nextSyncAt: null, openDues: 0, openAmount: 0, identifiers: { name: "Loyer" }, runs: [] },
+    ];
+    const record = await getCustomerRecord(deps, SUPPORT, { userId: "user_awa" }, CTX);
+    expect(record.services.map((s) => s.references)).toEqual([[{ label: expect.any(String), masked: "••••••••••12AB" }], []]);
+    expect(JSON.stringify(record)).not.toContain(REF);
+
+    await expect(revealServiceReference(deps, SUPPORT, { userId: "user_awa", followId: added.followId, reason: "" }, CTX)).rejects.toBeInstanceOf(ValidationError);
+    const shown = await revealServiceReference(deps, SUPPORT, { userId: "user_awa", followId: added.followId, reason: "Vérification refusée, client au téléphone" }, CTX);
+    expect(shown.map((r) => r.value)).toEqual([REF]);
+    expect(audit.at(-1)).toMatchObject({ action: "user.reveal_reference", targetId: "user_awa", reason: "Vérification refusée, client au téléphone", metadata: { provider: "SONEB" } });
+    expect(JSON.stringify(audit.at(-1))).not.toContain(REF);
+
+    await expect(revealServiceReference(deps, ANALYST, { userId: "user_awa", followId: added.followId, reason: "Curiosité" }, CTX)).rejects.toBeInstanceOf(ForbiddenError);
+    const other = await addService(services, { userId: "autre", providerCode: "SONEB", fields: { reference: "987654321098CD" }, label: null, via: "web" });
+    await expect(revealServiceReference(deps, SUPPORT, { userId: "user_awa", followId: other.followId, reason: "Mauvais client" }, CTX)).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it("vérification forcée : le service d'un autre client est introuvable", async () => {

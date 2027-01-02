@@ -20,6 +20,8 @@ const define = <S extends z.ZodType>(definition: {
   readonly fallback: z.output<S>;
   /** Cette valeur arrête quelque chose pour les clients : motif obligatoire. */
   readonly needsReason?: (value: z.output<S>) => boolean;
+  /** Se change seulement par son propre cas d'usage (et sa propre permission), jamais par updateSetting. */
+  readonly internal?: true;
 }) => definition;
 
 export const SETTINGS = {
@@ -37,6 +39,11 @@ export const SETTINGS = {
   "breaker.min_accounts": define({ schema: integer(3, 1000), fallback: 10 }),
   /** Prix d'un modèle WhatsApp en FCFA, pour l'estimation du coût ; 0 = non renseigné. */
   "whatsapp.template_price": define({ schema: integer(0, 1000), fallback: 0 }),
+  /**
+   * Invitation à installer l'application : date du lancement (millisecondes), 0 = aucune.
+   * Chaque appareil où Kpoda n'est pas installée la voit une fois, à la première ouverture qui suit.
+   */
+  "install.campaign": define({ schema: z.number().int().min(0), fallback: 0, internal: true }),
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS;
@@ -88,7 +95,8 @@ export async function updateSetting(
 ): Promise<void> {
   assertCan(actor, "settings.manage");
   if (!isSettingKey(input.key)) throw new ValidationError("Réglage inconnu.");
-  const definition = SETTINGS[input.key] as { schema: z.ZodType; needsReason?: (value: never) => boolean };
+  const definition = SETTINGS[input.key] as { schema: z.ZodType; needsReason?: (value: never) => boolean; internal?: true };
+  if (definition.internal) throw new ValidationError("Réglage inconnu.");
   const parsed = definition.schema.safeParse(input.value);
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? "Valeur invalide.", "value");
   const reason = definition.needsReason?.(parsed.data as never) ? parseReason(input.reason) : (input.reason?.trim() || null);
@@ -106,4 +114,32 @@ export async function updateSetting(
     ipHash: context.ipHash,
     metadata: { from: before, to: parsed.data },
   });
+}
+
+/**
+ * Lancer (ou arrêter) l'invitation à installer l'application : une annonce à tous les clients,
+ * donc réservée comme les annonces (announcements.send, super-administrateur). Journalisée.
+ */
+export async function setInstallCampaign(
+  deps: SettingsDeps & { readonly now?: () => Date },
+  actor: StaffActor,
+  input: { launch: boolean },
+  context: Pick<StaffRequestContext, "ipHash">,
+): Promise<{ launchedAt: number }> {
+  assertCan(actor, "announcements.send");
+  const before = parseSettings(await deps.settings.values())["install.campaign"];
+  const launchedAt = input.launch ? (deps.now?.() ?? new Date()).getTime() : 0;
+  if (!input.launch && before === 0) return { launchedAt: 0 };
+  await deps.settings.save("install.campaign", launchedAt, actor.id);
+  await recordAudit(deps.audit, {
+    action: "setting.update",
+    actorType: "staff",
+    actorId: actor.id,
+    targetType: "setting",
+    targetId: "install.campaign",
+    reason: null,
+    ipHash: context.ipHash,
+    metadata: { from: before, to: launchedAt },
+  });
+  return { launchedAt };
 }

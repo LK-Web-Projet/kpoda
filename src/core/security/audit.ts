@@ -14,6 +14,7 @@ export const AUDIT_ACTIONS = {
   "user.view": { actor: "staff", reasonRequired: false },
   "user.reveal_phone": { actor: "staff", reasonRequired: true },
   "user.reveal_email": { actor: "staff", reasonRequired: true },
+  "user.reveal_reference": { actor: "staff", reasonRequired: true },
   "user.sync_forced": { actor: "staff", reasonRequired: false },
   "user.sessions_revoked": { actor: "staff", reasonRequired: true },
   "user.unblock": { actor: "staff", reasonRequired: true },
