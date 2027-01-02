@@ -39,7 +39,7 @@
 
 ### 2027-01-02 · Installer Kpoda : fin d'inscription, invitation lancée depuis le back-office, guide iPhone en images
 **Type** : Fonctionnalité · Design
-**Commit** : non commité
+**Commit** : `ddaf402` – add: Installer Kpoda : fin d'inscription, invitation lancée du back-office, guide iPhone en images
 
 **Quoi** :
 - **Fin de l'inscription** : après « Terminer », nouvelle page `/bienvenue/installer`, « Gardez Kpoda sous la main ». Elle montre selon l'appareil :
