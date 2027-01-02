@@ -9,6 +9,7 @@ import { revalidatePath } from "next/cache";
 import {
   forceCustomerSync,
   revealCustomerContact,
+  revealServiceReference,
   revokeCustomerSessions,
   setCustomerSuspended,
   setCustomerTester,
@@ -33,6 +34,20 @@ export async function revealContactAction(_prev: ActionState, formData: FormData
     return { ok: field === "phone" ? formatPhoneInternational(value as E164) : value };
   } catch (error) {
     return toActionState(error, "fiche client : affichage");
+  }
+}
+
+/** La référence d'un service en entier (compteur, abonné) : renvoyée une fois, jamais gardée dans la page. */
+export async function revealReferenceAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const userId = idFrom(formData, "userId");
+  const followId = idFrom(formData, "followId");
+  if (!userId || !followId) return { error: "Service introuvable." };
+  try {
+    const { actor, context } = await staffActor("users.reveal");
+    const references = await revealServiceReference(customerAdminDeps(), actor, { userId, followId, reason: text(formData, "reason", 500) ?? "" }, context);
+    return { ok: references.map(({ label, value }) => `${label} : ${value}`).join(" · ") };
+  } catch (error) {
+    return toActionState(error, "fiche client : référence");
   }
 }
 

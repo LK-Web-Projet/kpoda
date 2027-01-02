@@ -85,7 +85,9 @@ export type CustomerRow = {
     nextSyncAt: Date | null;
     openDues: number;
     openAmount: number;
-    runs: ReadonlyArray<{ trigger: string; status: string; startedAt: Date; durationMs: number | null; duesCount: number | null; error: string | null }>;
+    /** Identifiants du compte (déchiffrés) : référence, numéro d'abonné… Jamais transmis tels quels à la page. */
+    identifiers: Readonly<Record<string, string>>;
+    runs:ReadonlyArray<{ trigger: string; status: string; startedAt: Date; durationMs: number | null; duesCount: number | null; error: string | null }>;
   }>;
   readonly contacts: ReadonlyArray<{ id: string; channel: string; address: string; label: string | null; status: string; createdAt: Date; allServices: boolean; serviceCount: number; appAccess: boolean; /** Réponse de ce proche au partage. */ share: string | null }>;
   /** Partages reçus d'autres clients (étape 9 bis), avec la réponse donnée. */
@@ -399,7 +401,14 @@ export type CustomerRecord = Omit<CustomerRow, "phone" | "email" | "phoneHash" |
   readonly status: CustomerHit["status"];
   readonly maskedPhone: string | null;
   readonly maskedEmail: string | null;
-  readonly services: ReadonlyArray<CustomerRow["services"][number] & { providerLabel: string; automatic: boolean }>;
+  readonly services: ReadonlyArray<
+    Omit<CustomerRow["services"][number], "identifiers"> & {
+      providerLabel: string;
+      automatic: boolean;
+      /** Référence masquée (4 derniers caractères), pour les services vérifiés chez le fournisseur. */
+      references: ReadonlyArray<{ label: string; masked: string }>;
+    }
+  >;
   readonly contacts: ReadonlyArray<Omit<CustomerRow["contacts"][number], "address"> & { maskedAddress: string }>;
 };
 
@@ -435,9 +444,15 @@ export async function getCustomerRecord(
     status: statusOf({ status, deletedAt: row.deletedAt }),
     maskedPhone: phone ? maskPhone(phone) : null,
     maskedEmail: email ? maskEmail(email) : null,
-    services: services.map((service) => {
+    services: services.map(({ identifiers, ...service }) => {
       const provider = deps.providers.find((p) => p.code === service.providerCode);
-      return { ...service, providerLabel: provider?.label ?? service.providerCode, automatic: provider ? isAutomatic(provider) : false };
+      const automatic = provider ? isAutomatic(provider) : false;
+      return {
+        ...service,
+        providerLabel: provider?.label ?? service.providerCode,
+        automatic,
+        references: provider && automatic ? referencesOf(provider, identifiers).map(({ label, value }) => ({ label, masked: maskReference(value) })) : [],
+      };
     }),
     contacts: contacts.map(({ address, ...contact }) => ({ ...contact, maskedAddress: maskAddress(contact.channel, address) })),
   };
@@ -468,6 +483,53 @@ export async function revealCustomerContact(
     ipHash: context.ipHash,
   });
   return value;
+}
+
+// ─── Référence d'un service (compteur, abonné…) ───
+
+/** « ••••••••••12AB » : les 4 derniers caractères suffisent pour que le client reconnaisse sa référence. */
+export function maskReference(value: string): string {
+  const clean = value.trim();
+  if (clean.length <= 4) return "••••";
+  return `${"•".repeat(Math.min(clean.length - 4, 10))}${clean.slice(-4)}`;
+}
+
+/** Champs de référence d'un fournisseur automatique, dans l'ordre du formulaire, avec leur valeur. */
+function referencesOf(provider: ProviderDefinition, identifiers: Readonly<Record<string, string>>): Array<{ label: string; value: string }> {
+  return provider.fields.flatMap((field) => {
+    const value = identifiers[field.key];
+    return value ? [{ label: field.label, value }] : [];
+  });
+}
+
+/**
+ * Référence en entier, pour aider un client dont la vérification ne passe pas (faute de frappe, mauvais numéro…).
+ * Même règle que le numéro : permission users.reveal, motif obligatoire, limite par heure, trace au journal.
+ * Seulement pour un service vérifié chez le fournisseur (un service manuel n'a pas de référence).
+ */
+export async function revealServiceReference(
+  deps: CustomerAdminDeps,
+  actor: StaffActor,
+  input: { userId: string; followId: string; reason: string },
+  context: Pick<StaffRequestContext, "ipHash">,
+): Promise<ReadonlyArray<{ label: string; value: string }>> {
+  assertCan(actor, "users.reveal");
+  const reason = parseReason(input.reason);
+  await enforce(deps.rateLimits, [["staffRevealPerStaffHour", actor.id]], nowOf(deps));
+  const { account, provider } = await requireReadableFollow(deps.services, input.userId, input.followId);
+  const references = isAutomatic(provider) ? referencesOf(provider, account.identifiers) : [];
+  if (references.length === 0) throw new NotFoundError(`référence du service ${input.followId}`);
+  await recordAudit(deps.audit, {
+    action: "user.reveal_reference",
+    actorType: "staff",
+    actorId: actor.id,
+    targetType: "user",
+    targetId: input.userId,
+    reason,
+    ipHash: context.ipHash,
+    metadata: { provider: provider.code },
+  });
+  return references;
 }
 
 // ─── Dépannage ───
