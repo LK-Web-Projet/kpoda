@@ -45,6 +45,9 @@ Matrice détaillée des permissions : `src/core/security/permissions.ts`, testé
 
 ### 3.2 Utilisateurs
 - Recherche par numéro (via son empreinte HMAC), nom ou identifiant.
+- **Tous les clients** (2027-01-02) : liste complète, 50 comptes par page, les plus récents d'abord, affichée en liste ou en cartes (`?vue=cartes`, aussi pour les autres filtres).
+  - Réservée au `SUPER_ADMIN` (`users.list`) : c'est un fichier client. Les autres rôles gardent la recherche.
+  - Numéro et adresse masqués comme ailleurs ; chaque page consultée est journalisée (`user.search`, `list: "all"`).
 - **Fiche client** :
   - profil et consentements ;
   - services suivis et état des synchronisations ;

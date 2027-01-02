@@ -5,6 +5,7 @@ import type { HttpResult } from "@/core/providers";
 import { findProvider, providers } from "@/core/providers/registry";
 import { type AuditEntry, createMemoryRateLimitStore } from "@/core/security";
 import {
+  CUSTOMER_PAGE_SIZE,
   type CustomerAdminDeps,
   type CustomerAdminStore,
   type CustomerRow,
@@ -13,6 +14,7 @@ import {
   revealCustomerContact,
   revokeCustomerSessions,
   searchCustomers,
+  listAllCustomers,
   listAppUsers,
   listTesterMembers,
   setCustomerSuspended,
@@ -114,6 +116,16 @@ function fakeStore(): CustomerAdminStore {
     },
     async findIdsWithApp() {
       return [...users.values()].filter((u) => u.appInstalledAt).map((u) => u.id);
+    },
+    async pageOfIds(offset, limit) {
+      return [...users.values()]
+        .filter((u) => !u.deletedAt)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .slice(offset, offset + limit)
+        .map((u) => u.id);
+    },
+    async countCustomers() {
+      return [...users.values()].filter((u) => !u.deletedAt).length;
     },
     async setTester(userId, tester, at) {
       const u = users.get(userId);
@@ -352,6 +364,32 @@ describe("dépannage", () => {
     expect(list[0]!.maskedPhone).not.toContain("0197000081");
     expect(audit.at(-1)).toMatchObject({ action: "user.search", metadata: { list: "app_installed", results: 3 } });
     await expect(listAppUsers(deps, ANALYST, CTX)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("tous les clients : super-administrateur seulement, page par page, masqués, journalisés", async () => {
+    users.clear();
+    for (let i = 0; i < CUSTOMER_PAGE_SIZE + 3; i++) {
+      const id = `user_${String(i).padStart(3, "0")}`;
+      users.set(id, fakeUser(id, { createdAt: new Date(Date.UTC(2026, 11, 1, 0, i)) }));
+    }
+    users.set("user_sup", fakeUser("user_sup", { createdAt: new Date("2026-12-31T09:00:00Z"), deletedAt: new Date() }));
+    const SUPER: StaffActor = { id: "staff_super", role: "SUPER_ADMIN" };
+
+    const first = await listAllCustomers(deps, SUPER, { page: 1 }, CTX);
+    expect(first).toMatchObject({ total: CUSTOMER_PAGE_SIZE + 3, page: 1, pages: 2 });
+    expect(first.hits).toHaveLength(CUSTOMER_PAGE_SIZE);
+    expect(first.hits[0]!.id).toBe(`user_${String(CUSTOMER_PAGE_SIZE + 2).padStart(3, "0")}`); // le plus récent d'abord, le compte supprimé absent
+    expect(first.hits[0]!.maskedEmail).not.toContain("awa.test");
+    expect(first.hits[0]!.maskedPhone).not.toContain("0197000081");
+    expect(audit.at(-1)).toMatchObject({ action: "user.search", actorId: "staff_super", metadata: { list: "all", page: 1, results: CUSTOMER_PAGE_SIZE } });
+
+    // Une page hors limites ramène à la dernière, ou à la première.
+    expect((await listAllCustomers(deps, SUPER, { page: 9 }, CTX)).hits.map((h) => h.id)).toEqual(["user_002", "user_001", "user_000"]);
+    expect((await listAllCustomers(deps, SUPER, { page: Number.NaN }, CTX)).page).toBe(1);
+
+    for (const actor of [ADMIN, SUPPORT, ANALYST]) {
+      await expect(listAllCustomers(deps, actor, { page: 1 }, CTX)).rejects.toBeInstanceOf(ForbiddenError);
+    }
   });
 
   it("débloquer : lève les blocages du numéro et de l'adresse du client seulement", async () => {

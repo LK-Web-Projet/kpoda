@@ -103,8 +103,8 @@ describe("permissions de l'équipe (moindre privilège)", () => {
     expect(allowed("SUPER_ADMIN")).toEqual(ALL_PERMISSIONS);
   });
 
-  it("seul le super-administrateur gère l'équipe, envoie des annonces et exporte en masse", () => {
-    for (const perm of ["team.manage", "announcements.send", "data.bulk_export"] as Permission[]) {
+  it("seul le super-administrateur gère l'équipe, envoie des annonces, exporte en masse et parcourt tous les clients", () => {
+    for (const perm of ["team.manage", "announcements.send", "data.bulk_export", "users.list"] as Permission[]) {
       expect(STAFF_ROLES.filter((role) => can(role, perm))).toEqual(["SUPER_ADMIN"]);
     }
   });
@@ -115,6 +115,7 @@ describe("permissions de l'équipe (moindre privilège)", () => {
     expect(can("SUPPORT", "users.reveal")).toBe(true);
     expect(can("SUPPORT", "users.suspend")).toBe(false);
     expect(can("SUPPORT", "users.tester")).toBe(false);
+    expect(can("SUPPORT", "users.list")).toBe(false);
     expect(can("SUPPORT", "audit.read")).toBe(false);
     expect(can("SUPPORT", "settings.manage")).toBe(false);
     expect(can("SUPPORT", "analytics.read")).toBe(false);

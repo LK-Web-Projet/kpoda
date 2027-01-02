@@ -77,6 +77,19 @@ export function prismaCustomerAdminStore(db: CustomerDb): CustomerAdminStore {
       });
       return rows.map((r) => r.id);
     },
+    async pageOfIds(offset, limit) {
+      const rows = await db.user.findMany({
+        where: { deletedAt: null },
+        select: { id: true },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: offset,
+        take: limit,
+      });
+      return rows.map((r) => r.id);
+    },
+    countCustomers() {
+      return db.user.count({ where: { deletedAt: null } });
+    },
     async setTester(userId, tester, now) {
       if (!tester) {
         await db.user.update({ where: { id: userId }, data: { role: "user" } });

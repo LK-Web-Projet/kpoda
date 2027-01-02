@@ -109,6 +109,10 @@ export interface CustomerAdminStore {
   findIdsByTester(kind: TesterKind, limit: number): Promise<string[]>;
   /** Comptes qui ont ouvert l'application installée, les plus récentes ouvertures d'abord. */
   findIdsWithApp(limit: number): Promise<string[]>;
+  /** Une page de tous les comptes non supprimés, les plus récents d'abord. */
+  pageOfIds(offset: number, limit: number): Promise<string[]>;
+  /** Nombre de comptes non supprimés. */
+  countCustomers(): Promise<number>;
   /** true : membre testeur (testerSince posé la première fois seulement) ; false : client (testerSince gardé). */
   setTester(userId: string, tester: boolean, now: Date): Promise<void>;
   /** Fiche complète ; les listes sont limitées aux éléments récents. Null si le compte n'existe pas. */
@@ -288,6 +292,49 @@ export async function listAppUsers(
     .filter((row) => row.appInstalledAt !== null && !row.deletedAt)
     .sort((a, b) => (b.appInstalledAt?.getTime() ?? 0) - (a.appInstalledAt?.getTime() ?? 0))
     .map(toHit);
+}
+
+// ─── Tous les clients ───
+
+export const CUSTOMER_PAGE_SIZE = 50;
+
+export type CustomerPage = {
+  readonly hits: readonly CustomerHit[];
+  /** Comptes non supprimés, toutes pages confondues. */
+  readonly total: number;
+  readonly page: number;
+  readonly pages: number;
+};
+
+/**
+ * Liste complète des clients, page par page, les plus récents d'abord (super-administrateur seulement).
+ * Numéro et adresse restent masqués ; chaque page consultée est journalisée comme une recherche.
+ */
+export async function listAllCustomers(
+  deps: CustomerAdminDeps,
+  actor: StaffActor,
+  input: { page: number },
+  context: Pick<StaffRequestContext, "ipHash">,
+): Promise<CustomerPage> {
+  assertCan(actor, "users.list");
+  const total = await deps.customers.countCustomers();
+  const pages = Math.max(1, Math.ceil(total / CUSTOMER_PAGE_SIZE));
+  const page = Math.min(pages, Math.max(1, Number.isFinite(input.page) ? Math.floor(input.page) : 1));
+  const ids = total > 0 ? await deps.customers.pageOfIds((page - 1) * CUSTOMER_PAGE_SIZE, CUSTOMER_PAGE_SIZE) : [];
+  const rows = ids.length > 0 ? await deps.customers.hits(ids) : [];
+  await recordAudit(deps.audit, {
+    action: "user.search",
+    actorType: "staff",
+    actorId: actor.id,
+    ipHash: context.ipHash,
+    metadata: { list: "all", page, results: rows.length },
+  });
+  return {
+    hits: rows.filter((row) => !row.deletedAt).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).map(toHit),
+    total,
+    page,
+    pages,
+  };
 }
 
 // ─── Membres testeurs ───

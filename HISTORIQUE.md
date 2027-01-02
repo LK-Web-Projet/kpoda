@@ -37,6 +37,47 @@
 
 ## Journal
 
+### 2027-01-02 · Tous les clients, en liste ou en cartes (super-administrateur)
+**Type** : Fonctionnalité · Sécurité
+**Commit** : non commité
+
+**Quoi** :
+- Page Clients du back-office : nouveau filtre « Tous les clients ». Il montre tous les comptes non supprimés, 50 par page, les plus récents d'abord, avec « Précédente / Suivante ».
+- Choix « Liste / Cartes » au-dessus des résultats (`?vue=cartes`). Il vaut aussi pour la recherche et les autres filtres, et il est gardé d'un filtre ou d'une page à l'autre.
+- Cartes : initiale, prénom, date d'inscription, pastilles (actif, suspendu, membre testeur, application), numéro et adresse masqués, nombre de services.
+- Nouvelle permission `users.list`, réservée au `SUPER_ADMIN` (`src/core/security/permissions.ts`).
+- Nouveau cas d'usage `listAllCustomers` (`src/core/staff/customers.ts`).
+- Stockage : `pageOfIds` et `countCustomers` (`src/lib/stores/customers-admin.ts`).
+- Fichiers touchés : `src/app/admin/(espace)/utilisateurs/page.tsx`, tests `customers-admin` et `staff`, `documentation/back-office.md` (3.2).
+
+**Pourquoi** : demande du fondateur, qui veut voir la liste de tous ses clients sans chercher un par un. Les adresses email restent à moitié masquées, comme ailleurs.
+
+**Choix de sécurité** :
+- La liste complète est un fichier client. Elle est donc réservée au super-administrateur. Administrateur et service client gardent la recherche.
+- Le bouton n'apparaît pas pour eux. S'ils tapent `?filtre=tous`, ils retombent sur la recherche, et le cas d'usage refuse de toute façon (ForbiddenError).
+- Numéro et adresse masqués par `maskPhone` / `maskEmail`. Voir en entier passe toujours par la fiche, avec un motif.
+- Chaque page consultée est inscrite au journal (`user.search`, `list: "all"`, numéro de page, nombre de résultats).
+- Aucune migration : la base ne change pas.
+
+**Vérifié** :
+- Types, lint, tests complets : 644 sur 644, dont un nouveau test pour la liste complète (pages, masquage, journal, refus pour ADMIN / SUPPORT / ANALYST).
+- Base jetable, 66 comptes fictifs, dans Chrome :
+  - liste et cartes en 1280 px ;
+  - page 2 en sombre ;
+  - cartes et liste en 390 px, en clair et en sombre ;
+  - recherche affichée en cartes.
+  - Aucun débordement, aucune adresse complète visible, 3 lignes au journal pour 3 pages vues.
+- Avec un compte ADMIN : ni bouton ni liste, seulement la recherche.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Remplacements par script refusés (« absent ») | Fichiers en fins de ligne Windows (CRLF) | Passé par l'outil d'édition |
+| Test : `expected 'user_052'` | Identifiant attendu écrit sans les zéros devant, dans le test | Test corrigé (`padStart`) ; le code était bon |
+| Script Chrome : `ready is not defined` puis `shot is not defined` | Script d'essai recopié sans ces deux lignes | Lignes rajoutées |
+
+**Reste à faire / points d'attention** : au-delà de quelques milliers de comptes, prévoir un tri ou un filtre (commune, date d'inscription) plutôt que de tourner les pages.
+
 ### 2027-01-01 · Visites du site et application installée, dans le back-office
 **Type** : Fonctionnalité · Données
 **Commit** : `1cc1772` – add: Visites du site et application installée dans le back-office

@@ -35,6 +35,8 @@ export const PERMISSIONS = {
   "dashboard.view": ALL,
   /** Rechercher une personne, ouvrir sa fiche (numéro masqué). */
   "users.read": OPS_AND_SUPPORT,
+  /** Parcourir la liste complète des clients (masquée, page par page) : un fichier client, donc réservé. */
+  "users.list": ["SUPER_ADMIN"],
   /** Afficher un numéro ou une adresse en entier : motif obligatoire, tracé. */
   "users.reveal": OPS_AND_SUPPORT,
   /** Dépannage : forcer une vérification, déconnecter les sessions, débloquer. */
