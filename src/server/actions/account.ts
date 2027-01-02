@@ -222,7 +222,8 @@ export async function completeOnboardingAction(_prev: ActionState, formData: For
   } catch (error) {
     return toActionState(error, "fin de l'inscription");
   }
-  redirect("/accueil?bienvenue=1");
+  // Dernière page de l'inscription : installer Kpoda sur l'appareil (facultatif), puis l'accueil.
+  redirect("/bienvenue/installer");
 }
 
 // ───────────────────────────── Nous contacter ─────────────────────────────

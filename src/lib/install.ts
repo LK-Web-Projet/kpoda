@@ -39,6 +39,68 @@ export function isPostponed(stored: string | null, now: number): boolean {
   return stored !== null && Number.isFinite(at) && now >= at && now - at < LATER_MS;
 }
 
+// ─── Invitation à installer (lancée depuis le back-office, et à la fin de l'inscription) ───
+
+/** Dernière fois que cet appareil a vu l'invitation (millisecondes). */
+export const INSTALL_SEEN_KEY = "kpoda-installer-vu";
+
+/** Une invitation lancée après le dernier passage de cet appareil : on la montre, une fois. */
+export function shouldAnnounce(launchedAt: number, seen: string | null): boolean {
+  if (!Number.isFinite(launchedAt) || launchedAt <= 0) return false;
+  const at = Number(seen);
+  return seen === null || !Number.isFinite(at) || at < launchedAt;
+}
+
+/**
+ * iPhone : seul Safari sait mettre Kpoda sur l'écran d'accueil à coup sûr. Chrome, Firefox, et les
+ * navigateurs intégrés (Facebook, Instagram…) se reconnaissent à leur nom dans l'agent utilisateur.
+ */
+export function isIosSafari(userAgent: string): boolean {
+  return !/CriOS|FxiOS|EdgiOS|OPiOS|FBAN|FBAV|Instagram|Line\/|GSA\/|Snapchat/.test(userAgent);
+}
+
+export type GuideStep = {
+  readonly text: string;
+  /** Mot à repérer à l'écran, en gras. */
+  readonly strong?: string;
+  readonly after?: string;
+  /** Capture d'un vrai iPhone (public/aide/installer), l'endroit à toucher encadré en rouge. */
+  readonly image?: { readonly src: string; readonly width: number; readonly height: number; readonly alt: string };
+};
+
+/** iPhone, Safari (iOS 26) : du menu de la barre du bas à l'icône sur l'écran d'accueil. */
+export const IOS_GUIDE: readonly GuideStep[] = [
+  {
+    text: "En bas de l'écran, touchez le bouton",
+    strong: "≡",
+    after: ", à gauche de l'adresse.",
+    image: { src: "/aide/installer/iphone-1-menu.webp", width: 709, height: 190, alt: "Barre du bas de Safari : le bouton à trois traits, à gauche de l'adresse, est encadré en rouge." },
+  },
+  {
+    text: "Touchez",
+    strong: "Partager",
+    after: ".",
+    image: { src: "/aide/installer/iphone-2-partager.webp", width: 720, height: 452, alt: "Menu de Safari : la ligne « Partager » est encadrée en rouge." },
+  },
+  {
+    text: "Touchez",
+    strong: "En voir plus",
+    after: ".",
+    image: { src: "/aide/installer/iphone-3-voir-plus.webp", width: 720, height: 775, alt: "Fenêtre de partage : le bouton « En voir plus » est encadré en rouge." },
+  },
+  {
+    text: "Choisissez",
+    strong: "Sur l'écran d'accueil",
+    after: ".",
+    image: { src: "/aide/installer/iphone-4-ecran-accueil.webp", width: 720, height: 511, alt: "Liste des actions : la ligne « Sur l'écran d'accueil » est encadrée en rouge." },
+  },
+  { text: "Touchez", strong: "Ajouter", after: ", en haut à droite." },
+  {
+    text: "C'est fait : ouvrez Kpoda depuis son icône.",
+    image: { src: "/aide/installer/iphone-5-icone.webp", width: 532, height: 304, alt: "Écran d'accueil de l'iPhone : l'icône Kpoda est encadrée en rouge." },
+  },
+];
+
 export interface InstallPromptEvent extends Event {
   prompt(): Promise<unknown>;
   readonly userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;

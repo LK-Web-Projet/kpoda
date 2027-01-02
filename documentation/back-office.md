@@ -48,6 +48,10 @@ Matrice détaillée des permissions : `src/core/security/permissions.ts`, testé
 - **Tous les clients** (2027-01-02) : liste complète, 50 comptes par page, les plus récents d'abord, affichée en liste ou en cartes (`?vue=cartes`, aussi pour les autres filtres).
   - Réservée au `SUPER_ADMIN` (`users.list`) : c'est un fichier client. Les autres rôles gardent la recherche.
   - Numéro et adresse masqués comme ailleurs ; chaque page consultée est journalisée (`user.search`, `list: "all"`).
+- **Référence d'un service** (2027-01-02) : pour aider un client dont la vérification SBEE, SONEB ou CanalBox ne passe pas.
+  - Sur la fiche, chaque service vérifié chez le fournisseur montre sa référence **masquée** (4 derniers caractères : `••••••••••12AB`).
+  - « Afficher la référence en entier » : permission `users.reveal` (`SUPER_ADMIN`, `ADMIN`, `SUPPORT`), motif obligatoire, même plafond horaire que le numéro, trace `user.reveal_reference` (fournisseur noté, jamais la référence). La valeur est renvoyée une fois et n'est pas gardée dans la page.
+  - Référence refusée par le fournisseur : la fiche le dit et conseille de comparer avec la facture ou la box. « Vérifier maintenant chez … » relance la vérification (`users.assist`).
 - **Fiche client** :
   - profil et consentements ;
   - services suivis et état des synchronisations ;
@@ -129,7 +133,11 @@ Matrice détaillée des permissions : `src/core/security/permissions.ts`, testé
 - **Réglages système** (`SystemSetting`, `src/core/ops/settings.ts`), pris en compte en 30 secondes :
   - pause des rappels, pause des vérifications, fermeture des inscriptions (motif obligatoire pour arrêter) ;
   - message affiché aux clients ;
-  - seuils du disjoncteur, prix d'un modèle WhatsApp.
+  - seuils du disjoncteur, prix d'un modèle WhatsApp ;
+  - **invitation à installer l'application** (2027-01-02, `install.campaign`) : « Lancer » ou « Arrêter », réservé au `SUPER_ADMIN` (`announcements.send`), journalisé (`setting.update`). Jamais modifiable par le formulaire générique des réglages.
+    - Après un lancement, chaque appareil où Kpoda n'est pas installée voit une fenêtre **une fois**, à la prochaine ouverture : bouton « Installer » (Android, ordinateur : fenêtre du navigateur) ou étapes en images (iPhone, captures `public/aide/installer`).
+    - « Plus tard » la ferme jusqu'au prochain lancement. L'encart de l'accueil est aussi repoussé de 30 jours.
+    - La mémoire « déjà vue » est sur l'appareil (stockage du navigateur, une date), rien en base.
 - Pas des réglages : les heures silencieuses (chaque client choisit les siennes) et l'activation de WhatsApp (variable `WHATSAPP_ENABLED` du serveur).
 
 ---

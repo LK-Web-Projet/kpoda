@@ -70,6 +70,8 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
         </div>
       ) : null}
 
+      <HomeInvites push={push} />
+
       <ShareOffers offers={offers} />
 
       {channels.length === 0 ? (
@@ -147,8 +149,6 @@ async function Home({ searchParams }: Pick<PageProps<"/accueil">, "searchParams"
       )}
 
       <SharedServices services={summary.shared} now={now} />
-
-      <HomeInvites push={push} />
 
       {summary.services.length + summary.shared.length > 0 ? <CalendarLink /> : null}
 

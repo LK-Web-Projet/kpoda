@@ -15,6 +15,7 @@ import {
   resendNotification,
   retryJob,
   runJobNow,
+  setInstallCampaign,
   type SettingKey,
   testReference,
   updateProvider,
@@ -163,5 +164,19 @@ export async function updateSettingAction(_prev: ActionState, formData: FormData
     return { ok: "Enregistré. Pris en compte partout en 30 secondes." };
   } catch (error) {
     return toActionState(error, "réglages");
+  }
+}
+
+/** Lancer ou arrêter l'invitation à installer l'application (super-administrateur). */
+export async function installCampaignAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const launch = formData.get("launch") === "true";
+  try {
+    const { actor, context } = await staffActor("announcements.send");
+    await setInstallCampaign(settingsDeps(), actor, { launch }, context);
+    forgetSettings();
+    revalidatePath("/admin/reglages");
+    return { ok: launch ? "Invitation lancée : chaque client la verra à sa prochaine ouverture (dans 30 secondes au plus)." : "Invitation arrêtée." };
+  } catch (error) {
+    return toActionState(error, "invitation à installer");
   }
 }

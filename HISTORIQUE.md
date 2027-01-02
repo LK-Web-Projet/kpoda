@@ -37,6 +37,116 @@
 
 ## Journal
 
+### 2027-01-02 · Installer Kpoda : fin d'inscription, invitation lancée depuis le back-office, guide iPhone en images
+**Type** : Fonctionnalité · Design
+**Commit** : non commité
+
+**Quoi** :
+- **Fin de l'inscription** : après « Terminer », nouvelle page `/bienvenue/installer`, « Gardez Kpoda sous la main ». Elle montre selon l'appareil :
+  - Android et ordinateur : le bouton « Installer Kpoda » ;
+  - iPhone : les étapes en images ;
+  - déjà installée : « Continuer ».
+  - « Plus tard, aller à l'accueil » est toujours là.
+- **Invitation lancée depuis le back-office** : Réglages → « Inviter à installer l'application », boutons Lancer / Relancer / Arrêter, réservés au super-administrateur.
+  - Après un lancement, une fenêtre s'ouvre à la prochaine ouverture, une seule fois par appareil où Kpoda n'est pas installée.
+  - On peut passer (« Plus tard » / « Non merci, continuer ») et continuer.
+  - La fenêtre s'ouvre en haut, sur le titre, et non sur le bouton du bas.
+- **Guide iPhone en images** : captures d'un vrai iPhone (Safari, iOS 26), l'endroit à toucher encadré en rouge (`public/aide/installer/iphone-1` à `5`) :
+  - barre du bas → ≡ → Partager → En voir plus → Sur l'écran d'accueil → Ajouter → icône ;
+  - note pour les iPhone plus anciens (Partager directement en bas) ;
+  - avertissement si la page n'est pas ouverte dans Safari.
+- **Accueil** : l'encart d'installation (et la question des notifications) passe en haut, juste sous le bonjour. Sur iPhone, un bouton « Voir en images » ouvre le guide.
+- **Réglages client → Application** : le guide en images remplace les 3 lignes de texte.
+- Les anciennes étapes iPhone (« Touchez Partager, dans la barre du navigateur ») ne correspondaient plus à Safari sur iOS 26, où Partager est dans le menu ≡. Elles sont corrigées.
+- Code :
+  - `src/components/kpoda/install-app.tsx` (`IosGuide`, `InstallAnnouncement`, `InstallWelcome`) ;
+  - `src/lib/install.ts` (`shouldAnnounce`, `isIosSafari`, `IOS_GUIDE`) ;
+  - `src/core/ops/settings.ts` (réglage `install.campaign` marqué interne, `setInstallCampaign`) ;
+  - action `installCampaignAction` ;
+  - `src/app/(app)/layout.tsx` ;
+  - redirection de fin d'inscription (`src/server/actions/account.ts`).
+- Doc : `documentation/back-office.md` (3.9).
+
+**Pourquoi** : demande du fondateur. Il veut proposer l'installation dès la première inscription, avec des explications en images sur iPhone, et relancer tous les clients depuis le back-office, sans les déranger à chaque ouverture.
+
+**Choix** :
+- La mémoire « déjà vue » est une date dans le stockage du navigateur de l'appareil, et rien en base. L'installation se fait par appareil, et l'invitation ne revient qu'après un nouveau lancement.
+- Fenêtre seulement là où l'installation est possible tout de suite : Android / ordinateur avec Chrome ou Edge, et iPhone.
+- Lancer touche tous les clients, donc même permission que les annonces (`announcements.send`, super-administrateur). Le formulaire générique des réglages refuse cette clé.
+- Images : seulement des morceaux d'écran, sans prénom, email, heure, batterie ni notifications. Les métadonnées des photos sont retirées à la conversion en WebP.
+
+**Vérifié** :
+- Nouveaux tests :
+  - une seule fois par appareil, relance ;
+  - Safari ou autre navigateur sur iPhone ;
+  - captures présentes, avec texte de remplacement ;
+  - lancement réservé et journalisé, refus par `updateSetting`.
+- Types et lint sans erreur ; tests complets : 649 sur 649.
+- Base jetable, client fictif, dans Chrome :
+  - fin d'inscription en iPhone 390 px (6 étapes, 5 images, clair et sombre, sans débordement) ;
+  - pas de fenêtre en double juste après l'inscription ;
+  - lancement depuis le back-office ;
+  - fenêtre iPhone qui s'ouvre en haut ; « Plus tard » la ferme ; rien au rechargement ;
+  - fenêtre Android avec « Installer Kpoda ».
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| `Image to composite must have same dimensions or smaller` (sharp) | Le redimensionnement passait avant le cadre rouge | Cadre posé d'abord, puis redimensionnement |
+| En imitation iPhone, la fenêtre montrait le bouton Android | Chrome, même déguisé, propose lui-même l'installation | Proposition de Chrome bloquée pendant la partie iPhone de l'essai |
+| Fenêtre iPhone ouverte tout en bas | Le seul bouton (« Plus tard ») prenait la main à l'ouverture | La main va au titre (`initialFocus`) |
+| `db.consent` indéfini (script d'essai) | Le modèle s'appelle `ConsentRecord` | Script corrigé |
+| `react/no-unescaped-entities` dans Réglages | Apostrophe dans « Qui l'a installée » | `&apos;` |
+| Port 3123 occupé après l'arrêt | `next dev` lancé par moi, resté orphelin | Ligne de commande vérifiée, puis arrêté |
+
+**Reste à faire / points d'attention** :
+- Pas essayé sur un vrai iPhone ni un vrai Android : à faire après déploiement, et lancer l'invitation une fois pour voir.
+- Pas de capture de l'écran « Ajouter » (étape 5) : le texte suffit, une capture pourra s'ajouter.
+- Les captures montrent `kpoda.vercel.app` : à refaire au passage à kpoda.bj.
+
+### 2027-01-02 · Fiche client : référence du service, pour aider quand la vérification ne passe pas
+**Type** : Fonctionnalité · Sécurité
+**Commit** : `8b73e49` – add: Fiche client : référence du service masquée, affichable avec un motif
+
+**Quoi** :
+- Fiche client du back-office, pour chaque service SBEE, SONEB ou CanalBox :
+  - la référence s'affiche masquée (4 derniers caractères) ;
+  - « Afficher la référence en entier (motif obligatoire) » la montre une fois, comme le numéro.
+- Si le fournisseur a refusé la référence, un message conseille de la comparer avec la facture ou la box du client. Le bouton « Vérifier maintenant chez … » (déjà là) relance la vérification après correction.
+- Code :
+  - cœur (`src/core/staff/customers.ts`) : `maskReference`, `revealServiceReference`, champ `references` de la fiche ;
+  - action serveur `revealReferenceAction` ;
+  - stockage : lecture des identifiants dans la fiche (`src/lib/stores/customers-admin.ts`) ;
+  - journal : nouvelle action `user.reveal_reference`, libellé « Référence de service affichée ».
+- Correction au passage : sur téléphone, le bouton « Vérifier maintenant chez SBEE – Électricité » dépassait de la carte. Il passe maintenant à la ligne.
+- Doc : `documentation/back-office.md` (3.2).
+
+**Pourquoi** : le fondateur veut pouvoir aider un client dont la vérification ne passe pas, en voyant sa référence et en relançant la vérification.
+
+**Choix de sécurité** :
+- Même règle que pour le numéro : permission `users.reveal` (super-administrateur, administrateur, service client), motif obligatoire, plafond horaire commun.
+- La trace au journal note le fournisseur et le motif, jamais la référence.
+- La fiche ne reçoit que la version masquée. La référence complète n'est jamais dans la page tant qu'on ne l'a pas demandée.
+- On ne peut pas afficher la référence d'un service qui appartient à un autre client.
+- Aucune migration.
+
+**Vérifié** :
+- Nouveau test : masquage, référence absente de la fiche, motif exigé, trace sans la référence, refus pour l'analyste, service d'un autre client introuvable.
+- Types et lint sans erreur ; tests complets : 645 sur 645.
+- Base jetable, faux service SBEE avec une référence fictive marquée « refusée », dans Chrome en 1280 px clair et 390 px sombre :
+  - référence masquée et message d'aide visibles ;
+  - après le motif, la référence s'affiche ;
+  - la référence complète n'était pas dans la page avant ;
+  - 2 lignes `user.reveal_reference` au journal, avec le motif.
+
+**Problèmes rencontrés**
+| Erreur / symptôme | Cause | Solution |
+|---|---|---|
+| Première capture sans la référence affichée | Serveur local encore en compilation, réponse arrivée après la capture | Le script attend la réponse avant de capturer |
+| Port 3123 encore occupé après l'arrêt du serveur d'essai | Processus `next dev` lancé par moi, resté orphelin | Ligne de commande vérifiée, puis arrêté |
+
+**Reste à faire / points d'attention** : corriger la référence à la place du client n'est pas prévu. Le client la corrige lui-même (supprimer le service puis le rajouter), guidé par l'équipe.
+
 ### 2027-01-02 · Tous les clients, en liste ou en cartes (super-administrateur)
 **Type** : Fonctionnalité · Sécurité
 **Commit** : `a11bbc8` – add: Tous les clients, en liste ou en cartes (super-administrateur)
