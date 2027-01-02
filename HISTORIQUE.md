@@ -39,7 +39,7 @@
 
 ### 2027-01-02 · Tous les clients, en liste ou en cartes (super-administrateur)
 **Type** : Fonctionnalité · Sécurité
-**Commit** : non commité
+**Commit** : `a11bbc8` – add: Tous les clients, en liste ou en cartes (super-administrateur)
 
 **Quoi** :
 - Page Clients du back-office : nouveau filtre « Tous les clients ». Il montre tous les comptes non supprimés, 50 par page, les plus récents d'abord, avec « Précédente / Suivante ».
